@@ -41,6 +41,29 @@ for blocked in upgrade downgrade channel precache update-packages build; do
   grep -F "flutter.sdk(version =" "$output" >/dev/null
   grep -F "bazel build" "$output" >/dev/null
 done
+
+for blocked in run drive install; do
+  output="$TEST_TMPDIR/$blocked.out"
+  if "$flutter" "$blocked" >"$output" 2>&1; then
+    echo "flutter $blocked unexpectedly succeeded" >&2
+    exit 1
+  fi
+  grep -F "flutter $blocked needs device artifacts" "$output" >/dev/null
+  grep -F "host Flutter for running on a device" "$output" >/dev/null
+done
+output="$TEST_TMPDIR/test.out"
+if "$flutter" test >"$output" 2>&1; then
+  echo "flutter test unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -F "flutter test needs device artifacts" "$output" >/dev/null
+grep -F "Use bazel test for tests" "$output" >/dev/null
+output="$TEST_TMPDIR/flagged-run.out"
+if "$flutter" -v -d x run >"$output" 2>&1; then
+  echo "flutter -v -d x run unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -F "flutter run needs device artifacts" "$output" >/dev/null
 output="$TEST_TMPDIR/flagged-build.out"
 if "$flutter" -v -d x build apk >"$output" 2>&1; then
   echo "flutter -v -d x build unexpectedly succeeded" >&2

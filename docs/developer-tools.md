@@ -16,29 +16,18 @@ The wrapper supports these Flutter commands:
 - `flutter analyze`, `flutter devices`, and `flutter gen-l10n`;
 - `flutter pub get`, `flutter pub upgrade`, `flutter pub outdated`,
   `flutter pub add`, `flutter pub remove`, and `flutter pub deps`;
-- `flutter run --use-application-binary` for a Bazel-built debug APK, including
-  device run, hot reload, and hot restart;
 - `flutter attach --debug-url=<device-vm-service-url>` to an app already
   running on a device.
+
+`flutter run`, `flutter drive`, and `flutter install` are not yet supported by
+the wrapper because the provisioned SDK does not include the device artifacts
+they need. Use host Flutter for device operations for now.
 
 `bazel test` owns test execution; Flutter's test command is not a supported
 workflow here.
 
-The Dart wrapper also supports `dart analyze`, `dart format`, `dart devtools`,
-`dart pub get`, `dart pub upgrade`, `dart pub outdated`, `dart pub add`,
-`dart pub remove`, `dart pub deps`, and `dart run build_runner build`.
-
-For example, build a debug APK with Bazel, then launch it without rebuilding
-through Flutter:
-
-```sh
-bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --android_platforms=@rules_android//:arm64-v8a //android/app:app
-bazel run @rules_flutter_core//flutter -- run -d <id> --debug --use-application-binary=<apk>
-```
-
-Press `r` to hot reload, `R` to hot restart, and `q` to quit. To attach to an
-already-running app, supply the VM-service URL announced by the device, for
-example:
+To attach to an app started outside the wrapper, such as a Bazel-built APK
+installed with `adb install`, supply the VM-service URL announced by the device:
 
 ```sh
 bazel run @rules_flutter_core//flutter -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<auth-code>/
@@ -47,11 +36,18 @@ bazel run @rules_flutter_core//flutter -- attach -d <id> --debug-url=http://127.
 Use the **device VM-service port** from the announced URL, not a host port
 created by manually forwarding the service; Flutter performs its own forwarding.
 
+The Dart wrapper also supports `dart analyze`, `dart format`, `dart devtools`,
+`dart pub get`, `dart pub upgrade`, `dart pub outdated`, `dart pub add`,
+`dart pub remove`, `dart pub deps`, and `dart run build_runner build`.
+
 The wrapper rejects `upgrade`, `downgrade`, `channel`, `precache`,
 `update-packages`, and `build`. These commands update or replace the SDK or
 conflict with Bazel's build graph. Select another version with
 `flutter.sdk(version = "…")` in `MODULE.bazel`; use `bazel build` for app builds.
 
+The wrapper also rejects `test`, which could download missing device artifacts
+into the SDK. Use `bazel test` for tests.
+
 The wrappers do not create a workspace. Use host `flutter create` before
-adopting Bazel rules in a new project. Host Flutter is otherwise needed only for
-IDE setup; see [installation](install.md).
+adopting Bazel rules in a new project. Host Flutter is also needed for device
+operations (`run`, `drive`, `install`) and IDE setup; see [installation](install.md).

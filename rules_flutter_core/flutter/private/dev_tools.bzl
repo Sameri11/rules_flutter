@@ -51,6 +51,14 @@ if [[ "{tool}" == "flutter" ]]; then
       echo "flutter $command is unavailable for the Bazel-provisioned SDK; select a version with flutter.sdk(version = …) in MODULE.bazel or use bazel build." >&2
       exit 2
       ;;
+    run|drive|install)
+      echo "flutter $command needs device artifacts that the provisioned SDK does not include, and would download them into it. Use host Flutter for running on a device for now." >&2
+      exit 2
+      ;;
+    test)
+      echo "flutter test needs device artifacts that the provisioned SDK does not include, and would download them into it. Use bazel test for tests and host Flutter for running on a device for now." >&2
+      exit 2
+      ;;
   esac
   exec "$dart" --packages="$package_config" "$snapshot" --no-version-check "$@"
 fi
