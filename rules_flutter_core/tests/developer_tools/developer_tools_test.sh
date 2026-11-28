@@ -67,7 +67,7 @@ for blocked in run drive install widget-preview; do
     exit 1
   fi
   grep -F "flutter $blocked can download device or web artifacts" "$output" >/dev/null
-  grep -F "host Flutter for running on a device" "$output" >/dev/null
+  grep -F "Use host Flutter for this command for now" "$output" >/dev/null
 done
 output="$TEST_TMPDIR/test.out"
 if "$flutter" test >"$output" 2>&1; then
@@ -76,24 +76,24 @@ if "$flutter" test >"$output" 2>&1; then
 fi
 grep -F "flutter test can download device or web artifacts" "$output" >/dev/null
 grep -F "Use bazel test for tests" "$output" >/dev/null
-output="$TEST_TMPDIR/wrap-column-run.out"
-if "$flutter" --wrap-column 100 run >"$output" 2>&1; then
-  echo "flutter --wrap-column 100 run unexpectedly succeeded" >&2
-  exit 1
-fi
-grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
-output="$TEST_TMPDIR/grouped-flag-run.out"
-if "$flutter" -vd x run >"$output" 2>&1; then
-  echo "flutter -vd x run unexpectedly succeeded" >&2
-  exit 1
-fi
-grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
-output="$TEST_TMPDIR/flagged-run.out"
-if "$flutter" -v -d x run >"$output" 2>&1; then
-  echo "flutter -v -d x run unexpectedly succeeded" >&2
-  exit 1
-fi
-grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
+expect_run_rejected() {
+  local name="$1"
+  shift
+  output="$TEST_TMPDIR/$name.out"
+  if "$flutter" "$@" run >"$output" 2>&1; then
+    echo "flutter $* run unexpectedly succeeded" >&2
+    exit 1
+  fi
+  grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
+}
+expect_run_rejected wrap-column --wrap-column 100
+expect_run_rejected device-id-separated -d x
+expect_run_rejected device-id-grouped-separated -vd x
+expect_run_rejected device-id-attached -dx
+expect_run_rejected device-id-attached-ending-d -dx9d
+expect_run_rejected device-id-grouped-attached-ending-d -vdx9d
+expect_run_rejected device-id-attached-name -dandroid
+expect_run_rejected verbose-device-id-separated -v -d x
 output="$TEST_TMPDIR/flagged-build.out"
 if "$flutter" -v -d x build apk >"$output" 2>&1; then
   echo "flutter -v -d x build unexpectedly succeeded" >&2

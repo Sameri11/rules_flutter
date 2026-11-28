@@ -42,9 +42,11 @@ if [[ "{tool}" == "flutter" ]]; then
         index=$((index + 2))
         continue
         ;;
-      -d|-[^-]*d)
-        index=$((index + 2))
-        continue
+      -*)
+        if [[ "$arg" =~ ^-[vh]*d$ ]]; then
+          index=$((index + 2))
+          continue
+        fi
         ;;
     esac
     if [[ "$arg" != -* ]]; then command="$arg"; break; fi
@@ -56,7 +58,7 @@ if [[ "{tool}" == "flutter" ]]; then
       exit 2
       ;;
     run|drive|install|widget-preview)
-      echo "flutter $command can download device or web artifacts into the provisioned SDK. Use host Flutter for running on a device for now." >&2
+      echo "flutter $command can download device or web artifacts into the provisioned SDK. Use host Flutter for this command for now." >&2
       exit 2
       ;;
     test)

@@ -46,5 +46,5 @@ The wrapper also rejects `test`, which can download device or web artifacts into
 the SDK. Use `bazel test` for tests.
 
 The wrappers do not create a workspace. Use host `flutter create` before
-adopting Bazel rules in a new project. Host Flutter is also needed for device
-operations (`run`, `drive`, `install`, `widget-preview`) and IDE setup; see [installation](install.md).
+adopting Bazel rules in a new project. Host Flutter is also needed for
+`run`, `drive`, `install`, `widget-preview` and IDE setup; see [installation](install.md).
