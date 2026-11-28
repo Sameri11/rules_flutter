@@ -143,6 +143,7 @@ jobs:
           set -euo pipefail
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- pub get
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- run build_runner build
+          git diff --exit-code -- pubspec.lock lib/model.g.dart
 
       # The core output base is not read by later steps; release it before the consumer builds.
       - name: Release core output base
@@ -153,7 +154,7 @@ jobs:
         working-directory: tests/consumer
         run: |
           set -euo pipefail
-          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} @rules_flutter_core//flutter -- pub get
+          bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" @rules_flutter_core//flutter -- pub get
           git diff --exit-code -- pubspec.lock
 
       - name: Dynamic namespace rejection
@@ -340,7 +341,6 @@ jobs:
       - name: Registrant parity tests in debug mode
         working-directory: rules_flutter_android
         run: bazel test --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //tests/registrant_parity:all
-
 
       - name: Report cache statistics
         if: always()
@@ -568,6 +568,7 @@ jobs:
           cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
           cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
           cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
       - name: bazel test //tests/flutter_test_conformance/... and the test-kernel driver
         working-directory: rules_flutter_core
         run: |
