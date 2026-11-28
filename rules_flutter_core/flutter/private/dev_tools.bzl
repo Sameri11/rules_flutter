@@ -38,7 +38,11 @@ if [[ "{tool}" == "flutter" ]]; then
         if ((index < ${{#args[@]}})); then command="${{args[$index]}}"; fi
         break
         ;;
-      -d|--device-id|--local-engine|--local-engine-host|--local-engine-src-path|--local-web-sdk)
+      --device-id|--wrap-column|--packages|--debug-logs-dir|--local-engine|--local-engine-host|--local-engine-src-path|--local-web-sdk)
+        index=$((index + 2))
+        continue
+        ;;
+      -d|-[^-]*d)
         index=$((index + 2))
         continue
         ;;
@@ -47,16 +51,16 @@ if [[ "{tool}" == "flutter" ]]; then
     index=$((index + 1))
   done
   case "$command" in
-    upgrade|downgrade|channel|precache|update-packages|build)
+    upgrade|downgrade|channel|precache|update-packages|build|assemble)
       echo "flutter $command is unavailable for the Bazel-provisioned SDK; select a version with flutter.sdk(version = …) in MODULE.bazel or use bazel build." >&2
       exit 2
       ;;
-    run|drive|install)
-      echo "flutter $command needs device artifacts that the provisioned SDK does not include, and would download them into it. Use host Flutter for running on a device for now." >&2
+    run|drive|install|widget-preview)
+      echo "flutter $command can download device or web artifacts into the provisioned SDK. Use host Flutter for running on a device for now." >&2
       exit 2
       ;;
     test)
-      echo "flutter test needs device artifacts that the provisioned SDK does not include, and would download them into it. Use bazel test for tests and host Flutter for running on a device for now." >&2
+      echo "flutter test can download device or web artifacts into the provisioned SDK. Use bazel test for tests and host Flutter for running on a device for now." >&2
       exit 2
       ;;
   esac

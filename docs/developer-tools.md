@@ -19,12 +19,9 @@ The wrapper supports these Flutter commands:
 - `flutter attach --debug-url=<device-vm-service-url>` to an app already
   running on a device.
 
-`flutter run`, `flutter drive`, and `flutter install` are not yet supported by
-the wrapper because the provisioned SDK does not include the device artifacts
-they need. Use host Flutter for device operations for now.
-
-`bazel test` owns test execution; Flutter's test command is not a supported
-workflow here.
+`flutter run`, `flutter drive`, `flutter install`, and `flutter widget-preview`
+are not yet supported by the wrapper because the provisioned SDK does not
+include the artifacts they need. Use host Flutter for these commands for now.
 
 To attach to an app started outside the wrapper, such as a Bazel-built APK
 installed with `adb install`, supply the VM-service URL announced by the device:
@@ -41,13 +38,13 @@ The Dart wrapper also supports `dart analyze`, `dart format`, `dart devtools`,
 `dart pub remove`, `dart pub deps`, and `dart run build_runner build`.
 
 The wrapper rejects `upgrade`, `downgrade`, `channel`, `precache`,
-`update-packages`, and `build`. These commands update or replace the SDK or
+`update-packages`, `build`, and `assemble`. These commands update or replace the SDK or
 conflict with Bazel's build graph. Select another version with
 `flutter.sdk(version = "…")` in `MODULE.bazel`; use `bazel build` for app builds.
 
-The wrapper also rejects `test`, which could download missing device artifacts
-into the SDK. Use `bazel test` for tests.
+The wrapper also rejects `test`, which can download device or web artifacts into
+the SDK. Use `bazel test` for tests.
 
 The wrappers do not create a workspace. Use host `flutter create` before
 adopting Bazel rules in a new project. Host Flutter is also needed for device
-operations (`run`, `drive`, `install`) and IDE setup; see [installation](install.md).
+operations (`run`, `drive`, `install`, `widget-preview`) and IDE setup; see [installation](install.md).

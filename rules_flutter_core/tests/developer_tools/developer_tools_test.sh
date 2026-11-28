@@ -19,6 +19,24 @@ before="$(sdk_listing)"
 stamp="$TEST_TMPDIR/sdk-stamp"
 touch "$stamp"
 
+check_sdk_tree() {
+  status=$?
+  trap - EXIT
+  after="$(sdk_listing)"
+  if [[ "$before" != "$after" ]]; then
+    echo "Flutter SDK file listing changed while running developer tools" >&2
+    status=1
+  fi
+  newer="$(find "$sdk_root" -newer "$stamp" -print)"
+  if [[ -n "$newer" ]]; then
+    echo "Flutter SDK files changed after the test began:" >&2
+    printf '%s\n' "$newer" >&2
+    status=1
+  fi
+  exit "$status"
+}
+trap check_sdk_tree EXIT
+
 "$dart" --version
 version_output="$("$flutter" --version --machine)"
 flutter_root="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["flutterRoot"])' <<< "$version_output")"
@@ -32,7 +50,7 @@ mkdir -p "$work"
 cp "$fixture" "$work/pubspec.yaml"
 (cd "$work" && "$dart" pub get --offline)
 
-for blocked in upgrade downgrade channel precache update-packages build; do
+for blocked in upgrade downgrade channel precache update-packages build assemble; do
   output="$TEST_TMPDIR/$blocked.out"
   if "$flutter" "$blocked" >"$output" 2>&1; then
     echo "flutter $blocked unexpectedly succeeded" >&2
@@ -42,13 +60,13 @@ for blocked in upgrade downgrade channel precache update-packages build; do
   grep -F "bazel build" "$output" >/dev/null
 done
 
-for blocked in run drive install; do
+for blocked in run drive install widget-preview; do
   output="$TEST_TMPDIR/$blocked.out"
   if "$flutter" "$blocked" >"$output" 2>&1; then
     echo "flutter $blocked unexpectedly succeeded" >&2
     exit 1
   fi
-  grep -F "flutter $blocked needs device artifacts" "$output" >/dev/null
+  grep -F "flutter $blocked can download device or web artifacts" "$output" >/dev/null
   grep -F "host Flutter for running on a device" "$output" >/dev/null
 done
 output="$TEST_TMPDIR/test.out"
@@ -56,14 +74,26 @@ if "$flutter" test >"$output" 2>&1; then
   echo "flutter test unexpectedly succeeded" >&2
   exit 1
 fi
-grep -F "flutter test needs device artifacts" "$output" >/dev/null
+grep -F "flutter test can download device or web artifacts" "$output" >/dev/null
 grep -F "Use bazel test for tests" "$output" >/dev/null
+output="$TEST_TMPDIR/wrap-column-run.out"
+if "$flutter" --wrap-column 100 run >"$output" 2>&1; then
+  echo "flutter --wrap-column 100 run unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
+output="$TEST_TMPDIR/grouped-flag-run.out"
+if "$flutter" -vd x run >"$output" 2>&1; then
+  echo "flutter -vd x run unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
 output="$TEST_TMPDIR/flagged-run.out"
 if "$flutter" -v -d x run >"$output" 2>&1; then
   echo "flutter -v -d x run unexpectedly succeeded" >&2
   exit 1
 fi
-grep -F "flutter run needs device artifacts" "$output" >/dev/null
+grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
 output="$TEST_TMPDIR/flagged-build.out"
 if "$flutter" -v -d x build apk >"$output" 2>&1; then
   echo "flutter -v -d x build unexpectedly succeeded" >&2
@@ -71,14 +101,3 @@ if "$flutter" -v -d x build apk >"$output" 2>&1; then
 fi
 grep -F "flutter.sdk(version =" "$output" >/dev/null
 
-after="$(sdk_listing)"
-if [[ "$before" != "$after" ]]; then
-  echo "Flutter SDK file listing changed while running developer tools" >&2
-  exit 1
-fi
-newer="$(find "$sdk_root" -newer "$stamp" -print)"
-if [[ -n "$newer" ]]; then
-  echo "Flutter SDK files changed after the test began:" >&2
-  printf '%s\n' "$newer" >&2
-  exit 1
-fi
