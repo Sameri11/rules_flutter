@@ -156,6 +156,12 @@ filegroup(name = "flutter_tools_cache_state", srcs = [
     ctx.symlink("bin/flutter", "flutter")
     ctx.symlink("bin/cache/artifacts/engine/common/flutter_patched_sdk", "flutter_patched_sdk")
     ctx.symlink("bin/cache/artifacts/engine/common/flutter_patched_sdk_product", "flutter_patched_sdk_product")
+    result = ctx.execute(["chmod", "-R", "a-w", str(ctx.path("."))], quiet = True)
+    if result.return_code != 0:
+        fail("Could not make the assembled Flutter SDK tree read-only: {}".format(result.stderr))
+    result = ctx.execute(["find", str(ctx.path(".")), "-type", "d", "-exec", "chmod", "u+w", "{}", "+"], quiet = True)
+    if result.return_code != 0:
+        fail("Could not make Flutter SDK directories owner-writable: {}".format(result.stderr))
 
 sdk_tree = repository_rule(
     implementation = _sdk_tree_impl,
