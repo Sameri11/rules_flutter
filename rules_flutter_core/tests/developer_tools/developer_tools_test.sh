@@ -6,6 +6,7 @@ dart="$runfiles/$2"
 fixture="$runfiles/$3"
 export HOME="$TEST_TMPDIR/home"
 export PUB_CACHE="$TEST_TMPDIR/pub_cache"
+export FLUTTER_SUPPRESS_ANALYTICS=true
 mkdir -p "$HOME" "$PUB_CACHE"
 
 sdk_marker="$runfiles/_main/flutter_dev_tools/sdk_version.json"
