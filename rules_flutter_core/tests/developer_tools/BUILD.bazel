@@ -9,9 +9,9 @@ sh_test(
         "$(rlocationpath :offline_fixture)",
     ],
     data = [
-        "//flutter:flutter",
-        "//flutter:dart",
         ":offline_fixture",
+        "//flutter",
+        "//flutter:dart",
     ],
 )
 

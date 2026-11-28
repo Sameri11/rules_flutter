@@ -82,7 +82,6 @@ exec "$dart" "$@"
         }),
     )
 
-
 dev_tool = rule(
     implementation = _dev_tool_impl,
     attrs = {
