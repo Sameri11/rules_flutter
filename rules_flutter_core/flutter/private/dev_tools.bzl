@@ -4,7 +4,6 @@ visibility(["//flutter"])
 
 _TOOLCHAIN = "//flutter/private:flutter_toolchain_type"
 
-
 def _dev_tool_impl(ctx):
     toolchain = ctx.toolchains[_TOOLCHAIN].flutter
     launcher = ctx.actions.declare_file(ctx.label.name + ".sh")
@@ -23,22 +22,29 @@ if [[ ! -e "$sdk_marker" || ! -e "$dart" ]]; then
   echo "Flutter SDK runfiles are missing" >&2
   exit 1
 fi
-sdk_version="$(readlink "$sdk_marker")"
-if [[ "$sdk_version" != /* ]]; then sdk_version="$(dirname "$sdk_marker")/$sdk_version"; fi
-sdk_version="$(cd "$(dirname "$sdk_version")" && pwd -P)/$(basename "$sdk_version")"
+sdk_version="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
 export FLUTTER_ROOT="$(dirname "$(dirname "$(dirname "$sdk_version")")")"
 export FLUTTER_ALREADY_LOCKED=true
 if [[ -n "${{BUILD_WORKING_DIRECTORY:-}}" ]]; then cd "$BUILD_WORKING_DIRECTORY"; fi
 if [[ "{tool}" == "flutter" ]]; then
   command=""
   args=("$@")
-  for ((i = 0; i < ${{#args[@]}}; i++)); do
-    if [[ "${{args[$i]}}" == "--" ]]; then
-      i=$((i + 1))
-      if ((i < ${{#args[@]}})); then command="${{args[$i]}}"; fi
-      break
-    fi
-    if [[ "${{args[$i]}}" != -* ]]; then command="${{args[$i]}}"; break; fi
+  index=0
+  while ((index < ${{#args[@]}})); do
+    arg="${{args[$index]}}"
+    case "$arg" in
+      --)
+        index=$((index + 1))
+        if ((index < ${{#args[@]}})); then command="${{args[$index]}}"; fi
+        break
+        ;;
+      -d|--device-id|--local-engine|--local-engine-host|--local-engine-src-path|--local-web-sdk)
+        index=$((index + 2))
+        continue
+        ;;
+    esac
+    if [[ "$arg" != -* ]]; then command="$arg"; break; fi
+    index=$((index + 1))
   done
   case "$command" in
     upgrade|downgrade|channel|precache|update-packages|build)
@@ -71,7 +77,12 @@ exec "$dart" "$@"
 
 dev_tool = rule(
     implementation = _dev_tool_impl,
-    attrs = {"tool": attr.string(mandatory = True, values = ["dart", "flutter"])},
+    attrs = {
+        "tool": attr.string(
+            mandatory = True,
+            values = ["dart", "flutter"],
+        ),
+    },
     executable = True,
     toolchains = [_TOOLCHAIN],
 )

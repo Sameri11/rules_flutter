@@ -1,17 +1,6 @@
-name: Flutter and Bazel environment
-description: >
-  Configures the selected Flutter SDK mode, Bazelisk, Bazel cache, and NDK.
+name: Bazel environment without host Flutter
+description: Configures Bazelisk, the Bazel cache, and the NDK with Flutter absent from PATH.
 inputs:
-  flutter-sdk:
-    description: Install host Flutter (`host`) or use only the Bazel-provisioned SDK (`none`).
-    required: false
-    default: none
-  flutter-version:
-    description: 'Flutter version installed on the host when `flutter-sdk: host` (stock-oracle jobs).'
-    required: true
-  flutter-sha256:
-    description: SHA-256 of the Flutter archive for the current runner platform.
-    required: true
   bazelisk-version:
     required: false
     default: v1.29.0
@@ -41,25 +30,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validate Flutter SDK mode
+    - name: Ensure host Flutter is absent
       shell: bash
-      env:
-        FLUTTER_SDK_MODE: ${{ inputs.flutter-sdk }}
       run: |
-        set -euo pipefail
-        case "$FLUTTER_SDK_MODE" in
-          host|none) ;;
-          *) echo "flutter-sdk must be 'host' or 'none', got: $FLUTTER_SDK_MODE" >&2; exit 1 ;;
-        esac
-        if [[ "$FLUTTER_SDK_MODE" == "none" ]] && command -v flutter >/dev/null 2>&1; then
-          echo "flutter-sdk=none requires Flutter to be absent from PATH before Bazel." >&2
+        if command -v flutter >/dev/null 2>&1; then
+          echo "Host Flutter must be absent from PATH before Bazel." >&2
           exit 1
         fi
-    - uses: ./.github/actions/stock-flutter
-      if: inputs.flutter-sdk == 'host'
-      with:
-        flutter-version: ${{ inputs.flutter-version }}
-        flutter-sha256: ${{ inputs.flutter-sha256 }}
     - name: Install bazelisk
       shell: bash
       run: |

@@ -11,16 +11,19 @@ SDK for one command, pass `--extra_toolchains=<toolchain-label>` to Bazel. The
 wrapper runs from `BUILD_WORKING_DIRECTORY` when Bazel sets it and forwards
 arguments, stdin, and the tool's exit status.
 
-The documented supported complement includes these Flutter commands:
+The wrapper supports these Flutter commands:
 
-- `flutter analyze`, `flutter test`, `flutter devices`, and `flutter gen-l10n`;
+- `flutter analyze`, `flutter devices`, and `flutter gen-l10n`;
 - `flutter pub get`, `flutter pub upgrade`, `flutter pub outdated`,
   `flutter pub add`, `flutter pub remove`, and `flutter pub deps`;
-- `flutter daemon`;
 - `flutter run --use-application-binary` for a Bazel-built debug APK, including
   device run, hot reload, and hot restart;
 - `flutter attach --debug-url=<device-vm-service-url>` to an app already
   running on a device.
+
+`bazel test` owns test execution; Flutter's test command is not a supported
+workflow here.
+
 The Dart wrapper also supports `dart analyze`, `dart format`, `dart devtools`,
 `dart pub get`, `dart pub upgrade`, `dart pub outdated`, `dart pub add`,
 `dart pub remove`, `dart pub deps`, and `dart run build_runner build`.
@@ -29,7 +32,7 @@ For example, build a debug APK with Bazel, then launch it without rebuilding
 through Flutter:
 
 ```sh
-bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug //android/app:app
+bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --android_platforms=@rules_android//:arm64-v8a //android/app:app
 bazel run @rules_flutter_core//flutter -- run -d <id> --debug --use-application-binary=<apk>
 ```
 
@@ -38,7 +41,7 @@ already-running app, supply the VM-service URL announced by the device, for
 example:
 
 ```sh
-bazel run @rules_flutter_core//flutter -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<isolate-id>/
+bazel run @rules_flutter_core//flutter -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<auth-code>/
 ```
 
 Use the **device VM-service port** from the announced URL, not a host port

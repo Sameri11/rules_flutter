@@ -44,6 +44,8 @@ runs:
         echo "FLUTTER_ROOT=$HOME/flutter" >> "$GITHUB_ENV"
         echo "FLUTTER_SUPPRESS_ANALYTICS=true" >> "$GITHUB_ENV"
         echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+
+    # Registrant parity invokes Flutter's Android config-only build.
     - name: Precache Android artifacts
       shell: bash
       run: |

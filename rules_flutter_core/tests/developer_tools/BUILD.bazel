@@ -2,11 +2,11 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 sh_test(
     name = "developer_tools_test",
-    srcs = ["//:tests/developer_tools_test.sh"],
+    srcs = ["developer_tools_test.sh"],
     args = [
-        "$(location //flutter:flutter)",
-        "$(location //flutter:dart)",
-        "$(location :offline_fixture)",
+        "$(rlocationpath //flutter:flutter)",
+        "$(rlocationpath //flutter:dart)",
+        "$(rlocationpath :offline_fixture)",
     ],
     data = [
         "//flutter:flutter",

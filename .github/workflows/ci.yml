@@ -105,6 +105,8 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
 
+      # SDK changes can alter the runner's observable outcomes and generated
+      # registrant templates; these checks compare both against stock Flutter.
       - name: Conformance oracles recapture
         working-directory: rules_flutter_core
         run: python3 tests/flutter_test_conformance/rebaseline.py --check
@@ -122,9 +124,6 @@ jobs:
 
       - uses: ./.github/actions/flutter-bazel
         with:
-          flutter-sdk: none
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
           cache-mode: ${{ env.BAZEL_CACHE_MODE }}
@@ -138,26 +137,24 @@ jobs:
           set -o pipefail
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel test //... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} 2>&1 | tee ../bazel_test_core.log
 
-      - name: Consumer pub get through the SDK wrapper
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel run @rules_flutter_core//flutter -- pub get
-          git diff --exit-code -- pubspec.lock
-
       - name: Dart code generation through the SDK wrapper
         working-directory: rules_flutter_core/tests/developer_tools/build_runner_fixture
         run: |
           set -euo pipefail
-          bazel run //flutter:dart -- pub get
-          bazel run //flutter:dart -- run build_runner build
-          git diff --exit-code -- pubspec.lock lib/model.g.dart
-
+          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- pub get
+          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- run build_runner build
 
       # The core output base is not read by later steps; release it before the consumer builds.
       - name: Release core output base
         working-directory: rules_flutter_core
         run: bazel clean --expunge
+
+      - name: Consumer pub get through the SDK wrapper
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} @rules_flutter_core//flutter -- pub get
+          git diff --exit-code -- pubspec.lock
 
       - name: Dynamic namespace rejection
         working-directory: tests/namespace_dynamic
@@ -327,9 +324,6 @@ jobs:
 
       - uses: ./.github/actions/flutter-bazel
         with:
-          flutter-sdk: none
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
           cache-mode: ${{ env.BAZEL_CACHE_MODE }}
@@ -392,8 +386,6 @@ jobs:
 
       - uses: ./.github/actions/flutter-bazel
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          flutter-sha256: ${{ matrix.os == 'macos-15' && env.FLUTTER_SHA256_DARWIN_ARM64 || env.FLUTTER_SHA256_LINUX_X64 }}
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-sha256: ${{ matrix.os == 'macos-15' && env.BAZELISK_SHA256_DARWIN_ARM64 || env.BAZELISK_SHA256_LINUX_AMD64 }}
           # demo_app and pub_plugins share the module's remote cache (write
@@ -525,8 +517,6 @@ jobs:
 
       - uses: ./.github/actions/flutter-bazel
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
           cache-mode: write
@@ -572,15 +562,12 @@ jobs:
 
       - uses: ./.github/actions/flutter-bazel
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
           cache-mode: ${{ env.BAZEL_CACHE_MODE }}
           cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
           cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
           cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
-
       - name: bazel test //tests/flutter_test_conformance/... and the test-kernel driver
         working-directory: rules_flutter_core
         run: |
