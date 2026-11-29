@@ -31,6 +31,8 @@ pub = use_extension("@rules_flutter_core//flutter:extensions.bzl", "pub")
 pub.lock(
     name = "pub",
     lock = "//:pubspec.lock",
+    signature = "//:pubspec.lock.signature",
+    signature_inputs = ["//packages/mylib:pubspec.yaml"],
 )
 use_repo(pub, "pub")
 

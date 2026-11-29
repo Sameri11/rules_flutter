@@ -292,7 +292,31 @@ def _workspace_path_deps_files(rctx, entries, lock_paths, workspace_members, pro
         files.append(filename)
     return files
 
+def _verify_signature(rctx):
+    if not rctx.attr.signature:
+        return
+
+    labels = [rctx.attr.pubspec, rctx.attr.lock] + rctx.attr.signature_inputs + [
+        Label("@flutter_sdk//:flutter.version.json"),
+    ]
+    actual = []
+    for label in labels:
+        result = rctx.execute(["shasum", "-a", "256", str(rctx.path(label))])
+        if result.return_code:
+            fail("pub hub {}: cannot hash {}: {}".format(rctx.attr.name, label, result.stderr.strip()))
+        actual.append("{} {}".format(result.stdout.split(" ")[0], label.name))
+
+    if rctx.read(rctx.attr.signature).strip().split("\n") != actual:
+        fail(("pub hub {}: lock input signature is stale. Run `bazel run @rules_flutter_core//flutter -- pub get`, " +
+              "then regenerate {} with `python3 tools/ci/pub_lock_signature.py --sdk-version-file <selected-sdk>/flutter.version.json " +
+              "--output {} <pubspec.yaml> <pubspec.lock> <additional-manifests...>`.").format(
+                  rctx.attr.name,
+                  rctx.attr.signature,
+                  rctx.attr.signature,
+              ))
+
 def _pub_hub_impl(rctx):
+    _verify_signature(rctx)
     lock_label = rctx.attr.lock
     if not rctx.path(rctx.attr.pubspec).exists:
         fail("pub hub {}: pubspec.yaml must sit beside {} (expected {})".format(rctx.attr.name, lock_label, rctx.attr.pubspec))
@@ -639,6 +663,8 @@ pub_hub = repository_rule(
     attrs = {
         "lock": attr.label(allow_single_file = True, mandatory = True),
         "pubspec": attr.label(allow_single_file = True, mandatory = True),
+        "signature": attr.label(allow_single_file = True),
+        "signature_inputs": attr.label_list(allow_files = True),
         "path_package_root": attr.label(allow_single_file = True),
         "hosted": attr.label_keyed_string_dict(allow_files = True),
         "git": attr.label_keyed_string_dict(allow_files = True),
@@ -697,6 +723,8 @@ def _pub_impl(mctx):
                 name = lock.name,
                 lock = lock.lock,
                 pubspec = lock.lock.same_package_label(lock.lock.name.rpartition("/")[0] + "/pubspec.yaml" if "/" in lock.lock.name else "pubspec.yaml"),
+                signature = lock.signature,
+                signature_inputs = lock.signature_inputs,
                 hosted = hosted,
                 path_package_root = lock.path_package_root,
                 git = git,
@@ -717,6 +745,14 @@ _lock_tag = tag_class(
             mandatory = True,
             allow_single_file = True,
             doc = "The project's pubspec.lock. pubspec.yaml must sit beside it.",
+        ),
+        "signature": attr.label(
+            allow_single_file = True,
+            doc = "Optional input signature sidecar.",
+        ),
+        "signature_inputs": attr.label_list(
+            allow_files = True,
+            doc = "Workspace, path dependency and override pubspecs included in the signature.",
         ),
         "path_package_root": attr.label(
             allow_single_file = True,
