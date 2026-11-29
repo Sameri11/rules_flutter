@@ -248,7 +248,10 @@ flutter_core(
             matrix.case(
                 "stale-git-check-disabled",
                 "//git_sources/smooth_git:git_core",
-                args=("--@rules_flutter_core//flutter:check_pub_lock=false",),
+                args=(
+                    "--@rules_flutter_core//flutter:check_pub_lock=false",
+                    "--incompatible_exclude_starlark_flags_from_exec_config=true",
+                ),
             )
         finally:
             git_lock.write_text(git_lock_original)
