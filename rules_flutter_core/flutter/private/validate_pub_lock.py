@@ -198,16 +198,36 @@ Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub ge
             checkout_cache = cache / "git" / (cache_name.rsplit("-", 1)[0] + "-" + commit)
             bare_cache.parent.mkdir(parents=True, exist_ok=True)
             checkout_cache.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(bare_source, bare_cache)
-            for directory in ("refs/heads", "refs/tags", "objects/info", "objects/pack"):
-                (bare_cache / directory).mkdir(parents=True, exist_ok=True)
-            for command in (
-                ["git", "clone", "--no-hardlinks", str(bare_cache), str(checkout_cache)],
-                ["git", "-C", str(checkout_cache), "checkout", "--detach", commit],
-            ):
+            if bare_cache.exists():
+                command = ["git", "--git-dir=" + str(bare_cache), "fetch", "--no-tags", str(bare_source), commit]
                 result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 if result.returncode:
                     raise SystemExit("""PUB LOCK CHECK FAILED
+Root: {root}
+Lock: {lock}
+Flutter SDK: {sdk}
+{output}
+Refresh all locks: bazel run @rules_flutter_core//flutter:pub_get_all
+Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub get""".format(root=args.root, lock=args.lock, sdk=sdk_version, output=result.stdout))
+            else:
+                shutil.copytree(bare_source, bare_cache)
+                for directory in ("refs/heads", "refs/tags", "objects/info", "objects/pack"):
+                    (bare_cache / directory).mkdir(parents=True, exist_ok=True)
+            if not checkout_cache.exists():
+                command = ["git", "clone", "--no-hardlinks", str(bare_cache), str(checkout_cache)]
+                result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                if result.returncode:
+                    raise SystemExit("""PUB LOCK CHECK FAILED
+Root: {root}
+Lock: {lock}
+Flutter SDK: {sdk}
+{output}
+Refresh all locks: bazel run @rules_flutter_core//flutter:pub_get_all
+Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub get""".format(root=args.root, lock=args.lock, sdk=sdk_version, output=result.stdout))
+            command = ["git", "-C", str(checkout_cache), "checkout", "--detach", commit]
+            result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if result.returncode:
+                raise SystemExit("""PUB LOCK CHECK FAILED
 Root: {root}
 Lock: {lock}
 Flutter SDK: {sdk}

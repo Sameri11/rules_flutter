@@ -134,8 +134,9 @@ flutter_core(
         git_binary = shutil.which("git")
         if not git_binary:
             raise RuntimeError("Git is required by the case matrix")
+        marker = workspace / "git-override-marker"
         copied_git = workspace / "pub_lock_case_git.sh"
-        copied_git.write_text("#!/bin/sh\nexec {} \"$@\"\n".format(shlex.quote(git_binary)))
+        copied_git.write_text("#!/bin/sh\necho invoked >> {}\necho PUB_LOCK_GIT_OVERRIDE_MARKER >&2\nexit 1\n".format(shlex.quote(str(marker))))
         copied_git.chmod(0o755)
         root_build = workspace / "BUILD.bazel"
         root_build.write_text(root_build.read_text() + '\nexports_files(["pub_lock_case_git.sh"], visibility = ["//visibility:public"])\n')
@@ -151,7 +152,10 @@ flutter_core(
             "git-label-flag-override",
             "//git_sources/smooth_git:git_core",
             args=("--@rules_flutter_core//flutter:git=//:pub_lock_case_git.sh",),
+            expect_failure=True,
+            expected_text="PUB_LOCK_GIT_OVERRIDE_MARKER",
         )
+        matrix.case("override-repo-check-on", "//git_sources/override_repo:git_override_package")
 
         original = pubspec.read_text()
         try:
@@ -241,6 +245,11 @@ flutter_core(
         try:
             replace_once(git_lock, "ref: HEAD", "ref: main")
             matrix.case("stale-git", "//git_sources/smooth_git:git_core", expect_failure=True)
+            matrix.case(
+                "stale-git-check-disabled",
+                "//git_sources/smooth_git:git_core",
+                args=("--@rules_flutter_core//flutter:check_pub_lock=false",),
+            )
         finally:
             git_lock.write_text(git_lock_original)
 

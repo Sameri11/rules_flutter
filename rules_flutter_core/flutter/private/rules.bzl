@@ -1358,7 +1358,7 @@ _flutter_package = rule(
             allow_files = True,
             doc = "Sources of `path:` dependencies. See dart_aot_kernel.path_deps.",
         ),
-        "pub_lock_check": attr.label(mandatory = True, cfg = "exec"),
+        "pub_lock_check": attr.label(mandatory = True),
         "assets": attr.label(
             doc = "A flutter_assets directory, passed to tests as --flutter-assets-dir.",
         ),

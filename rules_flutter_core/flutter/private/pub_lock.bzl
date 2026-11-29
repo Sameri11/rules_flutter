@@ -161,7 +161,7 @@ filegroup(
 
 filegroup(
     name = "all",
-    srcs = glob(["**"], exclude = [".git/**", ".pub_git_cache/**", ".pub_git_checkout/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
+    srcs = glob(["**"], exclude = [".git/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
 )
 """
 
@@ -605,6 +605,8 @@ def _pub_hub_impl(rctx):
     repo_of = {name: label.repo_name for label, name in package_repos.items()}
 
     # buildifier: disable=canonical-repository
+
+    # Keep package_config.json in the filegroup so apps with no hosted or git dependencies have a non-empty :lib.
     lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + ['"package_config.json"']
 
     # buildifier: disable=canonical-repository
@@ -700,7 +702,7 @@ def _pub_hub_impl(rctx):
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
-    git_setting = '    git = "{}",\n'.format(Label("//flutter:git")) if rctx.attr.git_cache else ""
+    git_setting = '    git = select({"//flutter:check_pub_lock_enabled": "{}", "//conditions:default": None}),\n'.format(Label("//flutter:git")) if rctx.attr.git_cache else ""
     member_paths = ["/".join(_segments(lock_label.package) + _segments(path)) for _, path in workspace_members]
     member_suffixes = [_plugin_target_suffix(path) for path in member_paths]
     member_list = ", ".join([repr(path) for path in member_paths])
@@ -748,7 +750,7 @@ pub_lock_check(
     package_config = ":package_config.json",
     validation_manifests = ":validation_manifests",
     pub_srcs = [":lib"],
-    git_cache = {{{git_cache}}},
+    git_cache = select({"//flutter:check_pub_lock_enabled": {{{git_cache}}}, "//conditions:default": {{}}}),
     root = {root},
     hub = "{hub}",
 {git_setting})
