@@ -32,7 +32,7 @@ pub.lock(
     name = "pub",
     lock = "//:pubspec.lock",
     signature = "//:pubspec.lock.signature",
-    signature_inputs = ["//packages/mylib:pubspec.yaml"],
+    signature_inputs = ["//packages/mylib:pubspec.yaml", "//:pubspec_overrides.yaml"],
 )
 use_repo(pub, "pub")
 
