@@ -57,11 +57,11 @@ pub.lock(
 )
 pub.lock(
     name = "smooth_git_pub",
-    lock = "//git_sources:smooth_pubspec.lock",
+    lock = "//git_sources/smooth_git:pubspec.lock",
 )
 pub.lock(
     name = "git_override_pub",
-    lock = "//git_sources:override_pubspec.lock",
+    lock = "//git_sources/override_repo:pubspec.lock",
 )
 
 local_repo = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")

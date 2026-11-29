@@ -3,9 +3,6 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 exports_files([
     "git_package_test.sh",
     "override_package_config_test.sh",
-    "pubspec.yaml",
-    "smooth_pubspec.lock",
-    "override_pubspec.lock",
 ])
 
 sh_test(
