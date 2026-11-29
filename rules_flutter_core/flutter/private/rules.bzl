@@ -1851,7 +1851,7 @@ pub_lock_check = rule(
         "validation_manifests": attr.label(allow_files = True, mandatory = True),
         "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True),
         "git_cache": attr.label_keyed_string_dict(allow_files = True),
-        "git": attr.label(allow_files = True, cfg = "exec"),
+        "git": attr.label(allow_files = True),
         "check_pub_lock": attr.label(default = "//flutter:check_pub_lock", providers = [BuildSettingInfo]),
         "checker": attr.label(default = "//flutter/private:validate_pub_lock.py", allow_single_file = True),
         "root": attr.string(mandatory = True),
