@@ -158,7 +158,7 @@ flutter_core(
                 "      ref: HEAD\n",
                 "      ref: HEAD\n  openfoodfacts_flutter_lints_example:\n    git:\n      url: https://github.com/openfoodfacts/openfoodfacts_flutter_lints.git\n      ref: HEAD\n      path: example\n",
             )
-            marker = "\nsdks:\n"
+            marker = "sdks:\n"
             replace_once(
                 git_lock,
                 marker,
