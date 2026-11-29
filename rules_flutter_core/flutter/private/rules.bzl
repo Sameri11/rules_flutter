@@ -1879,7 +1879,6 @@ def pub_oracle_check_action(ctx, marker, pubspec_lock, package_config, validatio
     """
     toolchain = _flutter_toolchain(ctx)
 
-    # One SDK per module graph keeps the hub, check and built-in toolchain aligned.
     flutter_pubspecs = [f for f in toolchain.sdk_packages.to_list() if f.short_path.endswith("packages/flutter/pubspec.yaml")]
     if len(flutter_pubspecs) != 1:
         fail("{}: expected one @flutter_sdk Flutter pubspec".format(ctx.label))
