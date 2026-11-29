@@ -247,7 +247,7 @@ _flutter_core = rule(
         "registrant": attr.label(allow_single_file = [".dart"]),
         "registrant_updater": attr.label(),
         "_checker": attr.label(default = "//flutter/private:check_path_deps.py", allow_single_file = True),
-        "pub_lock_check": attr.label(mandatory = True, cfg = "exec"),
+        "pub_lock_check": attr.label(mandatory = True),
         "_mode": attr.label(default = Label("//flutter:mode"), providers = [BuildSettingInfo]),
     },
     toolchains = [_TARGET_TOOLCHAIN, config_common.toolchain_type(Label(_TOOLCHAIN), mandatory = True)],
