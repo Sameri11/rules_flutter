@@ -158,11 +158,11 @@ flutter_core(
                 "      ref: HEAD\n",
                 "      ref: HEAD\n  openfoodfacts_flutter_lints_example:\n    git:\n      url: https://github.com/openfoodfacts/openfoodfacts_flutter_lints.git\n      ref: HEAD\n      path: example\n",
             )
-            marker = "sdks:\n"
+            marker = "\n\nsdks:\n"
             replace_once(
                 git_lock,
                 marker,
-                '\n  openfoodfacts_flutter_lints_example:\n    dependency: "direct dev"\n    description:\n      path: example\n      ref: HEAD\n      resolved-ref: c651c20edc29d0e2a0e3e38bb55edaceba9df27e\n      url: "https://github.com/openfoodfacts/openfoodfacts_flutter_lints.git"\n    source: git\n    version: "0.0.0"\n' + marker,
+                '\n  openfoodfacts_flutter_lints_example:\n    dependency: "direct dev"\n    description:\n      path: example\n      ref: HEAD\n      resolved-ref: c651c20edc29d0e2a0e3e38bb55edaceba9df27e\n      url: "https://github.com/openfoodfacts/openfoodfacts_flutter_lints.git"\n    source: git\n    version: "0.0.0"\nsdks:\n',
             )
             matrix.case("same-url-git-packages", "//git_sources/smooth_git:git_core")
         finally:
