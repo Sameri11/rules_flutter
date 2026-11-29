@@ -82,6 +82,7 @@ def main():
     parser.add_argument("--dart", required=True, type=Path)
     parser.add_argument("--sdk-version", required=True, type=Path)
     parser.add_argument("--git", type=Path)
+    parser.add_argument("--git-cache", action="append", nargs=2, default=[])
     parser.add_argument("--pubspec", required=True, type=Path)
     parser.add_argument("--lock", required=True, type=Path)
     parser.add_argument("--package-config", required=True, type=Path)
@@ -144,6 +145,21 @@ Path dependency {package} at {path} resolves outside the staged execroot.
 Refresh all locks: bazel run @rules_flutter_core//flutter:pub_get_all
 Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub get""".format(root=args.root, lock=args.lock, sdk=sdk_version, package=package, path=dependency_path))
         cache = root / "pub-cache"
+        home = root / "home"
+        home.mkdir()
+        private_bin = root / "bin"
+        search_path = "/usr/bin:/bin:/usr/sbin:/sbin"
+        if args.git:
+            private_bin.mkdir()
+            (private_bin / "git").symlink_to(args.git.resolve())
+            search_path = str(private_bin) + ":" + search_path
+        env = {
+            "HOME": str(home),
+            "PUB_CACHE": str(cache),
+            "FLUTTER_ROOT": str(flutter_root),
+            "PATH": search_path,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
         lock_text = original.decode()
         for name, (version, digest, host) in lock_packages(lock_text, "hosted").items():
             if name not in roots:
@@ -154,25 +170,48 @@ Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub ge
             hashes = cache / "hosted-hashes" / host
             hashes.mkdir(parents=True, exist_ok=True)
             (hashes / (name + "-" + version + ".sha256")).write_text(digest)
+        git_cache_roots = {}
+        for name, cached_file in args.git_cache:
+            cached_path = Path(cached_file)
+            cache_dirs = [parent for parent in cached_path.parents if parent.name == ".pub_git_cache"]
+            if not cache_dirs:
+                raise SystemExit("locked Git package {} has a malformed staged Git cache".format(name))
+            git_cache_roots[name] = cache_dirs[0].parent
         for name, (url, commit) in lock_packages(lock_text, "git").items():
             if name not in roots:
                 raise SystemExit("locked Git package {} has no package-config entry".format(name))
-            package_root = roots[name]
-            bare_source = package_root / ".pub_git_cache"
-            checkout_source = package_root / ".pub_git_checkout"
-            if not bare_source.is_dir() or not checkout_source.is_dir():
+            if name not in git_cache_roots:
+                raise SystemExit("locked Git package {} has no staged Pub Git cache".format(name))
+            if not args.git:
+                raise SystemExit("""PUB LOCK CHECK FAILED
+Root: {root}
+Lock: {lock}
+Flutter SDK: {sdk}
+host Git is required to validate this lock's Git sources
+Refresh all locks: bazel run @rules_flutter_core//flutter:pub_get_all
+Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub get""".format(root=args.root, lock=args.lock, sdk=sdk_version))
+            bare_source = git_cache_roots[name] / ".pub_git_cache"
+            if not bare_source.is_dir():
                 raise SystemExit("locked Git package {} has no staged Pub Git cache".format(name))
             cache_name = git_cache_name(url)
             bare_cache = cache / "git" / "cache" / cache_name
             checkout_cache = cache / "git" / (cache_name.rsplit("-", 1)[0] + "-" + commit)
             bare_cache.parent.mkdir(parents=True, exist_ok=True)
             checkout_cache.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(bare_source, bare_cache, symlinks=True)
-            shutil.copytree(checkout_source, checkout_cache, symlinks=True)
-        home = root / "home"
-        home.mkdir()
-        search_path = (str(args.git.resolve().parent) + ":") if args.git else ""
-        env = {"HOME": str(home), "PUB_CACHE": str(cache), "FLUTTER_ROOT": str(flutter_root), "PATH": search_path + "/usr/bin:/bin:/usr/sbin:/sbin"}
+            shutil.copytree(bare_source, bare_cache)
+            for command in (
+                ["git", "clone", "--no-hardlinks", str(bare_cache), str(checkout_cache)],
+                ["git", "-C", str(checkout_cache), "checkout", "--detach", commit],
+            ):
+                result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                if result.returncode:
+                    raise SystemExit("""PUB LOCK CHECK FAILED
+Root: {root}
+Lock: {lock}
+Flutter SDK: {sdk}
+{output}
+Refresh all locks: bazel run @rules_flutter_core//flutter:pub_get_all
+Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub get""".format(root=args.root, lock=args.lock, sdk=sdk_version, output=result.stdout))
         cmd = [str(dart), "pub", "get", "--offline", "--no-precompile"]
         result = subprocess.run(cmd, cwd=project, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.returncode:

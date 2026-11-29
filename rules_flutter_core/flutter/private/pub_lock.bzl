@@ -66,13 +66,6 @@ def _pub_git_impl(rctx):
             checkout.stderr.strip(),
         ))
 
-    mirror = rctx.execute(["git", "clone", "--mirror", "_git", ".pub_git_cache"])
-    if mirror.return_code:
-        fail("pub git package {}: caching the mirror failed: {}".format(rctx.attr.package, mirror.stderr.strip()))
-    checkout_cache = rctx.execute(["git", "clone", "--shared", ".pub_git_cache", ".pub_git_checkout"])
-    if checkout_cache.return_code:
-        fail("pub git package {}: caching the checkout failed: {}".format(rctx.attr.package, checkout_cache.stderr.strip()))
-    rctx.execute(["git", "-C", ".pub_git_checkout", "checkout", "--detach", rctx.attr.commit])
     package_segments = git_package_path_segments(rctx.attr.package, rctx.attr.path)
     package_root = rctx.path("_git/" + "/".join(package_segments))
     pubspec = package_root.get_child("pubspec.yaml")
@@ -104,6 +97,56 @@ _pub_git = repository_rule(
 )
 visibility(["//flutter"])
 
+def _pub_git_cache_impl(rctx):
+    """Create a deterministic Pub cache from the lock's upstream Git commit."""
+    init = rctx.execute(["git", "init", "--bare", "--template=/dev/null", ".pub_git_cache"])
+    if init.return_code:
+        fail("pub git package {}: creating cache failed: {}".format(rctx.attr.package, init.stderr.strip()))
+    fetch = rctx.execute(["git", "--git-dir=.pub_git_cache", "fetch", "--no-tags", rctx.attr.url, rctx.attr.commit])
+    if fetch.return_code:
+        fetch = rctx.execute([
+            "git",
+            "--git-dir=.pub_git_cache",
+            "fetch",
+            "--no-tags",
+            rctx.attr.url,
+            "+refs/heads/*:refs/heads/*",
+            "+refs/tags/*:refs/tags/*",
+        ])
+    if fetch.return_code:
+        fail("pub git package {}: caching locked commit {} failed: {}".format(rctx.attr.package, rctx.attr.commit, fetch.stderr.strip()))
+    update = rctx.execute(["git", "--git-dir=.pub_git_cache", "update-ref", "refs/heads/cache", rctx.attr.commit])
+    if update.return_code:
+        fail("pub git package {}: recording cached commit failed: {}".format(rctx.attr.package, update.stderr.strip()))
+    rctx.execute(["git", "--git-dir=.pub_git_cache", "symbolic-ref", "HEAD", "refs/heads/cache"])
+    refs = rctx.execute(["git", "--git-dir=.pub_git_cache", "for-each-ref", "--format=%(refname)"])
+    if refs.return_code:
+        fail("pub git package {}: listing cached refs failed: {}".format(rctx.attr.package, refs.stderr.strip()))
+    for ref in refs.stdout.split("\n"):
+        if ref and ref != "refs/heads/cache":
+            rctx.execute(["git", "--git-dir=.pub_git_cache", "update-ref", "-d", ref])
+    gc = rctx.execute(["git", "--git-dir=.pub_git_cache", "gc", "--prune=now", "--quiet"])
+    if gc.return_code:
+        fail("pub git package {}: pruning cached objects failed: {}".format(rctx.attr.package, gc.stderr.strip()))
+    rctx.delete(".pub_git_cache/FETCH_HEAD")
+    rctx.delete(".pub_git_cache/logs")
+    rctx.delete(".pub_git_cache/hooks")
+    rctx.delete(".pub_git_cache/objects/info/alternates")
+
+    rctx.file("BUILD.bazel", rctx.attr.build_file_content)
+    return rctx.repo_metadata(reproducible = True)
+
+_pub_git_cache = repository_rule(
+    implementation = _pub_git_cache_impl,
+    doc = "A deterministic git cache seeded from one locked upstream commit.",
+    attrs = {
+        "url": attr.string(mandatory = True),
+        "commit": attr.string(mandatory = True),
+        "package": attr.string(mandatory = True),
+        "build_file_content": attr.string(mandatory = True),
+    },
+)
+
 # `lib` is the packageUri tree plus metadata: what a compile reads. `all` adds
 # everything else (assets, LICENSE files) that `flutter build bundle` reads.
 # glob() copes with the two hosted files that have spaces in their names.
@@ -120,10 +163,13 @@ filegroup(
     name = "all",
     srcs = glob(["**"], exclude = [".git/**", ".pub_git_cache/**", ".pub_git_checkout/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
 )
+"""
+
+_GIT_CACHE_BUILD = """package(default_visibility = ["//visibility:public"])
 
 filegroup(
     name = "git_cache",
-    srcs = glob([".pub_git_cache/**", ".pub_git_checkout/**"], allow_empty = True),
+    srcs = glob([".pub_git_cache/**"], allow_empty = False),
 )
 """
 
@@ -559,12 +605,7 @@ def _pub_hub_impl(rctx):
     repo_of = {name: label.repo_name for label, name in package_repos.items()}
 
     # buildifier: disable=canonical-repository
-    git_cache_srcs = ['"@@{}//:git_cache"'.format(label.repo_name) for label, _ in rctx.attr.git.items()]
-
-    # package_config.json keeps :lib non-empty for an app with no hosted or git
-    # dependency: a target with allow_files must produce a file.
-    # buildifier: disable=canonical-repository
-    lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + git_cache_srcs + ['"package_config.json"']
+    lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + ['"package_config.json"']
 
     # buildifier: disable=canonical-repository
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
@@ -658,14 +699,17 @@ def _pub_hub_impl(rctx):
     package_dirs_src = ", ".join(["{}: {}".format(repr(name), repr(path)) for name, path in package_dirs.items()])
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
+    git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
+    git_setting = '    git = "{}",\n'.format(Label("//flutter:git")) if rctx.attr.git_cache else ""
     member_paths = ["/".join(_segments(lock_label.package) + _segments(path)) for _, path in workspace_members]
     member_suffixes = [_plugin_target_suffix(path) for path in member_paths]
     member_list = ", ".join([repr(path) for path in member_paths])
     member_debug = ", ".join(['":dart_plugin_registrant_{}.dart"'.format(suffix) for suffix in member_suffixes])
     member_release = ", ".join(['":dart_plugin_registrant_release_{}.dart"'.format(suffix) for suffix in member_suffixes])
     member_path_deps = ", ".join(['":path_deps_{}.json"'.format(suffix) for suffix in member_suffixes])
-    rctx.file("BUILD.bazel", """load("{composition_bzl}", "dart_test_deps", "pub_workspace")
+    rctx.file("BUILD.bazel", """load("{composition_bzl}", "dart_test_deps", "pub_lock_check", "pub_workspace")
 load("{hook_packages_bzl}", "flutter_hook_packages")
+
 package(default_visibility = ["//visibility:public"])
 
 pub_workspace(
@@ -698,6 +742,17 @@ filegroup(
     srcs = [{lib}],
 )
 
+pub_lock_check(
+    name = "lock_check",
+    lock = ":pubspec.lock",
+    package_config = ":package_config.json",
+    validation_manifests = ":validation_manifests",
+    pub_srcs = [":lib"],
+    git_cache = {{{git_cache}}},
+    root = {root},
+    hub = "{hub}",
+{git_setting})
+
 flutter_hook_packages(
     name = "all",
     srcs = [{all}],
@@ -729,6 +784,9 @@ dart_test_deps(
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
         generated_files = generated_files_src,
+        git_cache = git_cache_srcs,
+        root = repr(lock_label.package or "."),
+        git_setting = git_setting,
         hub = rctx.attr.name,
         lock_name = rctx.attr.lock_name,
         lib = ", ".join(lib_srcs),
@@ -778,6 +836,7 @@ pub_hub = repository_rule(
         "path_package_root": attr.label(allow_single_file = True),
         "hosted": attr.label_keyed_string_dict(allow_files = True),
         "git": attr.label_keyed_string_dict(allow_files = True),
+        "git_cache": attr.label_keyed_string_dict(allow_files = True),
         "sdk": attr.string_list(),
         "test_deps_exclude": attr.string_list(
             doc = "Packages left out of the test deps kernel. A test that imports one compiles it itself; see dart_test_deps.",
@@ -798,6 +857,8 @@ def _pub_impl(mctx):
     _pub_roots(name = "flutter_pub_roots", roots = sorted(roots))
     for module in mctx.modules:
         for lock in module.tags.lock:
+            if lock.lock.name.rpartition("/")[2] != "pubspec.lock":
+                fail("pub.lock: lock label {} must name a file called pubspec.lock; rename the file or update the lock label.".format(lock.lock))
             mctx.watch(lock.lock)
 
             # Package repositories use `<hub>-<package>` for hosted and git sources.
@@ -819,8 +880,10 @@ def _pub_impl(mctx):
 
             hosted = {}
             git = {}
+            git_cache = {}
             for package in resolved["git"]:
                 repo = "{}-{}".format(lock.name, package["name"])
+                cache_repo = "{}-{}-git-cache".format(lock.name, package["name"])
                 _pub_git(
                     name = repo,
                     url = package["url"],
@@ -829,7 +892,15 @@ def _pub_impl(mctx):
                     package = package["name"],
                     build_file_content = _PACKAGE_BUILD,
                 )
+                _pub_git_cache(
+                    name = cache_repo,
+                    url = package["url"],
+                    commit = package["commit"],
+                    package = package["name"],
+                    build_file_content = _GIT_CACHE_BUILD,
+                )
                 git["@{}//:pubspec.yaml".format(repo)] = package["name"]
+                git_cache["@{}//:git_cache".format(cache_repo)] = package["name"]
             for package in resolved["hosted"]:
                 repo = "{}-{}".format(lock.name, package["name"])
                 _pub_archive(
@@ -851,6 +922,7 @@ def _pub_impl(mctx):
                 hosted = hosted,
                 path_package_root = lock.path_package_root,
                 git = git,
+                git_cache = git_cache,
                 sdk = [package["name"] for package in resolved["sdk"]],
                 test_deps_exclude = lock.test_deps_exclude,
                 lock_name = lock.name,

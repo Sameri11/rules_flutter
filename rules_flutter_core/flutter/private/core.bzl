@@ -9,7 +9,9 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(":modes.bzl", "aot_target_compatible_with")
 load(":pub_workspace.bzl", "PubWorkspaceInfo", "pub_workspace_file")
 load(":pubspec.bzl", "FlutterPubspecInfo", "flutter_pubspec")
-load(":rules.bzl", "FlutterAotSnapshotInfo", "dart_aot_kernel", "dart_aot_snapshot", "dart_jit_kernel", "flutter_assets", "flutter_package_targets", "flutter_test_assets", "lib_root", "library_path", "pub_oracle_check_action", "pub_path_deps_check_action", "pub_plugins_check_action")
+load(":rules.bzl", "FlutterAotSnapshotInfo", "dart_aot_kernel", "dart_aot_snapshot", "dart_jit_kernel", "flutter_assets", "flutter_package_targets", "flutter_test_assets", "lib_root", "library_path", "pub_path_deps_check_action", "pub_plugins_check_action")
+
+visibility(["//flutter/...", "//tests/..."])
 
 _TARGET_TOOLCHAIN_LABEL = "//flutter/private:flutter_target_toolchain_type"
 _TARGET_TOOLCHAIN = config_common.toolchain_type(
@@ -188,18 +190,7 @@ def _flutter_core_impl(ctx):
         ctx.file.lock_project_dir,
         expected_path_deps,
     )
-    validation_files = [validation]
-    if ctx.attr._check_pub_lock[BuildSettingInfo].value:
-        validation_files.append(pub_oracle_check_action(
-            ctx,
-            ctx.actions.declare_file(ctx.label.name + ".pub_lock.checked"),
-            ctx.file.pubspec_lock,
-            ctx.file.package_config,
-            ctx.files.validation_manifests,
-            ctx.files.pub_srcs,
-            ctx.file._oracle_checker,
-            ctx.attr._git,
-        ))
+    validation_files = [validation] + ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list()
     if ctx.file.registrant != None:
         validation_files.append(pub_plugins_check_action(
             ctx,
@@ -256,10 +247,8 @@ _flutter_core = rule(
         "registrant": attr.label(allow_single_file = [".dart"]),
         "registrant_updater": attr.label(),
         "_checker": attr.label(default = "//flutter/private:check_path_deps.py", allow_single_file = True),
-        "_oracle_checker": attr.label(default = "//flutter/private:validate_pub_lock.py", allow_single_file = True),
+        "pub_lock_check": attr.label(mandatory = True, cfg = "exec"),
         "_mode": attr.label(default = Label("//flutter:mode"), providers = [BuildSettingInfo]),
-        "_check_pub_lock": attr.label(default = Label("//flutter:check_pub_lock"), providers = [BuildSettingInfo]),
-        "_git": attr.label(default = Label("//flutter:git"), cfg = "exec", allow_files = True),
     },
     toolchains = [_TARGET_TOOLCHAIN, config_common.toolchain_type(Label(_TOOLCHAIN), mandatory = True)],
 )
@@ -504,6 +493,7 @@ def flutter_core(
         pubspec_lock = pub + "//:pubspec.lock",
         lock_project_dir = pub + "//:lock_project_dir",
         validation_manifests = pub + "//:validation_manifests",
+        pub_lock_check = pub + "//:lock_check",
         pub_srcs = [pub_lib],
         srcs = srcs,
         path_deps = path_deps,

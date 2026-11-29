@@ -1063,6 +1063,14 @@ class Checker:
         ]
         if not argv_calls or any(_has_absolute_string(node) for node in argv_calls):
             self.fail("PUB LOCK", "Pub validation argv must not contain absolute paths")
+        hub_tree = self.tree("pub_lock", "PUB LOCK")
+        hub_impl = _function(hub_tree, "_pub_hub_impl") if hub_tree is not None else None
+        lib_srcs = _assigned_values(hub_impl, "lib_srcs") if hub_impl is not None else []
+        if not lib_srcs or any(
+            _contains_name(value, "git_cache_srcs") or _contains_string_part(value, ".pub_git_cache")
+            for value in lib_srcs
+        ):
+            self.fail("PUB LOCK", "the hub's :lib sources must not include the Git validation cache")
 
         validator_tree = self.trees.get("pub_lock_validator")
         if validator_tree is None:
