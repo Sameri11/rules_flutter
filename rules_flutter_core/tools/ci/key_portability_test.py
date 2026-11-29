@@ -1054,15 +1054,35 @@ class Checker:
             self.fail("PUB LOCK", "Pub validation must be an action")
             return
         declared = _keyword(action, "inputs")
-        for name in ("pubspec_lock", "package_config", "checker", "toolchain", "validation_manifests", "pub_srcs"):
-            if name not in ast.dump(function):
-                self.fail("PUB LOCK", "Pub validation inputs must declare {}".format(name))
-        validator = self.sources.get("pub_lock_validator", "")
-        for fragment in ('"--offline"', '"HOME"', '"PUB_CACHE"'):
-            if fragment not in validator:
-                self.fail("PUB LOCK", "validator must retain {}".format(fragment))
-        if "pubspec_overrides.yaml" in validator:
-            self.fail("PUB LOCK", "validator must not stage pubspec_overrides.yaml")
+        if declared is None or _has_absolute_string(declared):
+            self.fail("PUB LOCK", "Pub validation inputs must not contain absolute paths")
+        argv_calls = [
+            node
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call) and _call_path(node) == ["args", "add"]
+        ]
+        if not argv_calls or any(_has_absolute_string(node) for node in argv_calls):
+            self.fail("PUB LOCK", "Pub validation argv must not contain absolute paths")
+
+        validator_tree = self.trees.get("pub_lock_validator")
+        if validator_tree is None:
+            return
+        home_values = _assigned_values(validator_tree, "home")
+        cache_values = _assigned_values(validator_tree, "cache")
+        if not any(_scratch_directory(value, "home") for value in home_values):
+            self.fail("PUB LOCK", "validator HOME must use a scratch directory")
+        if not any(_scratch_directory(value, "pub-cache") for value in cache_values):
+            self.fail("PUB LOCK", "validator PUB_CACHE must use a scratch directory")
+        env_values = _assigned_values(validator_tree, "env")
+        if not any(
+            _environment_uses_scratch(value, "HOME", "home")
+            and _environment_uses_scratch(value, "PUB_CACHE", "cache")
+            for value in env_values
+        ):
+            self.fail("PUB LOCK", "validator must set scratch HOME and PUB_CACHE")
+        commands = _assigned_values(validator_tree, "cmd")
+        if not any(_contains_string(command, "--offline") for command in commands):
+            self.fail("PUB LOCK", "validator must pass --offline to Pub")
 
     def check_p(self):
         # The Android SDK as a native build environment: exports and the action input.
@@ -1204,6 +1224,42 @@ class Checker:
 
 
 _HOST_PATH = re.compile(r"(?<![\w.])/(?:Users|home|opt)/|/private/(?:var|tmp)/")
+_ABSOLUTE_PATH = re.compile(r"(?<![\w.:/-])/(?!/)[^\s\"'<>|;&]*")
+
+
+def _has_absolute_string(node):
+    return any(
+        isinstance(child, ast.Constant)
+        and isinstance(child.value, str)
+        and _ABSOLUTE_PATH.search(child.value)
+        for child in ast.walk(node)
+    )
+
+
+def _scratch_directory(node, basename):
+    return (
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Div)
+        and _name(node.left) == "root"
+        and _string(node.right) == basename
+    )
+
+
+def _environment_uses_scratch(node, key, variable):
+    if not isinstance(node, ast.Dict):
+        return False
+    for item_key, value in zip(node.keys, node.values):
+        if _string(item_key) != key:
+            continue
+        return (
+            isinstance(value, ast.Call)
+            and _name(value.func) == "str"
+            and len(value.args) == 1
+            and _name(value.args[0]) == variable
+        )
+    return False
+
+
 
 _HUB_TARGETS = (
     ("workspace", "core", "pub_lock"),

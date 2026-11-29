@@ -80,7 +80,7 @@ class Matrix:
     def case(self, name, target="//:app_core", args=(), expect_failure=False, framed=True, expected_text=None):
         self.index += 1
         log = self.logs / ("{:02d}-{}.log".format(self.index, name.replace("/", "_")))
-        command = [self.bazel, "build", target, "--lockfile_mode=update"] + list(args)
+        command = self.bazel + ["build", target, "--lockfile_mode=update"] + list(args)
         if expect_failure:
             command.append("--keep_going")
         run(command, self.workspace, expect_failure=expect_failure, framed=framed, log=log, expected_text=expected_text)
@@ -89,14 +89,15 @@ class Matrix:
     def run_target(self, name, command, expect_failure=False, framed=False):
         self.index += 1
         log = self.logs / ("{:02d}-{}.log".format(self.index, name.replace("/", "_")))
-        run([self.bazel] + command, self.workspace, expect_failure=expect_failure, framed=framed, log=log)
+        run(self.bazel + command, self.workspace, expect_failure=expect_failure, framed=framed, log=log)
         print("PASS {} ({}; {})".format(name, "expected failure" if expect_failure else "expected success", log))
 
 
 def run_matrix(repo, bazel, logs):
     consumer_source = repo / "tests/consumer"
-    directory = tempfile.mkdtemp(prefix="pub_lock_cases_")
-    workspace = Path(directory) / "consumer"
+    directory = Path(tempfile.mkdtemp(prefix="pub_lock_cases_"))
+    workspace = directory / "consumer"
+    output_base = directory / "output_base"
     try:
         shutil.copytree(
             consumer_source,
@@ -138,13 +139,13 @@ flutter_core(
         copied_git.chmod(0o755)
         root_build = workspace / "BUILD.bazel"
         root_build.write_text(root_build.read_text() + '\nexports_files(["pub_lock_case_git.sh"], visibility = ["//visibility:public"])\n')
-        matrix = Matrix(repo, workspace, bazel, logs)
+        matrix = Matrix(repo, workspace, [bazel, "--output_base=" + str(output_base)], logs)
+
         pubspec = workspace / "pubspec.yaml"
         lock = workspace / "pubspec.lock"
 
+        # Positives run first against the committed lockfiles, before any refresh.
         matrix.case("current-hosted-sdk")
-        matrix.run_target("refresh-git-lock", ["run", "@rules_flutter_core//flutter:pub_get_all"])
-        matrix.run_target("restart-after-git-lock-refresh", ["shutdown"])
         matrix.case("current-git", "//git_sources/smooth_git:git_core")
         matrix.case(
             "git-label-flag-override",
@@ -269,6 +270,8 @@ flutter_core(
             path_source.write_text(original)
 
         matrix.case("current-workspace-path", "//pub_workspace/app:core", expected_text=None)
+        # Refresh only the scratch copy, after checking every committed positive.
+        matrix.run_target("refresh-git-lock", ["run", "@rules_flutter_core//flutter:pub_get_all"])
 
         member_original = member.read_text()
         try:
@@ -334,9 +337,13 @@ flutter_core(
             lock.write_bytes(saved_lock)
 
         print("Pub lock matrix: {} cases passed".format(matrix.index))
-        subprocess.run([bazel, "clean", "--expunge"], cwd=workspace, check=True)
-        subprocess.run([bazel, "shutdown"], cwd=workspace, check=True)
     finally:
+        if workspace.exists():
+            subprocess.run(
+                [bazel, "--output_base=" + str(output_base), "clean", "--expunge"],
+                cwd=workspace,
+                check=False,
+            )
         shutil.rmtree(directory, ignore_errors=True)
 
 
@@ -357,12 +364,6 @@ def selftest():
         else:
             raise AssertionError("non-unique replacement was accepted")
     print("PASS Pub lock matrix selftest")
-    for failure, expected in ((True, True), (False, False)):
-        command = ["bazel", "build", "//:app_core", "--lockfile_mode=update"]
-        if failure:
-            command.append("--keep_going")
-        if ("--keep_going" in command) != expected:
-            raise AssertionError("keep_going selection is incorrect")
     return 0
 
 
