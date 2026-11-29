@@ -700,7 +700,8 @@ def _pub_hub_impl(rctx):
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
-    git_setting = '    git = select({"//flutter:check_pub_lock_enabled": "' + str(Label("//flutter:git")) + '", "//conditions:default": None}),\n' if rctx.attr.git_cache else ""
+    check_setting = str(Label("//flutter:check_pub_lock_enabled"))
+    git_setting = '    git = select({"' + check_setting + '": "' + str(Label("//flutter:git")) + '", "//conditions:default": None}),\n' if rctx.attr.git_cache else ""
     member_paths = ["/".join(_segments(lock_label.package) + _segments(path)) for _, path in workspace_members]
     member_suffixes = [_plugin_target_suffix(path) for path in member_paths]
     member_list = ", ".join([repr(path) for path in member_paths])
@@ -748,7 +749,7 @@ pub_lock_check(
     package_config = ":package_config.json",
     validation_manifests = ":validation_manifests",
     pub_srcs = [":lib"],
-    git_cache = select({{"//flutter:check_pub_lock_enabled": {{{git_cache}}}, "//conditions:default": {{}}}}),
+    git_cache = select({{"{check_setting}": {{{git_cache}}}, "//conditions:default": {{}}}}),
     root = {root},
     hub = "{hub}",
 {git_setting})
@@ -787,6 +788,7 @@ dart_test_deps(
         git_cache = git_cache_srcs,
         root = repr(lock_label.package or "."),
         git_setting = git_setting,
+        check_setting = check_setting,
         hub = rctx.attr.name,
         lock_name = rctx.attr.lock_name,
         lib = ", ".join(lib_srcs),
