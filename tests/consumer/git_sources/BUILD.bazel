@@ -1,3 +1,5 @@
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 exports_files([
@@ -7,6 +9,15 @@ exports_files([
     "smooth_pubspec.lock",
     "override_pubspec.lock",
 ])
+
+flutter_core(
+    name = "git_core",
+    srcs = ["main.dart"],
+    assets = [],
+    native_build_env = "@rules_flutter_android//flutter:native_build_env",
+    platforms = [FLUTTER_ANDROID],
+    pub = "@smooth_git_pub",
+)
 
 sh_test(
     name = "smooth_git_package_test",

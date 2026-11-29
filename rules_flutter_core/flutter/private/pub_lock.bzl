@@ -65,6 +65,16 @@ def _pub_git_impl(rctx):
             rctx.attr.commit,
             checkout.stderr.strip(),
         ))
+    mirror = rctx.execute(["git", "clone", "--mirror", "_git", ".pub_git_cache"])
+    if mirror.return_code:
+        fail("pub git package {}: creating the cached bare repository failed: {}".format(rctx.attr.package, mirror.stderr.strip()))
+    mirror_remote = rctx.execute(["git", "-C", ".pub_git_cache", "remote", "set-url", "origin", rctx.attr.url])
+    if mirror_remote.return_code:
+        fail("pub git package {}: setting the cached repository URL failed: {}".format(rctx.attr.package, mirror_remote.stderr.strip()))
+    checkout_copy = rctx.execute(["cp", "-R", "_git", ".pub_git_checkout"])
+    if checkout_copy.return_code:
+        fail("pub git package {}: preserving the checked-out repository failed: {}".format(rctx.attr.package, checkout_copy.stderr.strip()))
+
 
     package_segments = git_package_path_segments(rctx.attr.package, rctx.attr.path)
     package_root = rctx.path("_git/" + "/".join(package_segments))
@@ -108,10 +118,15 @@ filegroup(
     name = "lib",
     srcs = glob(["lib/**"], allow_empty = True) + ["pubspec.yaml"],
 )
+filegroup(
+    name = "git_cache",
+    srcs = glob([".pub_git_cache/**", ".pub_git_checkout/**"], allow_empty = True),
+)
+
 
 filegroup(
     name = "all",
-    srcs = glob(["**"], exclude = [".git/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
+    srcs = glob(["**"], exclude = [".git/**", ".pub_git_cache/**", ".pub_git_checkout/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
 )
 """
 
@@ -511,7 +526,8 @@ def _pub_hub_impl(rctx):
     # package_config.json keeps :lib non-empty for an app with no hosted or git
     # dependency: a target with allow_files must produce a file.
     # buildifier: disable=canonical-repository
-    lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + ['"package_config.json"']
+    git_cache_srcs = ['"@@{}//:git_cache"'.format(label.repo_name) for label, _ in rctx.attr.git.items()]
+    lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + git_cache_srcs + ['"package_config.json"']
 
     # buildifier: disable=canonical-repository
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']

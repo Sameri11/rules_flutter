@@ -3,6 +3,7 @@
 import argparse
 import difflib
 import json
+import hashlib
 import re
 import shutil
 import subprocess
@@ -24,6 +25,27 @@ def locked_hosted(lock_text):
             host = urlparse(url.group(1)).netloc or "pub.dev"
             packages[name] = (version.group(1), digest.group(1), host)
     return packages
+
+def locked_git(lock_text):
+    blocks = re.findall(r"^  (\w+):\n(.*?)(?=^  \w+:\n|^sdks:)", lock_text, re.M | re.S)
+    packages = {}
+    for package, block in blocks:
+        if "source: git" not in block:
+            continue
+        url = re.search(r'^      url: "([^"]+)"', block, re.M)
+        commit = re.search(r"^      resolved-ref: ([0-9a-f]{40})$", block, re.M)
+        if url and commit:
+            packages[package] = (url.group(1), commit.group(1))
+    return packages
+
+def git_cache_name(url):
+    name = urlparse(url).path.rsplit("/", 1)[-1]
+    if name.endswith(".git"):
+        name = name[:-4]
+    name = re.sub(r"[^a-zA-Z0-9._-]", "_", name)[:50]
+    return name + "-" + hashlib.sha1(url.encode()).hexdigest()
+
+
 
 
 def main():
@@ -68,6 +90,22 @@ def main():
             hash_dir = cache / "hosted-hashes" / host
             hash_dir.mkdir(parents=True, exist_ok=True)
             (hash_dir / (name + "-" + version + ".sha256")).write_text(digest)
+
+        for name, (url, commit) in locked_git(lock_text).items():
+            package_root = roots.get(name)
+            if package_root is None:
+                raise SystemExit("locked Git package {} has no package-config entry".format(name))
+            cache_name = git_cache_name(url)
+            bare_source = package_root / ".pub_git_cache"
+            checkout_source = package_root / ".pub_git_checkout"
+            if not bare_source.is_dir() or not checkout_source.is_dir():
+                raise SystemExit("locked Git package {} has no staged pub Git cache".format(name))
+            bare_cache = cache / "git" / "cache" / cache_name
+            checkout_cache = cache / "git" / (cache_name.rsplit("-", 1)[0] + "-" + commit)
+            bare_cache.parent.mkdir(parents=True, exist_ok=True)
+            checkout_cache.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(bare_source, bare_cache, symlinks=True)
+            shutil.copytree(checkout_source, checkout_cache, symlinks=True)
 
         home = Path(temp) / "home"
         home.mkdir()

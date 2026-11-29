@@ -25,7 +25,7 @@ local_path_override(
 )
 
 flutter = use_extension("@rules_flutter_core//flutter:extensions.bzl", "flutter")
-flutter.sdk(version = "3.50.1")
+flutter.sdk(version = "3.47.3")
 use_repo(flutter, "flutter_sdk")
 
 # Separate pub hubs for the root fixtures, the standard-layout app and the
@@ -57,7 +57,7 @@ pub.lock(
 )
 pub.lock(
     name = "smooth_git_pub",
-    lock = "//git_sources:smooth_pubspec.lock",
+    lock = "//git_sources:pubspec.lock",
 )
 pub.lock(
     name = "git_override_pub",
