@@ -148,6 +148,26 @@ flutter_core(
         # Positives run first against the committed lockfiles, before any refresh.
         matrix.case("current-hosted-sdk")
         matrix.case("current-git", "//git_sources/smooth_git:git_core")
+        git_manifest = workspace / "git_sources/smooth_git/pubspec.yaml"
+        git_lock = workspace / "git_sources/smooth_git/pubspec.lock"
+        original_git_manifest = git_manifest.read_text()
+        original_git_lock = git_lock.read_text()
+        try:
+            replace_once(
+                git_manifest,
+                "  openfoodfacts_flutter_lints:\n",
+                "  openfoodfacts_flutter_lints:\n  openfoodfacts_flutter_lints_example:\n    git:\n      url: https://github.com/openfoodfacts/openfoodfacts_flutter_lints.git\n      ref: HEAD\n      path: example\n",
+            )
+            marker = "\nsdks:\n"
+            replace_once(
+                git_lock,
+                marker,
+                '\n  openfoodfacts_flutter_lints_example:\n    dependency: "direct dev"\n    description:\n      path: example\n      ref: HEAD\n      resolved-ref: c651c20edc29d0e2a0e3e38bb55edaceba9df27e\n      url: "https://github.com/openfoodfacts/openfoodfacts_flutter_lints.git"\n    source: git\n    version: "1.1.0"\n' + marker,
+            )
+            matrix.case("same-url-git-packages", "//git_sources/smooth_git:git_core")
+        finally:
+            git_manifest.write_text(original_git_manifest)
+            git_lock.write_text(original_git_lock)
         matrix.case(
             "git-label-flag-override",
             "//git_sources/smooth_git:git_core",
