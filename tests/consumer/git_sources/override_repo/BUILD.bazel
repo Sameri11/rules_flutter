@@ -1,6 +1,5 @@
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_package", "flutter_pubspec")
 
-
 package(default_visibility = ["//visibility:public"])
 
 flutter_pubspec(
@@ -10,9 +9,9 @@ flutter_pubspec(
 
 flutter_package(
     name = "git_override_package",
+    srcs = [],
     pub = "@git_override_pub",
     pubspec = ":pubspec",
-    srcs = [],
 )
 
 exports_files([

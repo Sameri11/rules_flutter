@@ -605,10 +605,8 @@ def _pub_hub_impl(rctx):
     repo_of = {name: label.repo_name for label, name in package_repos.items()}
 
     # buildifier: disable=canonical-repository
-
     # Keep package_config.json in the filegroup so apps with no hosted or git dependencies have a non-empty :lib.
     lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + ['"package_config.json"']
-
     # buildifier: disable=canonical-repository
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
 
@@ -750,7 +748,7 @@ pub_lock_check(
     package_config = ":package_config.json",
     validation_manifests = ":validation_manifests",
     pub_srcs = [":lib"],
-    git_cache = select({"//flutter:check_pub_lock_enabled": {{{git_cache}}}, "//conditions:default": {{}}}),
+    git_cache = select({{"//flutter:check_pub_lock_enabled": {{{git_cache}}}, "//conditions:default": {{}}}}),
     root = {root},
     hub = "{hub}",
 {git_setting})

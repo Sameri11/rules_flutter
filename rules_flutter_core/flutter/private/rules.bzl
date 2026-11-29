@@ -1860,7 +1860,6 @@ pub_lock_check = rule(
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
 
-
 def pub_oracle_check_action(ctx, marker, pubspec_lock, package_config, validation_manifests, pub_srcs, checker, git_setting, git_cache, root, hub):
     """Validate a lock root against the SDK and fetched packages.
 
@@ -1869,11 +1868,11 @@ def pub_oracle_check_action(ctx, marker, pubspec_lock, package_config, validatio
       marker: the validation output.
       pubspec_lock: the resolved Pub lockfile.
       package_config: the resolved package configuration.
-      validation_manifests: manifests used by Pub.
-      pub_srcs: fetched package sources.
       checker: the validator script.
-      git_setting: the configured Git executable.
-
+      git_setting: the configured Git executable setting.
+      git_cache: the Git cache directories indexed by package.
+      root: the root package directory.
+      hub: the pub hub name.
     Returns:
       The validation marker.
     """
