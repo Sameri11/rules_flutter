@@ -607,6 +607,7 @@ def _pub_hub_impl(rctx):
     # buildifier: disable=canonical-repository
     # Keep package_config.json in the filegroup so apps with no hosted or git dependencies have a non-empty :lib.
     lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + ['"package_config.json"']
+
     # buildifier: disable=canonical-repository
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
 
