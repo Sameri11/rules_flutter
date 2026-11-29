@@ -8,6 +8,8 @@ consumer target. Both `flutter_core` and `flutter_package` check declarations
 against the selected `pub` hub's lock on every build. Set
 `--run_validations=false` to opt out.
 
+Every default build checks each consumed lock with the selected `@flutter_sdk` using offline Pub; `--@rules_flutter_core//flutter:check_pub_lock=false` disables the check. After changing `flutter.sdk(version = ...)`, re-run `pub get` for each root before building. Refresh all declared roots with `bazel run @rules_flutter_core//flutter:pub_get_all`, or one root with `cd <root> && bazel run @rules_flutter_core//flutter -- pub get`. `pubspec_overrides.yaml` is deliberately ignored. Git locks require host Git (including on remote executors); override it with `--@rules_flutter_core//flutter:git=<git-label>`. If a module imports per-package repositories by name with `use_repo`, a missing lock cannot supply those names. Bazel fails with `ERROR: module extension ... does not generate repository ...`; comment out those per-package names, run `pub_get_all`, then restore them after refresh.
+
 For example, an app package can declare its local plugin sources:
 
 ```python

@@ -66,6 +66,13 @@ def _pub_git_impl(rctx):
             checkout.stderr.strip(),
         ))
 
+    mirror = rctx.execute(["git", "clone", "--mirror", "_git", ".pub_git_cache"])
+    if mirror.return_code:
+        fail("pub git package {}: caching the mirror failed: {}".format(rctx.attr.package, mirror.stderr.strip()))
+    checkout_cache = rctx.execute(["git", "clone", "--shared", ".pub_git_cache", ".pub_git_checkout"])
+    if checkout_cache.return_code:
+        fail("pub git package {}: caching the checkout failed: {}".format(rctx.attr.package, checkout_cache.stderr.strip()))
+    rctx.execute(["git", "-C", ".pub_git_checkout", "checkout", "--detach", rctx.attr.commit])
     package_segments = git_package_path_segments(rctx.attr.package, rctx.attr.path)
     package_root = rctx.path("_git/" + "/".join(package_segments))
     pubspec = package_root.get_child("pubspec.yaml")
@@ -111,7 +118,12 @@ filegroup(
 
 filegroup(
     name = "all",
-    srcs = glob(["**"], exclude = [".git/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
+    srcs = glob(["**"], exclude = [".git/**", ".pub_git_cache/**", ".pub_git_checkout/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
+)
+
+filegroup(
+    name = "git_cache",
+    srcs = glob([".pub_git_cache/**", ".pub_git_checkout/**"], allow_empty = True),
 )
 """
 
@@ -152,6 +164,44 @@ def _relpath(base, target):
 
 def _segments(path):
     return [s for s in str(path).split("/") if s]
+
+def _pubspec_path_dependencies(text):
+    paths = []
+    section = None
+    package_indent = -1
+    for raw in text.split("\n"):
+        line = raw.rstrip()
+        stripped = line.lstrip(" ")
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(stripped)
+        if indent == 0:
+            section = stripped[:-1] if stripped.endswith(":") else None
+            package_indent = -1
+        elif section in ["dependencies", "dev_dependencies", "dependency_overrides"]:
+            if package_indent == -1 and stripped.endswith(":"):
+                package_indent = indent
+            elif indent <= package_indent:
+                package_indent = indent if stripped.endswith(":") else -1
+            elif stripped.startswith("path:"):
+                path = stripped[len("path:"):].split("#")[0].strip().strip("\"'")
+                if path:
+                    paths.append(path)
+    return paths
+
+def _resolve_exec_segments(base, relative):
+    resolved = list(base)
+    floor = 2 if resolved and resolved[0] == "external" else 0
+    for segment in relative.split("/"):
+        if segment in ["", "."]:
+            continue
+        if segment == "..":
+            if len(resolved) <= floor:
+                return None
+            resolved.pop()
+        else:
+            resolved.append(segment)
+    return resolved
 
 def execroot_package_segments(package_dir, repo_name, workspace_root, external_root):
     path_segments = _segments(package_dir)
@@ -508,10 +558,13 @@ def _pub_hub_impl(rctx):
     package_names = sorted(package_repos.values())
     repo_of = {name: label.repo_name for label, name in package_repos.items()}
 
+    # buildifier: disable=canonical-repository
+    git_cache_srcs = ['"@@{}//:git_cache"'.format(label.repo_name) for label, _ in rctx.attr.git.items()]
+
     # package_config.json keeps :lib non-empty for an app with no hosted or git
     # dependency: a target with allow_files must produce a file.
     # buildifier: disable=canonical-repository
-    lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + ['"package_config.json"']
+    lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + git_cache_srcs + ['"package_config.json"']
 
     # buildifier: disable=canonical-repository
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
@@ -546,6 +599,57 @@ def _pub_hub_impl(rctx):
         for package in lock["path"]
     ]
     rctx.file("path_deps_root.json", json.encode_indent(root_path_deps, indent = "  ") + "\n")
+
+    validation_names = {root_name: True}
+    validation_names.update({name: True for name, _ in workspace_members})
+    for package in lock["path"]:
+        validation_names[package["name"]] = True
+    manifest_exec_paths = {}
+    manifest_queue = []
+    known_manifest_dirs = {}
+    for name in sorted(validation_names.keys()):
+        entry = entries[name]
+        filename = "validation_manifests/pubspec.yaml" if name == root_name else "validation_manifests/declared/{}/pubspec.yaml".format(len(manifest_exec_paths))
+        rctx.file(filename, entry["pubspec"])
+        manifest_dir = entry["dir"]
+        if lock_label.repo_name and (not manifest_dir or manifest_dir[0] != "external"):
+            manifest_dir = ["external", lock_label.repo_name] + manifest_dir
+        exec_dir = "/".join(manifest_dir)
+        manifest_exec_paths["external/" + rctx.attr.name + "/" + filename] = (exec_dir + "/" if exec_dir else "") + "pubspec.yaml"
+        if exec_dir not in known_manifest_dirs:
+            known_manifest_dirs[exec_dir] = True
+            manifest_queue.append(struct(dir = entry["root"], exec_dir = manifest_dir, text = entry["pubspec"]))
+
+    reachable_manifests = []
+    for entry in manifest_queue:
+        for relative in _pubspec_path_dependencies(entry.text):
+            if relative.startswith("/"):
+                continue
+            package_dir = entry.dir
+            for segment in relative.split("/"):
+                if segment in ["", "."]:
+                    continue
+                if segment == "..":
+                    package_dir = package_dir.dirname
+                else:
+                    package_dir = package_dir.get_child(segment)
+            exec_dir = _resolve_exec_segments(entry.exec_dir, relative)
+            if exec_dir == None:
+                continue
+            exec_key = "/".join(exec_dir)
+            if exec_key in known_manifest_dirs:
+                continue
+            pubspec = package_dir.get_child("pubspec.yaml")
+            if not pubspec.exists:
+                continue
+            rctx.watch(pubspec)
+            reachable_manifests.append(struct(dir = package_dir, exec_dir = exec_dir, text = rctx.read(pubspec)))
+            known_manifest_dirs[exec_key] = True
+    for entry in reachable_manifests:
+        filename = "validation_manifests/reachable/{}/pubspec.yaml".format(len(manifest_exec_paths))
+        rctx.file(filename, entry.text)
+        manifest_exec_paths["external/" + rctx.attr.name + "/" + filename] = "/".join(entry.exec_dir + ["pubspec.yaml"])
+    rctx.file("validation_manifest_exec_paths.json", json.encode(manifest_exec_paths) + "\n")
 
     package_dirs = {
         name: "/".join(entries[name]["dir"])
@@ -586,6 +690,7 @@ exports_files([
     "pubspec.lock",
     "path_deps_root.json",
     "lock_project_dir",
+    "validation_manifest_exec_paths.json",
 ])
 
 filegroup(
@@ -597,6 +702,11 @@ flutter_hook_packages(
     name = "all",
     srcs = [{all}],
     package_dirs = {{{package_dirs}}},
+)
+
+filegroup(
+    name = "validation_manifests",
+    srcs = glob(["validation_manifests/**"]) + ["validation_manifest_exec_paths.json"],
 )
 
 # The debug kernel of the hub's direct packages, shared by every flutter_test on
@@ -627,6 +737,32 @@ dart_test_deps(
         packages = ", ".join(['"{}"'.format(name) for name in sorted(direct)]),
     ))
 
+def _pub_roots_impl(rctx):
+    rctx.file("roots.txt", "\n".join(rctx.attr.roots) + ("\n" if rctx.attr.roots else ""))
+    rctx.file("BUILD.bazel", 'package(default_visibility = ["//visibility:public"])\nexports_files(["roots.txt"])\n')
+
+_pub_roots = repository_rule(
+    implementation = _pub_roots_impl,
+    attrs = {"roots": attr.string_list()},
+)
+
+def _missing_pub_hub_impl(rctx):
+    message = """=== PUB LOCK CHECK FAILED ===
+Root: {root}
+Lock: {lock}
+Flutter SDK: @flutter_sdk (selected by flutter.sdk)
+Refresh all locks: bazel run @rules_flutter_core//flutter:pub_get_all
+Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub get""".format(root = rctx.attr.root, lock = rctx.attr.lock_path)
+    rctx.file("BUILD.bazel", "fail({})\n".format(repr(message)))
+
+_missing_pub_hub = repository_rule(
+    implementation = _missing_pub_hub_impl,
+    attrs = {
+        "lock_path": attr.string(mandatory = True),
+        "root": attr.string(mandatory = True),
+    },
+)
+
 def _root_package_name(pubspec_text):
     for raw in pubspec_text.split("\n"):
         if raw.startswith("name:"):
@@ -654,8 +790,16 @@ pub_hub = repository_rule(
 
 def _pub_impl(mctx):
     hubs = {}
+    roots = []
+    for module in mctx.modules:
+        if module.is_root:
+            for lock in module.tags.lock:
+                roots.append(lock.lock.package or ".")
+    _pub_roots(name = "flutter_pub_roots", roots = sorted(roots))
     for module in mctx.modules:
         for lock in module.tags.lock:
+            mctx.watch(lock.lock)
+
             # Package repositories use `<hub>-<package>` for hosted and git sources.
             # Pub package names cannot contain `-`, so hub names stay unambiguous.
             if "-" in lock.name:
@@ -664,6 +808,13 @@ def _pub_impl(mctx):
                 fail("pub.lock: hub {} declared twice".format(lock.name))
             hubs[lock.name] = True
 
+            if not mctx.path(lock.lock).exists:
+                _missing_pub_hub(
+                    name = lock.name,
+                    lock_path = str(lock.lock),
+                    root = lock.lock.package or ".",
+                )
+                continue
             resolved = resolve_lock(mctx.read(lock.lock))
 
             hosted = {}

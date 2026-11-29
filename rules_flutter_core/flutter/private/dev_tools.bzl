@@ -88,6 +88,57 @@ exec "$dart" "$@"
         }),
     )
 
+def _pub_get_all_impl(ctx):
+    toolchain = ctx.toolchains[_TOOLCHAIN].flutter
+    launcher = ctx.actions.declare_file(ctx.label.name + ".sh")
+    keys = ["flutter_pub_get_all/sdk_version.json", "flutter_pub_get_all/dart", "flutter_pub_get_all/flutter_tools.snapshot", "flutter_pub_get_all/flutter_tools_package_config.json", "flutter_pub_get_all/roots.txt"]
+    sdk_marker, dart_key, snapshot_key, package_config_key, roots_key = keys
+    script = """#!/usr/bin/env bash
+set -euo pipefail
+runfiles_dir="${{RUNFILES_DIR:-$0.runfiles}}"
+workspace="${{BUILD_WORKSPACE_DIRECTORY:?run with bazel run}}"
+sdk_marker="$runfiles_dir/_main/{sdk_marker}"
+dart="$runfiles_dir/_main/{dart_key}"
+snapshot="$runfiles_dir/_main/{snapshot_key}"
+package_config="$runfiles_dir/_main/{package_config_key}"
+roots="$runfiles_dir/_main/{roots_key}"
+sdk_version="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
+export FLUTTER_ROOT="$(dirname "$(dirname "$(dirname "$sdk_version")")")"
+export FLUTTER_ALREADY_LOCKED=true
+while IFS= read -r root; do
+  (cd "$workspace/$root" && "$dart" --packages="$package_config" "$snapshot" --no-version-check pub get)
+done < "$roots"
+"""
+    ctx.actions.write(launcher, script.format(
+        sdk_marker = sdk_marker,
+        dart_key = dart_key,
+        snapshot_key = snapshot_key,
+        package_config_key = package_config_key,
+        roots_key = roots_key,
+    ), is_executable = True)
+    return DefaultInfo(
+        executable = launcher,
+        runfiles = ctx.runfiles(
+            files = [ctx.file.roots],
+            symlinks = {
+                sdk_marker: toolchain.sdk_version,
+                dart_key: toolchain.dart,
+                snapshot_key: toolchain.tools_snapshot,
+                package_config_key: toolchain.tools_package_config,
+                roots_key: ctx.file.roots,
+            },
+        ),
+    )
+
+pub_get_all = rule(
+    implementation = _pub_get_all_impl,
+    attrs = {
+        "roots": attr.label(allow_single_file = True, default = Label("@flutter_pub_roots//:roots.txt")),
+    },
+    executable = True,
+    toolchains = [_TOOLCHAIN],
+)
+
 dev_tool = rule(
     implementation = _dev_tool_impl,
     attrs = {

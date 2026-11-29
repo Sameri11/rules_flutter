@@ -31,6 +31,7 @@ FILES = {
     "sdk_pins": "flutter/private/sdk_pins.bzl",
     "sdk_tree": "flutter/private/sdk_tree.bzl",
     "engine_artifact": "flutter/private/engine_artifact.bzl",
+    "pub_lock_validator": "flutter/private/validate_pub_lock.py",
 }
 
 # Owned by rules_flutter_android: checked only when --android-root names that module.
@@ -103,6 +104,7 @@ class Checker:
         self.check_r()
         self.check_s()
         self.check_t()
+        self.check_pub_lock_validation()
         self.check_android_private()
         if self.root is not None:
             self.check_sdk_provisioning()
@@ -1036,6 +1038,31 @@ class Checker:
             self.fail("T", "integration-test runner kernel must not set execution_requirements")
         if _HOST_PATH.search(ast.dump(function)):
             self.fail("T", "integration-test runner kernel must not contain a host absolute path")
+
+    def check_pub_lock_validation(self):
+        if self.root is None:
+            return
+        tree = self.tree("defs", "PUB LOCK")
+        if tree is None:
+            return
+        function = _function(tree, "pub_oracle_check_action")
+        if function is None:
+            self.fail("PUB LOCK", "rules.bzl must declare the Pub validation action")
+            return
+        action = _action_call(function, "run_shell")
+        if action is None:
+            self.fail("PUB LOCK", "Pub validation must be an action")
+            return
+        declared = _keyword(action, "inputs")
+        for name in ("pubspec_lock", "package_config", "checker", "toolchain", "validation_manifests", "pub_srcs"):
+            if name not in ast.dump(function):
+                self.fail("PUB LOCK", "Pub validation inputs must declare {}".format(name))
+        validator = self.sources.get("pub_lock_validator", "")
+        for fragment in ('"--offline"', '"HOME"', '"PUB_CACHE"'):
+            if fragment not in validator:
+                self.fail("PUB LOCK", "validator must retain {}".format(fragment))
+        if "pubspec_overrides.yaml" in validator:
+            self.fail("PUB LOCK", "validator must not stage pubspec_overrides.yaml")
 
     def check_p(self):
         # The Android SDK as a native build environment: exports and the action input.

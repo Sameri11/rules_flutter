@@ -1,5 +1,5 @@
-load("@bazel_skylib//rules:common_settings.bzl", "int_flag", "string_flag")
-load("//flutter/private:dev_tools.bzl", "dev_tool")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "int_flag", "string_flag")
+load("//flutter/private:dev_tools.bzl", "dev_tool", "pub_get_all")
 load(":modes.bzl", "MODES")
 
 package(default_visibility = ["//visibility:public"])
@@ -40,6 +40,20 @@ dev_tool(
 dev_tool(
     name = "dart",
     tool = "dart",
+)
+
+pub_get_all(
+    name = "pub_get_all",
+)
+
+bool_flag(
+    name = "check_pub_lock",
+    build_setting_default = True,
+)
+
+label_flag(
+    name = "git",
+    build_setting_default = "@host_git//:git",
 )
 
 # Flutter runtime mode, independent of --compilation_mode.

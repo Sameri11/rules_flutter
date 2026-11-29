@@ -37,13 +37,18 @@ exports_files(
     [
         "check_bundle_pubspec.py",
         "check_path_deps.py",
+        "validate_pub_lock.py",
         "lib_entry.py",
         "merge_native_assets.py",
         "read_pubspec.py",
         "stage_flutter_sdk.py",
         "tester_assets.dart",
+        "host_git.bzl",
     ],
-    visibility = ["//flutter:__subpackages__"],
+    visibility = [
+        "//flutter:__subpackages__",
+        "//tools/ci:__pkg__",
+    ],
 )
 
 exports_files(

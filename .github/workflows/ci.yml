@@ -141,22 +141,15 @@ jobs:
         working-directory: rules_flutter_core/tests/developer_tools/build_runner_fixture
         run: |
           set -euo pipefail
-          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- pub get
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- run build_runner build
-          git diff --exit-code -- pubspec.lock lib/model.g.dart
 
       # The core output base is not read by later steps; release it before the consumer builds.
       - name: Release core output base
         working-directory: rules_flutter_core
         run: bazel clean --expunge
 
-      - name: Consumer pub get through the SDK wrapper
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" @rules_flutter_core//flutter -- pub get
-          git diff --exit-code -- pubspec.lock
-
+      - name: Validate Pub lock cases
+        run: python3 tools/ci/pub_lock_case_matrix.py --bazel bazel --log-dir "$RUNNER_TEMP/pub-lock-matrix"
       - name: Dynamic namespace rejection
         working-directory: tests/namespace_dynamic
         run: |
