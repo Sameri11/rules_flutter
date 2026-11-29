@@ -199,6 +199,8 @@ Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub ge
             bare_cache.parent.mkdir(parents=True, exist_ok=True)
             checkout_cache.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(bare_source, bare_cache)
+            for directory in ("refs/heads", "refs/tags", "objects/info", "objects/pack"):
+                (bare_cache / directory).mkdir(parents=True, exist_ok=True)
             for command in (
                 ["git", "clone", "--no-hardlinks", str(bare_cache), str(checkout_cache)],
                 ["git", "-C", str(checkout_cache), "checkout", "--detach", commit],
