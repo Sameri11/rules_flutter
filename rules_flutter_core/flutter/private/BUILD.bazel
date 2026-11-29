@@ -42,6 +42,7 @@ exports_files(
         "read_pubspec.py",
         "stage_flutter_sdk.py",
         "tester_assets.dart",
+        "validate_pub_lock.py",
     ],
     visibility = ["//flutter:__subpackages__"],
 )

@@ -1813,6 +1813,63 @@ AssetBundle and writeBundle with TargetPlatform.tester, as `flutter test` builds
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
 
+def pub_oracle_check_action(ctx, marker, pubspec_lock, package_config, validation_manifests, pub_srcs, checker, project_dir):
+    """Run pub offline against the generated lock inputs and Bazel-fetched archives."""
+    toolchain = _flutter_toolchain(ctx)
+    flutter_pubspecs = [
+        file
+        for file in toolchain.sdk_packages.to_list()
+        if file.short_path.endswith("packages/flutter/pubspec.yaml")
+    ]
+    if len(flutter_pubspecs) != 1:
+        fail("{}: expected one configured Flutter SDK pubspec for the pub lock check".format(ctx.label))
+
+    args = ctx.actions.args()
+    args.add(checker)
+    args.add("--dart", toolchain.dart)
+    args.add("--flutter-root", paths.dirname(paths.dirname(paths.dirname(flutter_pubspecs[0].path))))
+    root_pubspecs = [file for file in validation_manifests if file.path.endswith("validation_manifests/pubspec.yaml")]
+    if len(root_pubspecs) != 1:
+        fail("{}: expected one staged root pubspec".format(ctx.label))
+    args.add("--pubspec", root_pubspecs[0])
+    args.add("--lock", pubspec_lock)
+    args.add("--package-config", package_config)
+    args.add("--project-dir", project_dir if project_dir else ".")
+    args.add("--out", marker)
+
+    for file in validation_manifests:
+        if file == root_pubspecs[0]:
+            continue
+        if "validation_manifests/" not in file.path:
+            fail("{}: unexpected staged manifest path {}".format(ctx.label, file.path))
+        relative = file.path.rsplit("validation_manifests/", 1)[1]
+        args.add("--source", "{}={}".format(file.path, relative))
+
+    ctx.actions.run_shell(
+        command = 'exec python3 "$@"',
+        arguments = [args],
+        inputs = depset(
+            direct = [
+                pubspec_lock,
+                package_config,
+                checker,
+                toolchain.dart,
+                toolchain.sdk_version,
+            ] + validation_manifests,
+            transitive = [
+                depset(pub_srcs),
+                toolchain.sdk_packages,
+                toolchain.dart_sdk_files,
+                toolchain.tools_cache_state,
+            ],
+        ),
+        tools = [toolchain.dart],
+        outputs = [marker],
+        mnemonic = "PubLockOracle",
+        progress_message = "Validating pub lock %{label}",
+    )
+    return marker
+
 def pub_path_deps_check_action(ctx, marker, pubspec_lock, path_deps, checker, lock_project_dir = None, expected_path_deps = None):
     """Declares a validation action for a package's path dependencies.
 

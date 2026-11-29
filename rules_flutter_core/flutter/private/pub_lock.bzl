@@ -547,6 +547,22 @@ def _pub_hub_impl(rctx):
     ]
     rctx.file("path_deps_root.json", json.encode_indent(root_path_deps, indent = "  ") + "\n")
 
+    validation_names = {root_name: True}
+    validation_names.update({name: True for name, _ in workspace_members})
+    for package in lock["path"]:
+        validation_names[package["name"]] = True
+    validation_files = []
+    for name in sorted(validation_names.keys()):
+        entry = entries[name]
+        relative = _relpath(project, entry["dir"])
+        filename = "validation_manifests/" + (relative + "/" if relative else "") + "pubspec.yaml"
+        rctx.file(filename, entry["pubspec"])
+        validation_files.append(filename)
+    if rctx.attr.overrides:
+        overrides = rctx.path(rctx.attr.overrides)
+        if overrides.exists:
+            rctx.file("validation_manifests/pubspec_overrides.yaml", rctx.read(overrides))
+
     package_dirs = {
         name: "/".join(entries[name]["dir"])
         for name in sorted(reached.keys())
@@ -591,6 +607,11 @@ exports_files([
 filegroup(
     name = "lib",
     srcs = [{lib}],
+)
+
+filegroup(
+    name = "validation_manifests",
+    srcs = glob(["validation_manifests/**"]),
 )
 
 flutter_hook_packages(
@@ -639,6 +660,7 @@ pub_hub = repository_rule(
     attrs = {
         "lock": attr.label(allow_single_file = True, mandatory = True),
         "pubspec": attr.label(allow_single_file = True, mandatory = True),
+        "overrides": attr.label(allow_single_file = True),
         "path_package_root": attr.label(allow_single_file = True),
         "hosted": attr.label_keyed_string_dict(allow_files = True),
         "git": attr.label_keyed_string_dict(allow_files = True),
@@ -697,6 +719,7 @@ def _pub_impl(mctx):
                 name = lock.name,
                 lock = lock.lock,
                 pubspec = lock.lock.same_package_label(lock.lock.name.rpartition("/")[0] + "/pubspec.yaml" if "/" in lock.lock.name else "pubspec.yaml"),
+                overrides = lock.overrides,
                 hosted = hosted,
                 path_package_root = lock.path_package_root,
                 git = git,
@@ -717,6 +740,10 @@ _lock_tag = tag_class(
             mandatory = True,
             allow_single_file = True,
             doc = "The project's pubspec.lock. pubspec.yaml must sit beside it.",
+        ),
+        "overrides": attr.label(
+            allow_single_file = True,
+            doc = "The effective pubspec_overrides.yaml for this lock, when present.",
         ),
         "path_package_root": attr.label(
             allow_single_file = True,
