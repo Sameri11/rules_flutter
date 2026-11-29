@@ -31,6 +31,7 @@ pub = use_extension("@rules_flutter_core//flutter:extensions.bzl", "pub")
 pub.lock(
     name = "pub",
     lock = "//:pubspec.lock",
+    overrides = "//:pubspec_overrides.yaml",
 )
 use_repo(pub, "pub")
 
