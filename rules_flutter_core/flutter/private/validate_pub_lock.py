@@ -12,6 +12,14 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
+def hosted_cache_dir(url):
+    parsed = urlparse(url)
+    if parsed.hostname in ["localhost", "127.0.0.1", "::1"]:
+        url = "localhost" + (":{}".format(parsed.port) if parsed.port else "") + parsed.path
+    elif url.startswith("https://"):
+        url = url[len("https://"):]
+    return re.sub(r'[<>:"\\/|?*%]', lambda match: "%{}".format(ord(match.group(0))), url)
+
 def locked_hosted(lock_text):
     blocks = re.findall(r"^  (\w+):\n(.*?)(?=^  \w+:\n|^sdks:)", lock_text, re.M | re.S)
     packages = {}
@@ -22,8 +30,7 @@ def locked_hosted(lock_text):
         digest = re.search(r'^      sha256: "?([0-9a-f]{64})"?$', block, re.M)
         url = re.search(r'^      url: "([^"]+)"', block, re.M)
         if version and digest and url:
-            host = urlparse(url.group(1)).netloc or "pub.dev"
-            packages[name] = (version.group(1), digest.group(1), host)
+            packages[name] = (version.group(1), digest.group(1), hosted_cache_dir(url.group(1)), url.group(1))
     return packages
 
 def locked_git(lock_text):
@@ -80,7 +87,7 @@ def main():
 
         cache = Path(temp) / "pub-cache"
         lock_text = original_lock.decode()
-        for name, (version, digest, host) in locked_hosted(lock_text).items():
+        for name, (version, digest, host, _url) in locked_hosted(lock_text).items():
             package_root = roots.get(name)
             if package_root is None:
                 raise SystemExit("locked package {} has no package-config entry".format(name))
@@ -123,6 +130,19 @@ def main():
             stderr=subprocess.STDOUT,
         )
         if result.returncode:
+            private_hosts = sorted({host for _, _, host, _ in locked_hosted(lock_text).values() if host != "pub.dev"})
+            if private_hosts:
+                layout = ["staged hosted cache:"]
+                for host in private_hosts:
+                    for category in ("hosted", "hosted-hashes"):
+                        root = cache / category / host
+                        layout.append(str(root.relative_to(cache)) + ("/" if root.is_dir() else " [missing]"))
+                        if root.is_dir():
+                            layout.extend(
+                                str(path.relative_to(cache))
+                                for path in sorted(root.rglob("*"))
+                            )
+                raise SystemExit(result.stdout + "\n" + "\n".join(layout))
             raise SystemExit(result.stdout)
         regenerated = (project / "pubspec.lock").read_bytes()
         if regenerated != original_lock:

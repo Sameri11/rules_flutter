@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "int_flag", "string_flag")
-load("//flutter/private:dev_tools.bzl", "dev_tool")
+load("//flutter/private:dev_tools.bzl", "dev_tool", "pub_get_all")
 load(":modes.bzl", "MODES")
 
 package(default_visibility = ["//visibility:public"])
@@ -42,6 +42,10 @@ dev_tool(
     tool = "dart",
 )
 
+
+pub_get_all(
+    name = "pub_get_all",
+)
 # Flutter runtime mode, independent of --compilation_mode.
 string_flag(
     name = "mode",

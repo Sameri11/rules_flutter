@@ -664,12 +664,33 @@ dart_test_deps(
         packages = ", ".join(['"{}"'.format(name) for name in sorted(direct)]),
     ))
 
+def _pub_roots_impl(rctx):
+    roots = "\n".join(rctx.attr.roots) + "\n"
+    rctx.file("roots.txt", roots)
+    rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
+
+exports_files(["roots.txt"])
+""")
+
+_pub_roots = repository_rule(
+    implementation = _pub_roots_impl,
+    attrs = {"roots": attr.string_list()},
+)
+
+def _missing_pub_hub_impl(rctx):
+    message = "pub hub {}: pubspec.lock is missing; run `bazel run @rules_flutter_core//flutter:pub_get_all`.".format(rctx.attr.name)
+    rctx.file("BUILD.bazel", "fail({})\n".format(repr(message)))
+    return rctx.repo_metadata(reproducible = True)
+
+_missing_pub_hub = repository_rule(
+    implementation = _missing_pub_hub_impl,
+)
+
 def _root_package_name(pubspec_text):
     for raw in pubspec_text.split("\n"):
         if raw.startswith("name:"):
             return raw[len("name:"):].strip().strip("\"'")
     fail("pubspec.yaml: no top-level name")
-
 pub_hub = repository_rule(
     implementation = _pub_hub_impl,
     doc = "The package configs, plugin metadata and file groups of one pubspec.lock.",
@@ -691,60 +712,74 @@ pub_hub = repository_rule(
 )
 
 def _pub_impl(mctx):
-    hubs = {}
+    tags = []
+    roots = []
     for module in mctx.modules:
         for lock in module.tags.lock:
-            # Package repositories use `<hub>-<package>` for hosted and git sources.
-            # Pub package names cannot contain `-`, so hub names stay unambiguous.
-            if "-" in lock.name:
-                fail("pub.lock: hub name {} must not contain `-`".format(lock.name))
-            if lock.name in hubs:
-                fail("pub.lock: hub {} declared twice".format(lock.name))
-            hubs[lock.name] = True
+            tags.append(lock)
+            if module.is_root:
+                mctx.watch(lock.lock)
+                roots.append(lock.lock.package or ".")
 
-            resolved = resolve_lock(mctx.read(lock.lock))
+    _pub_roots(name = "flutter_pub_roots", roots = sorted(roots))
 
-            hosted = {}
-            git = {}
-            for package in resolved["git"]:
-                repo = "{}-{}".format(lock.name, package["name"])
-                _pub_git(
-                    name = repo,
-                    url = package["url"],
-                    commit = package["commit"],
-                    path = package["path"],
-                    package = package["name"],
-                    build_file_content = _PACKAGE_BUILD,
-                )
-                git["@{}//:pubspec.yaml".format(repo)] = package["name"]
-            for package in resolved["hosted"]:
-                repo = "{}-{}".format(lock.name, package["name"])
-                _pub_archive(
-                    name = repo,
-                    urls = ["{server}/api/archives/{name}-{version}.tar.gz".format(
-                        server = package["url"],
-                        name = package["name"],
-                        version = package["version"],
-                    )],
-                    sha256 = package["sha256"],
-                    build_file_content = _PACKAGE_BUILD,
-                )
-                hosted["@{}//:pubspec.yaml".format(repo)] = package["name"]
+    hubs = {}
+    for lock in tags:
+        # Package repositories use `<hub>-<package>` for hosted and git sources.
+        # Pub package names cannot contain `-`, so hub names stay unambiguous.
+        if "-" in lock.name:
+            fail("pub.lock: hub name {} must not contain `-`".format(lock.name))
+        if lock.name in hubs:
+            fail("pub.lock: hub {} declared twice".format(lock.name))
+        hubs[lock.name] = True
 
-            pub_hub(
-                name = lock.name,
-                lock = lock.lock,
-                pubspec = lock.lock.same_package_label(lock.lock.name.rpartition("/")[0] + "/pubspec.yaml" if "/" in lock.lock.name else "pubspec.yaml"),
-                overrides = lock.overrides,
-                hosted = hosted,
-                path_package_root = lock.path_package_root,
-                git = git,
-                sdk = [package["name"] for package in resolved["sdk"]],
-                test_deps_exclude = lock.test_deps_exclude,
-                lock_name = lock.name,
-                composition_bzl = str(Label("//flutter:composition.bzl")),
-                hook_packages_bzl = str(Label("//flutter/private:hook_packages.bzl")),
+        if not mctx.path(lock.lock).exists:
+            _missing_pub_hub(name = lock.name)
+            continue
+
+        resolved = resolve_lock(mctx.read(lock.lock))
+
+        hosted = {}
+        git = {}
+        for package in resolved["git"]:
+            repo = "{}-{}".format(lock.name, package["name"])
+            _pub_git(
+                name = repo,
+                url = package["url"],
+                commit = package["commit"],
+                path = package["path"],
+                package = package["name"],
+                build_file_content = _PACKAGE_BUILD,
             )
+            git["@{}//:pubspec.yaml".format(repo)] = package["name"]
+        for package in resolved["hosted"]:
+            repo = "{}-{}".format(lock.name, package["name"])
+            _pub_archive(
+                name = repo,
+                urls = ["{server}/api/archives/{name}-{version}.tar.gz".format(
+                    server = package["url"],
+                    name = package["name"],
+                    version = package["version"],
+                )],
+                sha256 = package["sha256"],
+                build_file_content = _PACKAGE_BUILD,
+            )
+            hosted["@{}//:pubspec.yaml".format(repo)] = package["name"]
+
+        pub_hub(
+            name = lock.name,
+            lock = lock.lock,
+            pubspec = lock.lock.same_package_label(lock.lock.name.rpartition("/")[0] + "/pubspec.yaml" if "/" in lock.lock.name else "pubspec.yaml"),
+            overrides = lock.overrides,
+            hosted = hosted,
+            path_package_root = lock.path_package_root,
+            git = git,
+            sdk = [package["name"] for package in resolved["sdk"]],
+            test_deps_exclude = lock.test_deps_exclude,
+            lock_name = lock.name,
+            composition_bzl = str(Label("//flutter:composition.bzl")),
+            hook_packages_bzl = str(Label("//flutter/private:hook_packages.bzl")),
+        )
 
     return mctx.extension_metadata(reproducible = True)
 
