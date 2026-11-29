@@ -106,10 +106,11 @@ rejected, and that root must contain `pubspec.yaml`.
 The generated package repository name is `<hub>-<package>`. For example,
 `openfoodfacts_flutter_lints` in the `pub` hub is
 `@pub-openfoodfacts_flutter_lints`. Git fetching runs the host `git` binary and
-is not held in Bazel's HTTP download cache. The package repository fetch uses
-host Git while resolving the lock, even if Bzlmod replaces that package
-repository; replacement does not avoid access to the locked upstream commit.
-The `//flutter:git` flag selects Git for the lock-check action only.
+is not held in Bazel's HTTP download cache. While the lock check is on, it
+fetches the locked upstream commit with host Git, even if Bzlmod replaces that
+package repository. With `--@rules_flutter_core//flutter:check_pub_lock=false`,
+a replaced package needs no upstream access. The `//flutter:git` flag selects
+Git for the lock-check action only.
 
 ### Replacing a Git package repository
 

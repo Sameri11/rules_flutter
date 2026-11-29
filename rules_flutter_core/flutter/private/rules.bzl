@@ -1295,7 +1295,9 @@ def _flutter_package_impl(ctx):
         ctx.file.lock_project_dir,
         expected,
     )
-    validations = [validation] + ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list()
+    validations = [validation]
+    if ctx.attr.pub_lock_check:
+        validations += ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list()
     if ctx.file.registrant:
         validations.append(pub_plugins_check_action(
             ctx,
@@ -1315,7 +1317,7 @@ def _flutter_package_impl(ctx):
             pub_srcs = ctx.files.pub_srcs,
             path_deps = ctx.files.path_deps,
             assets = assets[0] if assets else None,
-            validation = ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list(),
+            validation = ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list() if ctx.attr.pub_lock_check else [],
         ),
     ]
 
@@ -1358,7 +1360,7 @@ _flutter_package = rule(
             allow_files = True,
             doc = "Sources of `path:` dependencies. See dart_aot_kernel.path_deps.",
         ),
-        "pub_lock_check": attr.label(mandatory = True),
+        "pub_lock_check": attr.label(cfg = "exec"),
         "assets": attr.label(
             doc = "A flutter_assets directory, passed to tests as --flutter-assets-dir.",
         ),
@@ -1418,7 +1420,10 @@ def flutter_package_targets(name, pub, pubspec, srcs = None, path_deps = [], ass
         name = name,
         pubspec_lock = pubspec_lock,
         lock_project_dir = lock_project_dir,
-        pub_lock_check = pub + "//:lock_check",
+        pub_lock_check = select({
+            Label("//flutter:check_pub_lock_enabled"): pub + "//:lock_check",
+            "//conditions:default": None,
+        }),
         pubspec = pubspec,
         srcs = srcs,
         package_config = package_config,
@@ -1818,11 +1823,6 @@ AssetBundle and writeBundle with TargetPlatform.tester, as `flutter test` builds
 )
 
 def _pub_lock_check_impl(ctx):
-    if not ctx.attr.check_pub_lock[BuildSettingInfo].value:
-        return [
-            DefaultInfo(files = depset()),
-            OutputGroupInfo(_validation = depset()),
-        ]
     marker = ctx.actions.declare_file(ctx.label.name + ".checked")
     git = ctx.attr.git if ctx.attr.git else None
     pub_oracle_check_action(
@@ -1852,7 +1852,6 @@ pub_lock_check = rule(
         "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True),
         "git_cache": attr.label_keyed_string_dict(allow_files = True),
         "git": attr.label(allow_files = True),
-        "check_pub_lock": attr.label(default = "//flutter:check_pub_lock", providers = [BuildSettingInfo]),
         "checker": attr.label(default = "//flutter/private:validate_pub_lock.py", allow_single_file = True),
         "root": attr.string(mandatory = True),
         "hub": attr.string(mandatory = True),

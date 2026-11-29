@@ -171,10 +171,7 @@ flutter_core(
         matrix.case(
             "git-label-flag-override",
             "//git_sources/smooth_git:git_core",
-            args=(
-                "--@rules_flutter_core//flutter:git=//:pub_lock_case_git.sh",
-                "--incompatible_exclude_starlark_flags_from_exec_config=true",
-            ),
+            args=("--@rules_flutter_core//flutter:git=//:pub_lock_case_git.sh",),
             expect_failure=True,
             expected_text="PUB_LOCK_GIT_OVERRIDE_MARKER",
         )

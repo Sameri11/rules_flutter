@@ -604,8 +604,9 @@ def _pub_hub_impl(rctx):
     package_names = sorted(package_repos.values())
     repo_of = {name: label.repo_name for label, name in package_repos.items()}
 
+    # package_config.json keeps :lib non-empty for an app with no hosted or git
+    # dependency: a target with allow_files must produce a file.
     # buildifier: disable=canonical-repository
-    # Keep package_config.json in the filegroup so apps with no hosted or git dependencies have a non-empty :lib.
     lib_srcs = ['"@@{}//:lib"'.format(repo_of[n]) for n in package_names] + ['"package_config.json"']
 
     # buildifier: disable=canonical-repository
@@ -701,8 +702,7 @@ def _pub_hub_impl(rctx):
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
-    check_setting = str(Label("//flutter:check_pub_lock_enabled"))
-    git_setting = '    git = select({"' + check_setting + '": "' + str(Label("//flutter:git")) + '", "//conditions:default": None}),\n' if rctx.attr.git_cache else ""
+    git_setting = '    git = "' + str(Label("//flutter:git")) + '",\n' if rctx.attr.git_cache else ""
     member_paths = ["/".join(_segments(lock_label.package) + _segments(path)) for _, path in workspace_members]
     member_suffixes = [_plugin_target_suffix(path) for path in member_paths]
     member_list = ", ".join([repr(path) for path in member_paths])
@@ -750,7 +750,7 @@ pub_lock_check(
     package_config = ":package_config.json",
     validation_manifests = ":validation_manifests",
     pub_srcs = [":lib"],
-    git_cache = select({{"{check_setting}": {{{git_cache}}}, "//conditions:default": {{}}}}),
+    git_cache = {{{git_cache}}},
     root = {root},
     hub = "{hub}",
 {git_setting})
@@ -789,7 +789,6 @@ dart_test_deps(
         git_cache = git_cache_srcs,
         root = repr(lock_label.package or "."),
         git_setting = git_setting,
-        check_setting = check_setting,
         hub = rctx.attr.name,
         lock_name = rctx.attr.lock_name,
         lib = ", ".join(lib_srcs),
