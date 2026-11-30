@@ -5,7 +5,7 @@ load("//flutter/private:debug_core.bzl", _flutter_debug_core = "flutter_debug_co
 load("//flutter/private:integration_test.bzl", _FlutterIntegrationTestInfo = "FlutterIntegrationTestInfo")
 load("//flutter/private:pub_workspace.bzl", _PubWorkspaceInfo = "PubWorkspaceInfo", _pub_workspace = "pub_workspace")
 load("//flutter/private:pubspec.bzl", _FlutterPubspecInfo = "FlutterPubspecInfo", _flutter_pubspec = "flutter_pubspec")
-load("//flutter/private:rules.bzl", _FlutterNativeBuildEnvInfo = "FlutterNativeBuildEnvInfo", _dart_test_deps = "dart_test_deps", _flutter_assets = "flutter_assets", _flutter_target_slices = "flutter_target_slices", _pub_path_deps_check = "pub_path_deps_check", _pub_plugins_check = "pub_plugins_check")
+load("//flutter/private:rules.bzl", _FlutterNativeBuildEnvInfo = "FlutterNativeBuildEnvInfo", _dart_test_deps = "dart_test_deps", _flutter_assets = "flutter_assets", _flutter_target_slices = "flutter_target_slices", _pub_lock_check = "pub_lock_check", _pub_path_deps_check = "pub_path_deps_check", _pub_plugins_check = "pub_plugins_check")
 
 FlutterArtifactInfo = _FlutterArtifactInfo
 FlutterPubspecInfo = _FlutterPubspecInfo
@@ -17,6 +17,7 @@ flutter_assets = _flutter_assets
 flutter_target_slices = _flutter_target_slices
 pub_path_deps_check = _pub_path_deps_check
 pub_plugins_check = _pub_plugins_check
+pub_lock_check = _pub_lock_check
 dart_test_deps = _dart_test_deps
 PubWorkspaceInfo = _PubWorkspaceInfo
 FlutterCoreInfo = _FlutterCoreInfo

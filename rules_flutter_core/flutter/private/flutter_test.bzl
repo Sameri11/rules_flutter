@@ -389,12 +389,14 @@ def _launcher(ctx, update):
 
 def _tester_test_impl(ctx):
     runner, runfiles = _launcher(ctx, update = False)
+    package = ctx.attr.package[FlutterPackageInfo]
     return [
         DefaultInfo(executable = runner, runfiles = runfiles),
         RunEnvironmentInfo(
             environment = ctx.attr.env,
             inherited_environment = ctx.attr.env_inherit,
         ),
+        OutputGroupInfo(_validation = depset(package.validation)),
     ]
 
 def _golden_update_impl(ctx):

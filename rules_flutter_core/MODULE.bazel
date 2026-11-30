@@ -14,6 +14,10 @@ flutter_dev.sdk(version = "3.50.1")
 # The test-kernel driver's source closure, at the pins of the SDK it is built with.
 test_kernel_driver_src = use_repo_rule("//flutter/private:test_kernel_driver.bzl", "test_kernel_driver_src")
 
+host_git_repository = use_repo_rule("//flutter/private:host_git.bzl", "host_git_repository")
+
+host_git_repository(name = "host_git")
+
 test_kernel_driver_src(
     name = "test_kernel_driver_src",
     driver_source = "//flutter/private/test_kernel_driver:driver.dart",
@@ -38,7 +42,7 @@ flutter_tools.lock(
     lock = "@flutter_tools_lockfile//:pubspec.lock",
     path_package_root = "@flutter_sdk//:pubspec.yaml",
 )
-use_repo(flutter_tools, "flutter_tools")
+use_repo(flutter_tools, "flutter_pub_roots", "flutter_tools")
 
 flutter_toolchains = use_extension("//flutter/private:toolchain_repo.bzl", "flutter_toolchains")
 use_repo(flutter_toolchains, "flutter_toolchains")

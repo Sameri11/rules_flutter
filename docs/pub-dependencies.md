@@ -8,6 +8,8 @@ consumer target. Both `flutter_core` and `flutter_package` check declarations
 against the selected `pub` hub's lock on every build. Set
 `--run_validations=false` to opt out.
 
+Every default build checks each consumed lock with the selected `@flutter_sdk` using offline Pub; `--@rules_flutter_core//flutter:check_pub_lock=false` disables the check. Lock labels must be named `pubspec.lock`. After changing `flutter.sdk(version = ...)`, re-run `pub get` for each root before building. Refresh all declared roots with `bazel run @rules_flutter_core//flutter:pub_get_all`, or one root with `cd <root> && bazel run @rules_flutter_core//flutter -- pub get`. `pubspec_overrides.yaml` is deliberately ignored. Git locks require host Git (including on remote executors); override it with `--@rules_flutter_core//flutter:git=<git-label>`. If a module imports per-package repositories by name with `use_repo`, a missing lock cannot supply those names. Bazel reports: `ERROR: Analysis of target '//:app_core' failed; build aborted: module extension @@sameri11_rules_flutter_core+//flutter:extensions.bzl%pub does not generate repository "<hub>-<package>", yet it is imported as "<hub>-<package>" in the usage at <staged-module>/MODULE.bazel:<line>:<column>`.
+
 For example, an app package can declare its local plugin sources:
 
 ```python
@@ -104,7 +106,11 @@ rejected, and that root must contain `pubspec.yaml`.
 The generated package repository name is `<hub>-<package>`. For example,
 `openfoodfacts_flutter_lints` in the `pub` hub is
 `@pub-openfoodfacts_flutter_lints`. Git fetching runs the host `git` binary and
-is not held in Bazel's HTTP download cache.
+is not held in Bazel's HTTP download cache. While the lock check is on, it
+fetches the locked upstream commit with host Git, even if Bzlmod replaces that
+package repository. With `--@rules_flutter_core//flutter:check_pub_lock=false`,
+a replaced package needs no upstream access. The `//flutter:git` flag selects
+Git for the lock-check action only.
 
 ### Replacing a Git package repository
 

@@ -804,6 +804,7 @@ FlutterPackageInfo = provider(
         "assets": "The flutter_assets directory, or None.",
         "test_deps": "The pub hub's test deps kernel, from dart_test_deps. deps_lib builds on it; a test with dart_defines imports it alone.",
         "deps_lib": "The kernel a test kernel imports with --import-dill: the lib tier appended to test_deps, or test_deps alone when there is no lib tier.",
+        "validation": "Pub lock validation files attached to the hub's lock_check target.",
     },
 )
 
@@ -1295,6 +1296,8 @@ def _flutter_package_impl(ctx):
         expected,
     )
     validations = [validation]
+    if ctx.attr.pub_lock_check:
+        validations += ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list()
     if ctx.file.registrant:
         validations.append(pub_plugins_check_action(
             ctx,
@@ -1314,6 +1317,7 @@ def _flutter_package_impl(ctx):
             pub_srcs = ctx.files.pub_srcs,
             path_deps = ctx.files.path_deps,
             assets = assets[0] if assets else None,
+            validation = ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list() if ctx.attr.pub_lock_check else [],
         ),
     ]
 
@@ -1356,6 +1360,7 @@ _flutter_package = rule(
             allow_files = True,
             doc = "Sources of `path:` dependencies. See dart_aot_kernel.path_deps.",
         ),
+        "pub_lock_check": attr.label(cfg = "exec"),
         "assets": attr.label(
             doc = "A flutter_assets directory, passed to tests as --flutter-assets-dir.",
         ),
@@ -1415,6 +1420,10 @@ def flutter_package_targets(name, pub, pubspec, srcs = None, path_deps = [], ass
         name = name,
         pubspec_lock = pubspec_lock,
         lock_project_dir = lock_project_dir,
+        pub_lock_check = select({
+            Label("//flutter:check_pub_lock_enabled"): pub + "//:lock_check",
+            "//conditions:default": None,
+        }),
         pubspec = pubspec,
         srcs = srcs,
         package_config = package_config,
@@ -1812,6 +1821,120 @@ AssetBundle and writeBundle with TargetPlatform.tester, as `flutter test` builds
     },
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
+
+def _pub_lock_check_impl(ctx):
+    marker = ctx.actions.declare_file(ctx.label.name + ".checked")
+    git = ctx.attr.git if ctx.attr.git else None
+    pub_oracle_check_action(
+        ctx,
+        marker,
+        ctx.file.lock,
+        ctx.file.package_config,
+        ctx.files.validation_manifests,
+        ctx.files.pub_srcs,
+        ctx.file.checker,
+        git,
+        ctx.attr.git_cache,
+        ctx.attr.root,
+        ctx.attr.hub,
+    )
+    return [
+        DefaultInfo(files = depset([marker])),
+        OutputGroupInfo(_validation = depset([marker])),
+    ]
+
+pub_lock_check = rule(
+    implementation = _pub_lock_check_impl,
+    attrs = {
+        "lock": attr.label(allow_single_file = True, mandatory = True),
+        "package_config": attr.label(allow_single_file = True, mandatory = True),
+        "validation_manifests": attr.label(allow_files = True, mandatory = True),
+        "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True),
+        "git_cache": attr.label_keyed_string_dict(allow_files = True),
+        "git": attr.label(allow_files = True),
+        "checker": attr.label(default = "//flutter/private:validate_pub_lock.py", allow_single_file = True),
+        "root": attr.string(mandatory = True),
+        "hub": attr.string(mandatory = True),
+    },
+    toolchains = ["//flutter/private:flutter_toolchain_type"],
+)
+
+def pub_oracle_check_action(ctx, marker, pubspec_lock, package_config, validation_manifests, pub_srcs, checker, git_setting, git_cache, root, hub):
+    """Validate a lock root against the SDK and fetched packages.
+
+    Args:
+      ctx: the rule context.
+      marker: the validation output.
+      pubspec_lock: the resolved Pub lockfile.
+      package_config: the resolved package configuration.
+      validation_manifests: the manifest files checked for source drift.
+      pub_srcs: package sources supplied to offline Pub validation.
+      checker: the validator script.
+      git_setting: the configured Git executable setting.
+      git_cache: the Git cache directories indexed by package.
+      root: the root package directory.
+      hub: the pub hub name.
+    Returns:
+      The validation marker.
+    """
+    toolchain = _flutter_toolchain(ctx)
+
+    flutter_pubspecs = [f for f in toolchain.sdk_packages.to_list() if f.short_path.endswith("packages/flutter/pubspec.yaml")]
+    if len(flutter_pubspecs) != 1:
+        fail("{}: expected one @flutter_sdk Flutter pubspec".format(ctx.label))
+    root_pubspecs = [f for f in validation_manifests if f.path.endswith("validation_manifests/pubspec.yaml")]
+    manifest_paths = [f for f in validation_manifests if f.basename == "validation_manifest_exec_paths.json"]
+    if len(root_pubspecs) != 1 or len(manifest_paths) != 1:
+        fail("{}: expected root pubspec and manifest exec paths".format(ctx.label))
+
+    args = ctx.actions.args()
+    args.add(checker)
+    args.add("--dart", toolchain.dart)
+    args.add("--flutter-root", paths.dirname(paths.dirname(paths.dirname(flutter_pubspecs[0].path))))
+    args.add("--sdk-version", toolchain.sdk_version)
+    args.add("--root", root)
+    args.add("--hub", hub)
+    args.add("--pubspec", root_pubspecs[0])
+    args.add("--lock", pubspec_lock)
+    args.add("--package-config", package_config)
+    args.add("--manifest-paths", manifest_paths[0])
+    args.add("--out", marker)
+    args.add("--manifest", root_pubspecs[0])
+    tools = [toolchain.dart]
+    direct_inputs = [pubspec_lock, package_config, checker, toolchain.dart, toolchain.sdk_version] + validation_manifests
+    git_cache_files = []
+    for target, package in git_cache.items():
+        files = target[DefaultInfo].files.to_list()
+        for f in files:
+            args.add("--git-cache")
+            args.add(package)
+            args.add(f)
+            git_cache_files.append(f)
+    if git_cache_files:
+        if not git_setting:
+            fail("{}: git-source lock has no configured Git executable".format(ctx.label))
+        git_tools = git_setting[DefaultInfo].files.to_list()
+        if len(git_tools) != 1:
+            fail("{}: expected one configured Git executable".format(ctx.label))
+        args.add("--git", git_tools[0])
+        tools += git_tools
+        direct_inputs += git_tools + git_cache_files
+    for f in validation_manifests:
+        if f != root_pubspecs[0] and f != manifest_paths[0] and f.path.endswith("/pubspec.yaml"):
+            args.add("--manifest", f)
+    ctx.actions.run_shell(
+        command = 'exec python3 "$@"',
+        arguments = [args],
+        inputs = depset(
+            direct = direct_inputs,
+            transitive = [depset(pub_srcs), toolchain.sdk_packages, toolchain.dart_sdk_files, toolchain.tools_cache_state],
+        ),
+        tools = tools,
+        outputs = [marker],
+        mnemonic = "PubLockOracle",
+        progress_message = "Validating pub lock %{label}",
+    )
+    return marker
 
 def pub_path_deps_check_action(ctx, marker, pubspec_lock, path_deps, checker, lock_project_dir = None, expected_path_deps = None):
     """Declares a validation action for a package's path dependencies.

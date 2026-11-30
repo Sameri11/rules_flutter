@@ -20,6 +20,7 @@ FlutterToolchainInfo = provider(
         "sdk_layout": "SDK layout manifest mapping staged destinations to pinned piece paths.",
         "platform_debug": "Debug patched SDK files.",
         "sdk_packages": "Depset of the SDK's Dart package files: every `packages/<name>` package plus sky_engine, as lib/, pubspec.yaml and license files.",
+        "dart_sdk_files": "Depset of all Dart SDK files required by the Pub oracle.",
         "dart": "Dart SDK executable file, used to run the test-kernel driver.",
         "vm_platform_strong": "VM platform dill the test-kernel driver is compiled against.",
         "dart_sdk_revision": "Dart SDK revision file; the driver's sdk_hash comes from it.",
@@ -46,6 +47,7 @@ def _flutter_toolchain_impl(ctx):
         platform_product = ctx.files._platform_product,
         platform_debug = ctx.files._platform_debug,
         sdk_packages = depset(ctx.files._sdk_packages),
+        dart_sdk_files = ctx.attr._dart_sdk_files[DefaultInfo].files,
     ))]
 
 def _toolchain_attrs():
@@ -68,6 +70,7 @@ def _toolchain_attrs():
         "_platform_debug": attr.label(default = "@flutter_sdk//:platform_debug", allow_files = True),
         "_sdk_packages": attr.label(default = "@flutter_sdk//:sdk_packages", allow_files = True),
         "_sdk_layout": attr.label(default = "@flutter_sdk//:sdk_layout.json", allow_single_file = True),
+        "_dart_sdk_files": attr.label(default = "@flutter_sdk//:dart_sdk_files", allow_files = True),
     }
 
 flutter_toolchain = rule(

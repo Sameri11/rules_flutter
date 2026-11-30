@@ -191,6 +191,8 @@ def _flutter_core_impl(ctx):
         expected_path_deps,
     )
     validation_files = [validation]
+    if ctx.attr.pub_lock_check:
+        validation_files += ctx.attr.pub_lock_check[OutputGroupInfo]._validation.to_list()
     if ctx.file.registrant != None:
         validation_files.append(pub_plugins_check_action(
             ctx,
@@ -242,13 +244,15 @@ _flutter_core = rule(
         "debug_registrant": attr.label(allow_single_file = [".dart"], doc = "The debug registrant, as dart_jit_kernel takes it."),
         "pubspec_lock": attr.label(allow_single_file = True, mandatory = True),
         "lock_project_dir": attr.label(allow_single_file = True, mandatory = True),
+        "validation_manifests": attr.label(allow_files = True, mandatory = True),
         "workspace": attr.label(mandatory = True, providers = [PubWorkspaceInfo]),
         "registrant": attr.label(allow_single_file = [".dart"]),
         "registrant_updater": attr.label(),
         "_checker": attr.label(default = "//flutter/private:check_path_deps.py", allow_single_file = True),
+        "pub_lock_check": attr.label(cfg = "exec"),
         "_mode": attr.label(default = Label("//flutter:mode"), providers = [BuildSettingInfo]),
     },
-    toolchains = [_TARGET_TOOLCHAIN],
+    toolchains = [_TARGET_TOOLCHAIN, config_common.toolchain_type(Label(_TOOLCHAIN), mandatory = True)],
 )
 
 def _pub_labels(pub, who):
@@ -490,6 +494,11 @@ def flutter_core(
         package_config = package_config,
         pubspec_lock = pub + "//:pubspec.lock",
         lock_project_dir = pub + "//:lock_project_dir",
+        validation_manifests = pub + "//:validation_manifests",
+        pub_lock_check = select({
+            Label("//flutter:check_pub_lock_enabled"): pub + "//:lock_check",
+            "//conditions:default": None,
+        }),
         pub_srcs = [pub_lib],
         srcs = srcs,
         path_deps = path_deps,

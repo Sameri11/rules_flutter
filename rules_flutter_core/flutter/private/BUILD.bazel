@@ -42,8 +42,22 @@ exports_files(
         "read_pubspec.py",
         "stage_flutter_sdk.py",
         "tester_assets.dart",
+        "host_git.bzl",
     ],
+    visibility = [
+        "//flutter:__subpackages__",
+        "//tools/ci:__pkg__",
+    ],
+)
+
+exports_files(
+    ["flutter_launcher.sh.tmpl"],
     visibility = ["//flutter:__subpackages__"],
+)
+
+exports_files(
+    ["validate_pub_lock.py"],
+    visibility = ["//visibility:public"],
 )
 
 exports_files(

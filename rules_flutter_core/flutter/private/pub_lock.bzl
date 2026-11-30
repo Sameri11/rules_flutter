@@ -97,6 +97,56 @@ _pub_git = repository_rule(
 )
 visibility(["//flutter"])
 
+def _pub_git_cache_impl(rctx):
+    """Create a deterministic Pub cache from the lock's upstream Git commit."""
+    init = rctx.execute(["git", "init", "--bare", "--template=/dev/null", ".pub_git_cache"])
+    if init.return_code:
+        fail("pub git package {}: creating cache failed: {}".format(rctx.attr.package, init.stderr.strip()))
+    fetch = rctx.execute(["git", "--git-dir=.pub_git_cache", "fetch", "--no-tags", rctx.attr.url, rctx.attr.commit])
+    if fetch.return_code:
+        fetch = rctx.execute([
+            "git",
+            "--git-dir=.pub_git_cache",
+            "fetch",
+            "--no-tags",
+            rctx.attr.url,
+            "+refs/heads/*:refs/heads/*",
+            "+refs/tags/*:refs/tags/*",
+        ])
+    if fetch.return_code:
+        fail("pub git package {}: caching locked commit {} failed: {}".format(rctx.attr.package, rctx.attr.commit, fetch.stderr.strip()))
+    update = rctx.execute(["git", "--git-dir=.pub_git_cache", "update-ref", "refs/heads/cache", rctx.attr.commit])
+    if update.return_code:
+        fail("pub git package {}: recording cached commit failed: {}".format(rctx.attr.package, update.stderr.strip()))
+    rctx.execute(["git", "--git-dir=.pub_git_cache", "symbolic-ref", "HEAD", "refs/heads/cache"])
+    refs = rctx.execute(["git", "--git-dir=.pub_git_cache", "for-each-ref", "--format=%(refname)"])
+    if refs.return_code:
+        fail("pub git package {}: listing cached refs failed: {}".format(rctx.attr.package, refs.stderr.strip()))
+    for ref in refs.stdout.split("\n"):
+        if ref and ref != "refs/heads/cache":
+            rctx.execute(["git", "--git-dir=.pub_git_cache", "update-ref", "-d", ref])
+    gc = rctx.execute(["git", "--git-dir=.pub_git_cache", "gc", "--prune=now", "--quiet"])
+    if gc.return_code:
+        fail("pub git package {}: pruning cached objects failed: {}".format(rctx.attr.package, gc.stderr.strip()))
+    rctx.delete(".pub_git_cache/FETCH_HEAD")
+    rctx.delete(".pub_git_cache/logs")
+    rctx.delete(".pub_git_cache/hooks")
+    rctx.delete(".pub_git_cache/objects/info/alternates")
+
+    rctx.file("BUILD.bazel", rctx.attr.build_file_content)
+    return rctx.repo_metadata(reproducible = True)
+
+_pub_git_cache = repository_rule(
+    implementation = _pub_git_cache_impl,
+    doc = "A deterministic git cache seeded from one locked upstream commit.",
+    attrs = {
+        "url": attr.string(mandatory = True),
+        "commit": attr.string(mandatory = True),
+        "package": attr.string(mandatory = True),
+        "build_file_content": attr.string(mandatory = True),
+    },
+)
+
 # `lib` is the packageUri tree plus metadata: what a compile reads. `all` adds
 # everything else (assets, LICENSE files) that `flutter build bundle` reads.
 # glob() copes with the two hosted files that have spaces in their names.
@@ -112,6 +162,14 @@ filegroup(
 filegroup(
     name = "all",
     srcs = glob(["**"], exclude = [".git/**", "BUILD.bazel", "REPO.bazel", "MODULE.bazel", "WORKSPACE"]),
+)
+"""
+
+_GIT_CACHE_BUILD = """package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "git_cache",
+    srcs = glob([".pub_git_cache/**"], allow_empty = False),
 )
 """
 
@@ -152,6 +210,44 @@ def _relpath(base, target):
 
 def _segments(path):
     return [s for s in str(path).split("/") if s]
+
+def _pubspec_path_dependencies(text):
+    paths = []
+    section = None
+    package_indent = -1
+    for raw in text.split("\n"):
+        line = raw.rstrip()
+        stripped = line.lstrip(" ")
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(stripped)
+        if indent == 0:
+            section = stripped[:-1] if stripped.endswith(":") else None
+            package_indent = -1
+        elif section in ["dependencies", "dev_dependencies", "dependency_overrides"]:
+            if package_indent == -1 and stripped.endswith(":"):
+                package_indent = indent
+            elif indent <= package_indent:
+                package_indent = indent if stripped.endswith(":") else -1
+            elif stripped.startswith("path:"):
+                path = stripped[len("path:"):].split("#")[0].strip().strip("\"'")
+                if path:
+                    paths.append(path)
+    return paths
+
+def _resolve_exec_segments(base, relative):
+    resolved = list(base)
+    floor = 2 if resolved and resolved[0] == "external" else 0
+    for segment in relative.split("/"):
+        if segment in ["", "."]:
+            continue
+        if segment == "..":
+            if len(resolved) <= floor:
+                return None
+            resolved.pop()
+        else:
+            resolved.append(segment)
+    return resolved
 
 def execroot_package_segments(package_dir, repo_name, workspace_root, external_root):
     path_segments = _segments(package_dir)
@@ -547,6 +643,57 @@ def _pub_hub_impl(rctx):
     ]
     rctx.file("path_deps_root.json", json.encode_indent(root_path_deps, indent = "  ") + "\n")
 
+    validation_names = {root_name: True}
+    validation_names.update({name: True for name, _ in workspace_members})
+    for package in lock["path"]:
+        validation_names[package["name"]] = True
+    manifest_exec_paths = {}
+    manifest_queue = []
+    known_manifest_dirs = {}
+    for name in sorted(validation_names.keys()):
+        entry = entries[name]
+        filename = "validation_manifests/pubspec.yaml" if name == root_name else "validation_manifests/declared/{}/pubspec.yaml".format(len(manifest_exec_paths))
+        rctx.file(filename, entry["pubspec"])
+        manifest_dir = entry["dir"]
+        if lock_label.repo_name and (not manifest_dir or manifest_dir[0] != "external"):
+            manifest_dir = ["external", lock_label.repo_name] + manifest_dir
+        exec_dir = "/".join(manifest_dir)
+        manifest_exec_paths["external/" + rctx.attr.name + "/" + filename] = (exec_dir + "/" if exec_dir else "") + "pubspec.yaml"
+        if exec_dir not in known_manifest_dirs:
+            known_manifest_dirs[exec_dir] = True
+            manifest_queue.append(struct(dir = entry["root"], exec_dir = manifest_dir, text = entry["pubspec"]))
+
+    reachable_manifests = []
+    for entry in manifest_queue:
+        for relative in _pubspec_path_dependencies(entry.text):
+            if relative.startswith("/"):
+                continue
+            package_dir = entry.dir
+            for segment in relative.split("/"):
+                if segment in ["", "."]:
+                    continue
+                if segment == "..":
+                    package_dir = package_dir.dirname
+                else:
+                    package_dir = package_dir.get_child(segment)
+            exec_dir = _resolve_exec_segments(entry.exec_dir, relative)
+            if exec_dir == None:
+                continue
+            exec_key = "/".join(exec_dir)
+            if exec_key in known_manifest_dirs:
+                continue
+            pubspec = package_dir.get_child("pubspec.yaml")
+            if not pubspec.exists:
+                continue
+            rctx.watch(pubspec)
+            reachable_manifests.append(struct(dir = package_dir, exec_dir = exec_dir, text = rctx.read(pubspec)))
+            known_manifest_dirs[exec_key] = True
+    for entry in reachable_manifests:
+        filename = "validation_manifests/reachable/{}/pubspec.yaml".format(len(manifest_exec_paths))
+        rctx.file(filename, entry.text)
+        manifest_exec_paths["external/" + rctx.attr.name + "/" + filename] = "/".join(entry.exec_dir + ["pubspec.yaml"])
+    rctx.file("validation_manifest_exec_paths.json", json.encode(manifest_exec_paths) + "\n")
+
     package_dirs = {
         name: "/".join(entries[name]["dir"])
         for name in sorted(reached.keys())
@@ -554,14 +701,17 @@ def _pub_hub_impl(rctx):
     package_dirs_src = ", ".join(["{}: {}".format(repr(name), repr(path)) for name, path in package_dirs.items()])
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
+    git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
+    git_setting = '    git = "' + str(Label("//flutter:git")) + '",\n' if rctx.attr.git_cache else ""
     member_paths = ["/".join(_segments(lock_label.package) + _segments(path)) for _, path in workspace_members]
     member_suffixes = [_plugin_target_suffix(path) for path in member_paths]
     member_list = ", ".join([repr(path) for path in member_paths])
     member_debug = ", ".join(['":dart_plugin_registrant_{}.dart"'.format(suffix) for suffix in member_suffixes])
     member_release = ", ".join(['":dart_plugin_registrant_release_{}.dart"'.format(suffix) for suffix in member_suffixes])
     member_path_deps = ", ".join(['":path_deps_{}.json"'.format(suffix) for suffix in member_suffixes])
-    rctx.file("BUILD.bazel", """load("{composition_bzl}", "dart_test_deps", "pub_workspace")
+    rctx.file("BUILD.bazel", """load("{composition_bzl}", "dart_test_deps", "pub_lock_check", "pub_workspace")
 load("{hook_packages_bzl}", "flutter_hook_packages")
+
 package(default_visibility = ["//visibility:public"])
 
 pub_workspace(
@@ -586,6 +736,7 @@ exports_files([
     "pubspec.lock",
     "path_deps_root.json",
     "lock_project_dir",
+    "validation_manifest_exec_paths.json",
 ])
 
 filegroup(
@@ -593,10 +744,26 @@ filegroup(
     srcs = [{lib}],
 )
 
+pub_lock_check(
+    name = "lock_check",
+    lock = ":pubspec.lock",
+    package_config = ":package_config.json",
+    validation_manifests = ":validation_manifests",
+    pub_srcs = [":lib"],
+    git_cache = {{{git_cache}}},
+    root = {root},
+    hub = "{hub}",
+{git_setting})
+
 flutter_hook_packages(
     name = "all",
     srcs = [{all}],
     package_dirs = {{{package_dirs}}},
+)
+
+filegroup(
+    name = "validation_manifests",
+    srcs = glob(["validation_manifests/**"]) + ["validation_manifest_exec_paths.json"],
 )
 
 # The debug kernel of the hub's direct packages, shared by every flutter_test on
@@ -619,6 +786,9 @@ dart_test_deps(
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
         generated_files = generated_files_src,
+        git_cache = git_cache_srcs,
+        root = repr(lock_label.package or "."),
+        git_setting = git_setting,
         hub = rctx.attr.name,
         lock_name = rctx.attr.lock_name,
         lib = ", ".join(lib_srcs),
@@ -626,6 +796,32 @@ dart_test_deps(
         libraries = ", ".join(['"{}"'.format(uri) for uri in sorted(libraries.keys())]),
         packages = ", ".join(['"{}"'.format(name) for name in sorted(direct)]),
     ))
+
+def _pub_roots_impl(rctx):
+    rctx.file("roots.txt", "\n".join(rctx.attr.roots) + ("\n" if rctx.attr.roots else ""))
+    rctx.file("BUILD.bazel", 'package(default_visibility = ["//visibility:public"])\nexports_files(["roots.txt"])\n')
+
+_pub_roots = repository_rule(
+    implementation = _pub_roots_impl,
+    attrs = {"roots": attr.string_list()},
+)
+
+def _missing_pub_hub_impl(rctx):
+    message = """=== PUB LOCK CHECK FAILED ===
+Root: {root}
+Lock: {lock}
+Flutter SDK: @flutter_sdk (selected by flutter.sdk)
+Refresh all locks: bazel run @rules_flutter_core//flutter:pub_get_all
+Refresh this root: cd {root} && bazel run @rules_flutter_core//flutter -- pub get""".format(root = rctx.attr.root, lock = rctx.attr.lock_path)
+    rctx.file("BUILD.bazel", "fail({})\n".format(repr(message)))
+
+_missing_pub_hub = repository_rule(
+    implementation = _missing_pub_hub_impl,
+    attrs = {
+        "lock_path": attr.string(mandatory = True),
+        "root": attr.string(mandatory = True),
+    },
+)
 
 def _root_package_name(pubspec_text):
     for raw in pubspec_text.split("\n"):
@@ -642,6 +838,7 @@ pub_hub = repository_rule(
         "path_package_root": attr.label(allow_single_file = True),
         "hosted": attr.label_keyed_string_dict(allow_files = True),
         "git": attr.label_keyed_string_dict(allow_files = True),
+        "git_cache": attr.label_keyed_string_dict(allow_files = True),
         "sdk": attr.string_list(),
         "test_deps_exclude": attr.string_list(
             doc = "Packages left out of the test deps kernel. A test that imports one compiles it itself; see dart_test_deps.",
@@ -654,8 +851,18 @@ pub_hub = repository_rule(
 
 def _pub_impl(mctx):
     hubs = {}
+    roots = []
+    for module in mctx.modules:
+        if module.is_root:
+            for lock in module.tags.lock:
+                roots.append(lock.lock.package or ".")
+    _pub_roots(name = "flutter_pub_roots", roots = sorted(roots))
     for module in mctx.modules:
         for lock in module.tags.lock:
+            if lock.lock.name.rpartition("/")[2] != "pubspec.lock":
+                fail("pub.lock: lock label {} must name a file called pubspec.lock; rename the file or update the lock label.".format(lock.lock))
+            mctx.watch(lock.lock)
+
             # Package repositories use `<hub>-<package>` for hosted and git sources.
             # Pub package names cannot contain `-`, so hub names stay unambiguous.
             if "-" in lock.name:
@@ -664,12 +871,21 @@ def _pub_impl(mctx):
                 fail("pub.lock: hub {} declared twice".format(lock.name))
             hubs[lock.name] = True
 
+            if not mctx.path(lock.lock).exists:
+                _missing_pub_hub(
+                    name = lock.name,
+                    lock_path = str(lock.lock),
+                    root = lock.lock.package or ".",
+                )
+                continue
             resolved = resolve_lock(mctx.read(lock.lock))
 
             hosted = {}
             git = {}
+            git_cache = {}
             for package in resolved["git"]:
                 repo = "{}-{}".format(lock.name, package["name"])
+                cache_repo = "{}-{}-git-cache".format(lock.name, package["name"])
                 _pub_git(
                     name = repo,
                     url = package["url"],
@@ -678,7 +894,15 @@ def _pub_impl(mctx):
                     package = package["name"],
                     build_file_content = _PACKAGE_BUILD,
                 )
+                _pub_git_cache(
+                    name = cache_repo,
+                    url = package["url"],
+                    commit = package["commit"],
+                    package = package["name"],
+                    build_file_content = _GIT_CACHE_BUILD,
+                )
                 git["@{}//:pubspec.yaml".format(repo)] = package["name"]
+                git_cache["@{}//:git_cache".format(cache_repo)] = package["name"]
             for package in resolved["hosted"]:
                 repo = "{}-{}".format(lock.name, package["name"])
                 _pub_archive(
@@ -700,6 +924,7 @@ def _pub_impl(mctx):
                 hosted = hosted,
                 path_package_root = lock.path_package_root,
                 git = git,
+                git_cache = git_cache,
                 sdk = [package["name"] for package in resolved["sdk"]],
                 test_deps_exclude = lock.test_deps_exclude,
                 lock_name = lock.name,
