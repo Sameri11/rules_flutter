@@ -50,7 +50,10 @@ exports_files(
     ],
 )
 
-exports_files(["flutter_launcher.sh.tmpl"])
+exports_files(
+    ["flutter_launcher.sh.tmpl"],
+    visibility = ["//flutter:__subpackages__"],
+)
 
 exports_files(
     ["validate_pub_lock.py"],
