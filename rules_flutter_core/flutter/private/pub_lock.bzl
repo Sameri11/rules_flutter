@@ -541,10 +541,14 @@ def _pub_hub_impl(rctx):
             len(workspace_members),
         ))
 
-    for filename, base in [
+    configs = [
         ("package_config.json", hub_base),
         ("project_package_config.json", project_base),
-    ]:
+    ]
+    if rctx.attr.lock_name == "flutter_tools":
+        sdk_repo = rctx.path(Label("@flutter_sdk//:pubspec.yaml")).dirname.basename
+        configs.append(("sdk_package_config.json", ["external", sdk_repo, "packages", "flutter_tools", ".dart_tool"]))
+    for filename, base in configs:
         packages = []
         for name in sorted(entries.keys()):
             entry = entries[name]

@@ -87,6 +87,16 @@ def _sdk_tree_impl(ctx):
     engine_stamp = ctx.path("pieces/engine_stamp.json")
     for entry in layout:
         ctx.symlink(ctx.path("pieces/" + entry["source"]), entry["destination"])
+    hub = ctx.path(".").basename.replace("+flutter+flutter_sdk", "+pub+flutter_tools")
+    ctx.file("packages/flutter_tools/.dart_tool/.keep", "")
+    result = ctx.execute([
+        "ln",
+        "-s",
+        "../../../../" + hub + "/sdk_package_config.json",
+        str(ctx.path("packages/flutter_tools/.dart_tool/package_config.json")),
+    ])
+    if result.return_code:
+        fail("Could not link tools package config: " + result.stderr)
 
     revision = ctx.attr.engine_revision
     devtools = json.decode(ctx.read(dart.get_child("bin/resources/devtools/version.json")))["version"]
