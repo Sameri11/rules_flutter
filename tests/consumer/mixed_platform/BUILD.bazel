@@ -1,10 +1,32 @@
-load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app")
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app", "flutter_android_deployable")
 load("@rules_flutter_core//flutter:composition.bzl", "flutter_debug_core")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_deployable", "flutter_run")
 load("//fake_platform:defs.bzl", "FLUTTER_FAKE")
 load("//fake_platform:fake_app.bzl", "flutter_fake_app")
 
 package(default_visibility = ["//visibility:public"])
+
+flutter_android_deployable(
+    name = "android_deployable",
+    app = ":android_app",
+    tags = ["manual"],
+)
+
+flutter_deployable(
+    name = "fake_deployable",
+    app = ":fake_app",
+    extension = "S",
+    cache_dirs = FLUTTER_FAKE.cache_dirs,
+    cache_stamps = FLUTTER_FAKE.cache_stamps,
+    tags = ["manual"],
+)
+
+flutter_run(
+    name = "fake_run",
+    app = ":fake_deployable",
+    source_dir = "mixed_platform",
+    tags = ["manual"],
+)
 
 flutter_core(
     name = "core",

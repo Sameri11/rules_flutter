@@ -1,7 +1,7 @@
 """Supported convenience BUILD API for Flutter Android consumer modules."""
 
 load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flutter_assets")
-load("@rules_flutter_core//flutter:defs.bzl", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
+load("@rules_flutter_core//flutter:defs.bzl", _flutter_deployable = "flutter_deployable", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app")
@@ -68,6 +68,8 @@ FLUTTER_ANDROID = _flutter_platform(
     constraint = Label("@platforms//os:android"),
     slices_rule = _android_target_slices,
     neutral_files_rule = _android_neutral_files,
+    cache_dirs = ["artifacts/engine/android-%s-%s/darwin-x64" % (abi, mode) for abi in ["arm", "arm64", "x64"] for mode in ["profile", "release"]],
+    cache_stamps = {"android-sdk.stamp": "engine.stamp"},
 )
 
 def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BUILD_ENV, **kwargs):
@@ -91,6 +93,17 @@ def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BU
 def flutter_android_app(name, **kwargs):
     """Declares an Android app, wiring its debug artifacts to FLUTTER_ANDROID."""
     _flutter_android_app(name = name, debug_platforms = [FLUTTER_ANDROID], **kwargs)
+
+def flutter_android_deployable(name, app, **kwargs):
+    _flutter_deployable(
+        name = name,
+        app = app,
+        extension = "apk",
+        match_target_name = True,
+        cache_dirs = FLUTTER_ANDROID.cache_dirs,
+        cache_stamps = FLUTTER_ANDROID.cache_stamps,
+        **kwargs
+    )
 
 flutter_plugin_deps_guards = _flutter_plugin_deps_guards
 flutter_native_contribution = _flutter_native_contribution

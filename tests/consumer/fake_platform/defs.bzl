@@ -46,4 +46,6 @@ FLUTTER_FAKE = flutter_platform(
     target_platforms = [Label("//fake_platform:fake_target")],
     constraint = Label("//fake_platform:fake_os_value"),
     neutral_files_rule = _fake_neutral_files,
+    cache_dirs = ["artifacts/fake-device"],
+    cache_stamps = {"fake-device.stamp": "engine.stamp"},
 )
