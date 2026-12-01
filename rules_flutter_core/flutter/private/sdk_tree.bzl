@@ -1,5 +1,7 @@
 """Assembles independently pinned SDK pieces into Flutter's cache layout."""
 
+load(":pub_lock_parser.bzl", "parse_pubspec_lock")
+
 visibility(["//flutter"])
 
 def _sdk_tree_impl(ctx):
@@ -87,6 +89,29 @@ def _sdk_tree_impl(ctx):
     engine_stamp = ctx.path("pieces/engine_stamp.json")
     for entry in layout:
         ctx.symlink(ctx.path("pieces/" + entry["source"]), entry["destination"])
+    lock = parse_pubspec_lock(ctx.read("pieces/framework_source/pubspec.lock"))
+    hub = ctx.path(".").basename.replace("+flutter+flutter_sdk", "+pub+flutter_tools")
+    lock_repo = ctx.path(".").basename.replace("+flutter+flutter_sdk", "+flutter+flutter_tools_lockfile")
+    packages = [{
+        "name": "_flutter_packages",
+        "rootUri": "../../../../" + lock_repo + "/",
+        "packageUri": "lib/",
+    }]
+    for name, fields in sorted(lock["packages"].items()):
+        source = fields["source"]
+        if source in ("hosted", "git"):
+            root = "../../../../" + hub + "-" + name
+        elif source == "path":
+            root = "../../../" + fields["description"]["path"]
+        elif source == "sdk":
+            root = "../../../" + ("bin/cache/pkg/sky_engine" if name == "sky_engine" else "packages/" + name)
+        else:
+            fail("Unsupported tools package source: " + source)
+        packages.append({"name": name, "rootUri": root + "/", "packageUri": "lib/"})
+    ctx.file("packages/flutter_tools/.dart_tool/package_config.json", json.encode({
+        "configVersion": 2,
+        "packages": packages,
+    }))
 
     revision = ctx.attr.engine_revision
     devtools = json.decode(ctx.read(dart.get_child("bin/resources/devtools/version.json")))["version"]

@@ -13,9 +13,6 @@ if [[ ! -e "$sdk_marker" || ! -e "$dart" ]]; then
 fi
 sdk_version="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
 FLUTTER_ROOT="$(dirname "$(dirname "$(dirname "$sdk_version")")")"
-if [[ "$mode" != dart ]]; then
-  FLUTTER_ROOT="$(python3 "$tools/runtime_flutter_sdk.py" "$FLUTTER_ROOT" "$tools/sdk_layout.json" "$package_config")"
-fi
 export FLUTTER_ROOT
 export FLUTTER_ALREADY_LOCKED=true
 

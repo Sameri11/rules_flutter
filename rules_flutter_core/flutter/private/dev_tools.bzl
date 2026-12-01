@@ -21,8 +21,6 @@ def _launcher(ctx, mode, tools_dir, extra = {}):
         tools_dir + "/dart": toolchain.dart,
         tools_dir + "/flutter_tools.snapshot": toolchain.tools_snapshot,
         tools_dir + "/flutter_tools_package_config.json": toolchain.tools_package_config,
-        tools_dir + "/sdk_layout.json": toolchain.sdk_layout,
-        tools_dir + "/runtime_flutter_sdk.py": ctx.file._runtime_sdk,
     }
     symlinks.update({tools_dir + "/" + name: file for name, file in extra.items()})
     return DefaultInfo(
@@ -40,17 +38,12 @@ _TEMPLATE = attr.label(
     default = Label("//flutter/private:flutter_launcher.sh.tmpl"),
     allow_single_file = True,
 )
-_RUNTIME_SDK = attr.label(
-    default = Label("//flutter/private:runtime_flutter_sdk.py"),
-    allow_single_file = True,
-)
 
 pub_get_all = rule(
     implementation = _pub_get_all_impl,
     attrs = {
         "roots": attr.label(allow_single_file = True, default = Label("@flutter_pub_roots//:roots.txt")),
         "_template": _TEMPLATE,
-        "_runtime_sdk": _RUNTIME_SDK,
     },
     executable = True,
     toolchains = [_TOOLCHAIN],
@@ -64,7 +57,6 @@ dev_tool = rule(
             values = ["dart", "flutter"],
         ),
         "_template": _TEMPLATE,
-        "_runtime_sdk": _RUNTIME_SDK,
     },
     executable = True,
     toolchains = [_TOOLCHAIN],

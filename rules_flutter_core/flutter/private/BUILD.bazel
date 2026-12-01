@@ -41,7 +41,6 @@ exports_files(
         "merge_native_assets.py",
         "read_pubspec.py",
         "stage_flutter_sdk.py",
-        "runtime_flutter_sdk.py",
         "tester_assets.dart",
         "host_git.bzl",
     ],
