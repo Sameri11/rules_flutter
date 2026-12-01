@@ -156,6 +156,9 @@ filegroup(name = "flutter_tools_cache_state", srcs = [
     ctx.symlink("bin/flutter", "flutter")
     ctx.symlink("bin/cache/artifacts/engine/common/flutter_patched_sdk", "flutter_patched_sdk")
     ctx.symlink("bin/cache/artifacts/engine/common/flutter_patched_sdk_product", "flutter_patched_sdk_product")
+    seal = ctx.execute(["/bin/sh", "-c", "find bin/cache -type d -exec chmod a-w {} +"])
+    if seal.return_code:
+        fail("Could not seal SDK cache directories: {}".format(seal.stderr))
 
 sdk_tree = repository_rule(
     implementation = _sdk_tree_impl,
