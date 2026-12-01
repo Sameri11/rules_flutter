@@ -45,6 +45,7 @@ if [[ "$flutter_root" != "$sdk_root" ]]; then
   echo "Flutter reported root $flutter_root; expected $sdk_root" >&2
   exit 1
 fi
+"$flutter" devices --machine >"$TEST_TMPDIR/devices.json"
 work="$TEST_TMPDIR/pub_fixture"
 mkdir -p "$work"
 cp "$fixture" "$work/pubspec.yaml"
