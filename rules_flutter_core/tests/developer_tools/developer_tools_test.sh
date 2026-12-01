@@ -41,8 +41,8 @@ trap check_sdk_tree EXIT
 version_output="$("$flutter" --version --machine)"
 flutter_root="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["flutterRoot"])' <<< "$version_output")"
 flutter_root="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$flutter_root")"
-if [[ "$flutter_root" != "$sdk_root" ]]; then
-  echo "Flutter reported root $flutter_root; expected $sdk_root" >&2
+if [[ "$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$flutter_root/bin/cache/flutter.version.json")" != "$sdk_version" ]]; then
+  echo "Flutter root $flutter_root does not use the provisioned SDK version file" >&2
   exit 1
 fi
 "$flutter" devices --machine >"$TEST_TMPDIR/devices.json"
