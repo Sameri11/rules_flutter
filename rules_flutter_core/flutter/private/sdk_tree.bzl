@@ -88,6 +88,14 @@ def _sdk_tree_impl(ctx):
     for entry in layout:
         ctx.symlink(ctx.path("pieces/" + entry["source"]), entry["destination"])
 
+    # The launcher realpaths the SDK; config roots assume it remains under external/.
+    # Keep this repository out of the repo contents cache.
+    hub = Label("@flutter_tools//:BUILD.bazel").repo_name
+    ctx.symlink(
+        ctx.path(".").dirname.get_child(hub).get_child("sdk_package_config.json"),
+        "packages/flutter_tools/.dart_tool/package_config.json",
+    )
+
     revision = ctx.attr.engine_revision
     devtools = json.decode(ctx.read(dart.get_child("bin/resources/devtools/version.json")))["version"]
     engine_metadata = json.decode(ctx.read(engine_stamp))

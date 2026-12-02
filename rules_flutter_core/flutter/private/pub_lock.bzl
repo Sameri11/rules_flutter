@@ -541,10 +541,14 @@ def _pub_hub_impl(rctx):
             len(workspace_members),
         ))
 
-    for filename, base in [
+    configs = [
         ("package_config.json", hub_base),
         ("project_package_config.json", project_base),
-    ]:
+    ]
+    if rctx.attr.lock_name == "flutter_tools":
+        sdk_repo = Label("@flutter_sdk//:pubspec.yaml").repo_name
+        configs.append(("sdk_package_config.json", ["external", sdk_repo, "packages", "flutter_tools", ".dart_tool"]))
+    for filename, base in configs:
         packages = []
         for name in sorted(entries.keys()):
             entry = entries[name]
@@ -732,7 +736,7 @@ exports_files([
     "plugins_metadata.json",
     "workspace_members.json",
     "dart_plugin_registrant.dart",
-    "dart_plugin_registrant_release.dart",{generated_files}
+    "dart_plugin_registrant_release.dart",{generated_files}{sdk_config}
     "pubspec.lock",
     "path_deps_root.json",
     "lock_project_dir",
@@ -786,6 +790,7 @@ dart_test_deps(
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
         generated_files = generated_files_src,
+        sdk_config = '\n    "sdk_package_config.json",' if rctx.attr.lock_name == "flutter_tools" else "",
         git_cache = git_cache_srcs,
         root = repr(lock_label.package or "."),
         git_setting = git_setting,

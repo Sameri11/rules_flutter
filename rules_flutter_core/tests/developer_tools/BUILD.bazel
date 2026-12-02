@@ -7,11 +7,13 @@ sh_test(
         "$(rlocationpath //flutter:flutter)",
         "$(rlocationpath //flutter:dart)",
         "$(rlocationpath :offline_fixture)",
+        "$(rlocationpath @flutter_tools//:sdk_package_config.json)",
     ],
     data = [
         ":offline_fixture",
         "//flutter",
         "//flutter:dart",
+        "@flutter_tools//:sdk_package_config.json",
     ],
 )
 
