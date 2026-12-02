@@ -220,8 +220,6 @@ def _pin_version(ctx, version, base_url, existing):
                     ),
                 )
             old_pin = old_pieces.get(name, {})
-            if name.startswith("ios_usb_") and not old_pin:
-                old_pin = existing_hosts.get("macos-arm64", {}).get(name, {})
             sha = old_pin.get("sha256", "") if type(old_pin) == "dict" and old_pin.get("url") == url else ""
             pieces[name] = {"url": url, "sha256": sha}
             if not sha:
