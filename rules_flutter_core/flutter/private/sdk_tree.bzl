@@ -88,6 +88,9 @@ def _sdk_tree_impl(ctx):
     for entry in layout:
         ctx.symlink(ctx.path("pieces/" + entry["source"]), entry["destination"])
 
+    # Keep root globs from statting the link and fetching the tools hub.
+    ctx.file("packages/flutter_tools/.dart_tool/BUILD.bazel", "")
+
     # The launcher realpaths the SDK; config roots assume it remains under external/.
     # Keep this repository out of the repo contents cache.
     hub = Label("@flutter_tools//:BUILD.bazel").repo_name
