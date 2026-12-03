@@ -5,14 +5,9 @@ load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integrati
 
 package(default_visibility = ["//visibility:public"])
 
-alias(
-    name = "app_alias",
-    actual = "//android/app:no_plugins",
-)
-
 flutter_android_deployable(
     name = "deployable",
-    app = ":app_alias",
+    app = "//android/app:no_plugins",
 )
 
 flutter_run(
