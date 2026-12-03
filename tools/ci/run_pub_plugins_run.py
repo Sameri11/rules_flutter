@@ -8,8 +8,49 @@ import pty
 import re
 import select
 import signal
+import sys
 import subprocess
 import time
+
+class Lines:
+    def __init__(self, stream):
+        self.stream = stream
+        self.buffer = bytearray()
+
+    def read(self, timeout):
+        end = time.monotonic() + timeout
+        while True:
+            index = self.buffer.find(b'\n')
+            if index >= 0:
+                line = bytes(self.buffer[:index + 1])
+                del self.buffer[:index + 1]
+                return line
+            remaining = end - time.monotonic()
+            if remaining <= 0 or not select.select([self.stream], [], [], remaining)[0]:
+                return None
+            data = os.read(self.stream.fileno(), 65536)
+            if not data:
+                line = bytes(self.buffer)
+                self.buffer.clear()
+                return line
+            self.buffer.extend(data)
+
+
+if sys.argv[1:] == ['--selftest']:
+    child = subprocess.Popen(
+        [sys.executable, '-c', 'import sys,time; sys.stdout.write("first\\nsecond\\n"); sys.stdout.flush(); time.sleep(5)'],
+        stdout=subprocess.PIPE,
+    )
+    try:
+        lines = Lines(child.stdout)
+        assert lines.read(2) == b'first\n'
+        assert lines.read(0.5) == b'second\n'
+    finally:
+        child.kill()
+        child.wait()
+    print('PASS buffered line reader')
+    sys.exit(0)
+
 
 ROOT = Path(__file__).resolve().parents[2] / 'examples/pub_plugins'
 BAZEL = os.environ.get('BAZEL', 'bazel')
@@ -39,18 +80,19 @@ def inventory():
     return sorted(rows)
 
 before = inventory()
-args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run', '--', '--machine', '-d', 'emulator-5554']
-p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run', '--', '--machine', '-v', '-d', 'emulator-5554']
+p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+run_lines = Lines(p.stdout)
 
 def receive(predicate, timeout=180):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        if not select.select([p.stdout], [], [], 1)[0]:
+        line = run_lines.read(min(1, end - time.monotonic()))
+        if line is None:
             continue
-        line = p.stdout.readline()
         if not line:
             break
-        print(line, end='', flush=True)
+        print(line.decode(errors='replace'), end='', flush=True)
         try:
             for item in json.loads(line):
                 if predicate(item):
@@ -60,7 +102,7 @@ def receive(predicate, timeout=180):
     raise RuntimeError('Flutter machine event missing')
 
 def request(i, method, params):
-    p.stdin.write(json.dumps([{'id': str(i), 'method': method, 'params': params}]) + '\n')
+    p.stdin.write((json.dumps([{'id': str(i), 'method': method, 'params': params}]) + '\n').encode())
     p.stdin.flush()
     return receive(lambda item: item.get('id') == str(i))
 
@@ -81,17 +123,21 @@ finally:
 adb = ['adb', '-s', 'emulator-5554']
 subprocess.run(adb + ['shell', 'am', 'force-stop', 'com.example.pub_plugins'], check=True)
 reader = subprocess.Popen(adb + ['logcat', '-T', '1', '-v', 'brief'], stdout=subprocess.PIPE)
+log_lines = Lines(reader.stdout)
 try:
     subprocess.run(adb + ['shell', 'am', 'start', '-n', 'com.example.pub_plugins/.MainActivity'], check=True)
     end = time.monotonic() + 60
     url = None
     while time.monotonic() < end:
-        if select.select([reader.stdout], [], [], 1)[0]:
-            line = reader.stdout.readline()
-            match = re.search(rb'(http://127\.0\.0\.1:\d+/[A-Za-z0-9_=-]+/)', line)
-            if match and b'Dart VM service' in line:
-                url = match.group(1).decode()
-                break
+        line = log_lines.read(min(1, end - time.monotonic()))
+        if line is None:
+            continue
+        if not line:
+            break
+        match = re.search(rb'(http://127\.0\.0\.1:\d+/[A-Za-z0-9_=-]+/)', line)
+        if match and b'Dart VM service' in line:
+            url = match.group(1).decode()
+            break
     if not url:
         raise RuntimeError('device VM service URL missing')
     pid, fd = pty.fork()
