@@ -288,7 +288,16 @@ jobs:
             cat "$output"
             exit 1
           fi
-          grep -F "Flutter run: cwd=$PWD/mixed_platform mode=--debug" "$output"
+          grep -F "Flutter run: cwd=$PWD/mixed_platform " "$output" | grep -F -- '--debug'
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          mkdir -p pub_workspace/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run: cwd=$PWD/pub_workspace/app " "$output" | grep -F -- '--debug'
           grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
       # Composed app: the APK check fails the build on a planted mismatch.
@@ -472,6 +481,9 @@ jobs:
         run: |
           set -o pipefail
           bazel test --build_tests_only //... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} ${{ matrix.example.mode == 'debug' && '-c fastbuild --@rules_flutter_core//flutter:mode=debug' || '-c opt' }} 2>&1 | tee ../../bazel_example_test_${{ matrix.example.name }}.log
+          if [[ "${{ matrix.example.directory }}" != "examples/local_plugin" ]]; then
+            bazel build //:run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} ${{ matrix.example.mode == 'debug' && '-c fastbuild --@rules_flutter_core//flutter:mode=debug' || '-c opt' }}
+          fi
 
       # Host tests must not reach the Android SDK or NDK through any action input or environment.
       - name: Host test closure has no Android SDK or NDK

@@ -128,7 +128,7 @@ class Checker:
                 '"bin/cache/flutter.version.json"',
             ),
             "engine_artifact": ("ctx.download_and_extract(", "sha256 = ctx.attr.sha256", 'name = "files"'),
-            "run": ("ctx.actions.write(", "ctx.runfiles("),
+            "run": ("ctx.actions.expand_template(", "ctx.runfiles("),
         }
         for name, fragments in expected.items():
             source = self.sources.get(name, "")

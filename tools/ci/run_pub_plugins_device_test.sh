@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Builds and runs the pub_plugins smoke integration test against whatever
-# device is reachable through adb. One retry covers a known cold-emulator
-# screenshot-readback flake; logcat is captured only on the final failure,
-# before the caller tears the emulator down.
+# Runs the smoke integration test, then exercises run and attach on the
+# connected device. One retry covers a cold-emulator screenshot flake;
+# capture logcat on any final failure before the emulator is torn down.
 set -u
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 cd "$repo_root/examples/pub_plugins" || exit 1
@@ -18,10 +17,10 @@ for attempt in 1 2; do
   echo "attempt $attempt failed" >&2
 done
 
-if [ "$status" -ne 0 ]; then
-  adb logcat -d > "${GITHUB_WORKSPACE:-$repo_root}/pub_plugins_device_logcat.txt" || true
-fi
 if [ "$status" -eq 0 ]; then
   python3 "$repo_root/tools/ci/run_pub_plugins_run.py" || status=$?
+fi
+if [ "$status" -ne 0 ]; then
+  adb logcat -d > "${GITHUB_WORKSPACE:-$repo_root}/pub_plugins_device_logcat.txt" || true
 fi
 exit "$status"

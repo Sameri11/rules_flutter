@@ -1,5 +1,6 @@
 """Supported convenience BUILD API for Flutter Android consumer modules."""
 
+load("@rules_android//providers:providers.bzl", "ApkInfo")
 load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flutter_assets")
 load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
 load("//flutter:abis.bzl", "ABIS")
@@ -93,14 +94,11 @@ def flutter_android_app(name, **kwargs):
     _flutter_android_app(name = name, debug_platforms = [FLUTTER_ANDROID], **kwargs)
 
 def _deployable_impl(ctx):
-    artifacts = [f for f in ctx.files.app if f.basename == ctx.attr.app.label.name + ".apk"]
-    if len(artifacts) != 1:
-        fail("expected one APK for {}, got {}".format(ctx.attr.app.label, artifacts))
-    return [FlutterDeployInfo(artifact = artifacts[0])]
+    return [FlutterDeployInfo(artifact = ctx.attr.app[ApkInfo].signed_apk)]
 
 flutter_android_deployable = rule(
     implementation = _deployable_impl,
-    attrs = {"app": attr.label(mandatory = True)},
+    attrs = {"app": attr.label(mandatory = True, providers = [ApkInfo])},
 )
 
 flutter_plugin_deps_guards = _flutter_plugin_deps_guards

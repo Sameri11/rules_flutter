@@ -103,7 +103,7 @@ for blocked in upgrade downgrade channel precache update-packages build assemble
   grep -F "bazel build" "$output" >/dev/null
 done
 
-for blocked in run drive install widget-preview; do
+for blocked in drive install widget-preview; do
   output="$TEST_TMPDIR/$blocked.out"
   if "$flutter" "$blocked" >"$output" 2>&1; then
     echo "flutter $blocked unexpectedly succeeded" >&2
@@ -112,6 +112,12 @@ for blocked in run drive install widget-preview; do
   grep -F "flutter $blocked can download device or web artifacts" "$output" >/dev/null
   grep -F "Use host Flutter for this command for now" "$output" >/dev/null
 done
+output="$TEST_TMPDIR/run.out"
+if "$flutter" run >"$output" 2>&1; then
+  echo "flutter run unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -F "declare a flutter_run target and use bazel run" "$output" >/dev/null
 output="$TEST_TMPDIR/test.out"
 if "$flutter" test >"$output" 2>&1; then
   echo "flutter test unexpectedly succeeded" >&2
@@ -127,7 +133,7 @@ expect_run_rejected() {
     echo "flutter $* run unexpectedly succeeded" >&2
     exit 1
   fi
-  grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
+  grep -F "declare a flutter_run target and use bazel run" "$output" >/dev/null
 }
 expect_run_rejected wrap-column --wrap-column 100
 expect_run_rejected device-id-separated -d x

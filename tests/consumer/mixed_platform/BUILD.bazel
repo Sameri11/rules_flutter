@@ -13,6 +13,12 @@ flutter_run(
     app = ":fake_deployable",
 )
 
+flutter_run(
+    name = "fake_workspace_run",
+    app = ":fake_deployable",
+    source_dir = "pub_workspace/app",
+)
+
 flutter_core(
     name = "core",
     platforms = [

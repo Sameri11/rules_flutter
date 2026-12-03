@@ -24,6 +24,37 @@ flutter_tools() {
 }
 
 case "$mode" in
+  run)
+    cd "${BUILD_WORKSPACE_DIRECTORY:?}"/'{{SOURCE_DIR}}'
+    python3 -c 'import json, os, pathlib, re, sys
+p = pathlib.Path.cwd().resolve()
+workspace = pathlib.Path(os.environ["BUILD_WORKSPACE_DIRECTORY"]).resolve()
+try:
+    if p != workspace and workspace not in p.parents:
+        raise ValueError("source directory is outside the workspace")
+    name = re.search(r"(?m)^name:\s*[\x27\x22]?([^\s\x27\x22#]+)", (p / "pubspec.yaml").read_text()).group(1)
+    for directory in (p, *p.parents):
+        config_path = directory / ".dart_tool/package_config.json"
+        if config_path.is_file():
+            config = json.loads(config_path.read_text())
+            break
+        if directory == workspace:
+            raise FileNotFoundError("package configuration")
+    assert any(item.get("name") == name for item in config["packages"])
+except (OSError, ValueError, KeyError, AttributeError, AssertionError):
+    print("Package configuration is missing or does not include the app. Run: bazel run @rules_flutter_core//flutter -- pub get", file=sys.stderr)
+    sys.exit(1)'
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "$@")
+    for arg in "$@"; do
+      if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
+        printf 'Flutter run: cwd=%s ' "$PWD" >&2
+        printf '%s ' "${cmd[@]}" >&2
+        echo >&2
+        break
+      fi
+    done
+    exec "${cmd[@]}"
+    ;;
   pub_get_all)
     workspace="${BUILD_WORKSPACE_DIRECTORY:?run with bazel run}"
     while IFS= read -r root; do
@@ -68,12 +99,16 @@ case "$command" in
     echo "flutter $command is unavailable for the Bazel-provisioned SDK; select a version with flutter.sdk(version = …) in MODULE.bazel or use bazel build." >&2
     exit 2
     ;;
-  run|drive|install|widget-preview)
+  run)
+    echo "flutter run needs a Bazel-built application; declare a flutter_run target and use bazel run on it." >&2
+    exit 2
+    ;;
+  drive|install|widget-preview)
     echo "flutter $command can download device or web artifacts into the provisioned SDK. Use host Flutter for this command for now." >&2
     exit 2
     ;;
   test)
-    echo "flutter test can download device or web artifacts into the provisioned SDK. Use bazel test for tests and host Flutter for running on a device for now." >&2
+    echo "flutter test can download device or web artifacts into the provisioned SDK. Use bazel test for tests and flutter_run for running an app on a device." >&2
     exit 2
     ;;
 esac

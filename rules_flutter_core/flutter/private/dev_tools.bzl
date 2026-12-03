@@ -13,6 +13,9 @@ def _launcher(ctx, mode, tools_dir, extra = {}):
         substitutions = {
             "{{MODE}}": mode,
             "{{TOOLS_DIR}}": tools_dir,
+            "{{SOURCE_DIR}}": "",
+            "{{RUN_MODE}}": "",
+            "{{ARTIFACT}}": "",
         },
         is_executable = True,
     )

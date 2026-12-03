@@ -90,8 +90,8 @@ def _sdk_tree_impl(ctx):
     engine_stamp = ctx.path("pieces/engine_stamp.json")
     for entry in layout:
         ctx.symlink(ctx.path("pieces/" + entry["source"]), entry["destination"])
-    for directory in ctx.attr.cache_dirs:
-        result = ctx.execute(["mkdir", "-p", "bin/cache/" + directory.replace("{host}", ctx.attr.engine_host_dir)])
+    if ctx.attr.cache_dirs:
+        result = ctx.execute(["/bin/sh", "-c", 'mkdir -p "$@"', "sh"] + ["bin/cache/" + d.replace("{host}", ctx.attr.engine_host_dir) for d in ctx.attr.cache_dirs])
         if result.return_code:
             fail("Could not create cache entry: {}".format(result.stderr))
 
