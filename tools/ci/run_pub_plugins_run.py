@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the run target and attach on the active emulator."""
+import atexit
 import hashlib
 import json
 import os
@@ -7,9 +8,11 @@ from pathlib import Path
 import pty
 import re
 import select
+import shutil
 import signal
 import sys
 import subprocess
+import tempfile
 import time
 
 class Lines:
@@ -92,26 +95,34 @@ def inventory():
 
 before = inventory()
 subprocess.run([BAZEL, 'build', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run'], check=True, timeout=600)
-adb_probe = ['adb', '-s', 'emulator-5554']
-package = 'com.example.pub_plugins'
-subprocess.run(adb_probe + ['install', '-t', '-r', 'bazel-bin/android/app/pub_plugins.apk'], check=True, timeout=120)
-for label, flags in [
-    ('plain', []),
-    ('flutter-flags', ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-f', '0x20000000', '--ez', 'enable-dart-profiling', 'true', '--ez', 'enable-checked-mode', 'true', '--ez', 'verify-entry-points', 'true']),
-]:
-    subprocess.run(adb_probe + ['shell', 'am', 'force-stop', package], check=True, timeout=30)
-    subprocess.run(adb_probe + ['logcat', '-c'], check=True, timeout=30)
-    subprocess.run(adb_probe + ['shell', 'am', 'start'] + flags + ['-n', package + '/.MainActivity'], check=True, timeout=30)
-    end = time.monotonic() + 60
-    found = False
-    while time.monotonic() < end:
-        logcat = subprocess.check_output(adb_probe + ['logcat', '-d', '-s', 'flutter:I'], timeout=15)
-        if b'Dart VM service is listening' in logcat:
-            found = True
-            break
-        time.sleep(2)
-    print('ARM64_START_PROBE %s: %s' % (label, 'VM_SERVICE_FOUND' if found else 'VM_SERVICE_MISSING'), flush=True)
-    print(logcat.decode(errors='replace'), flush=True)
+temporary = tempfile.TemporaryDirectory()
+arm_apk = Path(temporary.name) / 'arm64.apk'
+shutil.copyfile('bazel-bin/android/app/pub_plugins.apk', arm_apk)
+
+def arm_probes():
+    adb_probe = ['adb', '-s', 'emulator-5554']
+    package = 'com.example.pub_plugins'
+    try:
+        subprocess.run(adb_probe + ['install', '-t', '-r', str(arm_apk)], check=True, timeout=120)
+        for flag in ['enable-dart-profiling', 'enable-checked-mode', 'verify-entry-points']:
+            subprocess.run(adb_probe + ['shell', 'am', 'force-stop', package], check=True, timeout=30)
+            subprocess.run(adb_probe + ['logcat', '-c'], check=True, timeout=30)
+            subprocess.run(adb_probe + ['shell', 'am', 'start', '--ez', flag, 'true', '-n', package + '/.MainActivity'], check=True, timeout=30)
+            end = time.monotonic() + 40
+            found = False
+            while time.monotonic() < end:
+                logcat = subprocess.check_output(adb_probe + ['logcat', '-d', '-s', 'flutter:I'], timeout=15)
+                if b'Dart VM service is listening' in logcat:
+                    found = True
+                    break
+                time.sleep(2)
+            print('ARM64_FLAG_PROBE %s: %s' % (flag, 'VM_SERVICE_FOUND' if found else 'VM_SERVICE_MISSING'), flush=True)
+            print(logcat.decode(errors='replace'), flush=True)
+    finally:
+        temporary.cleanup()
+
+atexit.register(arm_probes)
+subprocess.run([BAZEL, 'build', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', '--android_platforms=@rules_android//:x86_64', lock, '//:run'], check=True, timeout=600)
 
 args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', '--android_platforms=@rules_android//:x86_64', lock, '//:run', '--', '--machine', '-v', '-d', 'emulator-5554']
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
