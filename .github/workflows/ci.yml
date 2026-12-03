@@ -85,6 +85,7 @@ jobs:
           set -euo pipefail
           python3 tools/ci/example_hashes.py --selftest
           python3 tools/ci/cache_stats.py --selftest
+          python3 tools/ci/run_pub_plugins_run.py --selftest
           python3 tools/ci/committed_lock_guard.py --selftest
           python3 tools/ci/matrix_gate.py --selftest
           python3 tools/ci/pub_lock_case_matrix.py --selftest
