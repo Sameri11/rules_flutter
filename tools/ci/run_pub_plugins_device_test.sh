@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs the smoke integration test, then exercises run and attach on the
-# connected device. One retry covers a cold-emulator screenshot flake;
-# capture logcat on any final failure before the emulator is torn down.
 set -u
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 cd "$repo_root/examples/pub_plugins" || exit 1
