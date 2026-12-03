@@ -43,6 +43,10 @@ target's package is the source directory by default; set `source_dir` to a
 workspace-relative directory to override it. Set `args` for default Flutter
 flags.
 
+The APK must include the device's native ABI. Under ABI translation, such as an
+`arm64-v8a` APK on an `x86_64` emulator, `flutter run` can wait indefinitely for
+the app's VM service.
+
 ## SDK cache
 
 The provisioned SDK's cache directories are now read-only. An unexpected
