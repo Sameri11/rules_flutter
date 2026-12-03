@@ -36,6 +36,14 @@ class Lines:
             self.buffer.extend(data)
 
 
+def events(line):
+    try:
+        items = json.loads(line)
+    except (ValueError, TypeError):
+        return []
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
 if sys.argv[1:] == ['--selftest']:
     child = subprocess.Popen(
         [sys.executable, '-c', 'import sys,time; sys.stdout.write("first\\nsecond\\n"); sys.stdout.flush(); time.sleep(5)'],
@@ -45,6 +53,9 @@ if sys.argv[1:] == ['--selftest']:
         lines = Lines(child.stdout)
         assert lines.read(2) == b'first\n'
         assert lines.read(0.5) == b'second\n'
+        assert events(b'"verbose string"') == []
+        assert events(b'{"verbose": true}') == []
+        assert events(b'[{"event":"app.started"}]')[0]['event'] == 'app.started'
     finally:
         child.kill()
         child.wait()
@@ -93,12 +104,9 @@ def receive(predicate, timeout=180):
         if not line:
             break
         print(line.decode(errors='replace'), end='', flush=True)
-        try:
-            for item in json.loads(line):
-                if predicate(item):
-                    return item
-        except (ValueError, TypeError):
-            pass
+        for item in events(line):
+            if predicate(item):
+                return item
     raise RuntimeError('Flutter machine event missing')
 
 def request(i, method, params):
