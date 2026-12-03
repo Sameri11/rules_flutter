@@ -12,6 +12,17 @@ local_path_override(
 )
 
 flutter = use_extension("@rules_flutter_core//flutter:extensions.bzl", "flutter")
+flutter.cache_entry(
+    directories = [
+        "artifacts/engine/android-arm-profile/{host}",
+        "artifacts/engine/android-arm-release/{host}",
+        "artifacts/engine/android-arm64-profile/{host}",
+        "artifacts/engine/android-arm64-release/{host}",
+        "artifacts/engine/android-x64-profile/{host}",
+        "artifacts/engine/android-x64-release/{host}",
+    ],
+    stamps = ["android-sdk.stamp"],
+)
 flutter.engine_artifact(
     name = "flutter_android_android_gen_android_arm64_release_macos_arm64",
     path = "android-arm64-release/darwin-x64.zip",

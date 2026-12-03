@@ -347,6 +347,12 @@ def _flutter_extension_impl(module_ctx):
         if module.is_root:
             sdk_tags = module.tags.sdk
     artifact_tags = _engine_artifact_tags(module_ctx)
+    cache_dirs = []
+    cache_stamps = []
+    for module in module_ctx.modules:
+        for entry in module.tags.cache_entry:
+            cache_dirs.extend(entry.directories)
+            cache_stamps.extend(entry.stamps)
     if len(sdk_tags) > 1:
         fail("The root module must declare exactly one flutter.sdk(version = \"X.Y.Z\") tag.")
     if not sdk_tags:
@@ -408,6 +414,8 @@ def _flutter_extension_impl(module_ctx):
         sha256 = sha256,
         archive_types = archive_types,
         strip_prefixes = strip_prefixes,
+        cache_dirs = sorted(depset(cache_dirs).to_list()),
+        cache_stamps = sorted(depset(cache_stamps).to_list()),
         ios_usb_names = sorted(ios_usb_versions.keys()),
         engine_host_dir = "darwin-x64" if host.startswith("macos") else "linux-x64",
         engine_revision = pins["engine_revision"],
@@ -446,7 +454,14 @@ _engine_artifact_tag = tag_class(
     },
 )
 
+_cache_entry_tag = tag_class(
+    attrs = {
+        "directories": attr.string_list(),
+        "stamps": attr.string_list(),
+    },
+)
+
 flutter_sdk_extension = module_extension(
     implementation = _flutter_extension_impl,
-    tag_classes = {"sdk": _sdk_tag, "engine_artifact": _engine_artifact_tag},
+    tag_classes = {"sdk": _sdk_tag, "engine_artifact": _engine_artifact_tag, "cache_entry": _cache_entry_tag},
 )
