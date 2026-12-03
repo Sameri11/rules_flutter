@@ -44,6 +44,31 @@ def events(line):
     return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
 
+def receive(lines, predicate, timeout=180):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        line = lines.read(min(1, end - time.monotonic()))
+        if line is None:
+            continue
+        if not line:
+            break
+        print(line.decode(errors='replace'), end='', flush=True)
+        for item in events(line):
+            if predicate(item):
+                return item
+    raise RuntimeError('Flutter machine event missing')
+
+
+def stop_app(process, lines, app):
+    process.stdin.write((json.dumps([{'id': '3', 'method': 'app.stop', 'params': {'appId': app}}]) + '\n').encode())
+    process.stdin.flush()
+    receive(lines, lambda item: item.get('id') == '3' or (
+        item.get('event') == 'app.stop' and item.get('params', {}).get('appId') == app
+    ))
+    if process.wait(timeout=30):
+        raise RuntimeError('run failed')
+
+
 if sys.argv[1:] == ['--selftest']:
     child = subprocess.Popen(
         [sys.executable, '-c', 'import sys,time; sys.stdout.write("first\\nsecond\\n"); sys.stdout.flush(); time.sleep(5)'],
@@ -59,6 +84,20 @@ if sys.argv[1:] == ['--selftest']:
     finally:
         child.kill()
         child.wait()
+    for message in (
+        '[{"event":"app.stop","params":{"appId":"test-app"}}]',
+        '[{"id":"3","result":true}]\n[{"event":"app.stop","params":{"appId":"test-app"}}]',
+    ):
+        child = subprocess.Popen(
+            [sys.executable, '-c', 'import sys; sys.stdin.readline(); print(sys.argv[1])', message],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        )
+        try:
+            stop_app(child, Lines(child.stdout), 'test-app')
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
     print('PASS buffered line reader')
     sys.exit(0)
 
@@ -95,34 +134,21 @@ args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=de
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 run_lines = Lines(p.stdout)
 
-def receive(predicate, timeout=180):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        line = run_lines.read(min(1, end - time.monotonic()))
-        if line is None:
-            continue
-        if not line:
-            break
-        print(line.decode(errors='replace'), end='', flush=True)
-        for item in events(line):
-            if predicate(item):
-                return item
-    raise RuntimeError('Flutter machine event missing')
+def receive_run(predicate, timeout=180):
+    return receive(run_lines, predicate, timeout)
 
 def request(i, method, params):
     p.stdin.write((json.dumps([{'id': str(i), 'method': method, 'params': params}]) + '\n').encode())
     p.stdin.flush()
-    return receive(lambda item: item.get('id') == str(i))
+    return receive_run(lambda item: item.get('id') == str(i))
 
 try:
-    app = receive(lambda item: item.get('event') == 'app.started', timeout=900)['params']['appId']
+    app = receive_run(lambda item: item.get('event') == 'app.started', timeout=900)['params']['appId']
     for i, full in ((1, False), (2, True)):
         result = request(i, 'app.restart', {'appId': app, 'fullRestart': full})
         if result.get('result', {}).get('code') != 0:
             raise RuntimeError(result)
-    request(3, 'app.stop', {'appId': app})
-    if p.wait(timeout=30):
-        raise RuntimeError('run failed')
+    stop_app(p, run_lines, app)
 finally:
     if p.poll() is None:
         p.kill()
