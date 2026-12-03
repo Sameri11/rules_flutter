@@ -431,7 +431,7 @@
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
         "bzlTransitiveDigest": "/yxtQnWwaf9d5IlAj12Gq/wkCxh4kcSJj9hcWG5YhfE=",
-        "usagesDigest": "Z05jALMbDyxGzCNts+48zgu7vZCuZjvODmpIb3Pnfk0=",
+        "usagesDigest": "8ubJuHrNPkKWI15NqsaXy8lBR+XuZC4TTK2e0+C0OZc=",
         "recordedInputs": [
           "REPO_MAPPING:,flutter_maven rules_jvm_external++maven+flutter_maven",
           "REPO_MAPPING:,pub sameri11_rules_flutter_core++pub+pub",
@@ -446,7 +446,8 @@
             "repoRuleId": "@@sameri11_rules_flutter_android+//flutter/private:plugins.bzl%flutter_plugins",
             "attributes": {
               "abis": [
-                "arm64-v8a"
+                "arm64-v8a",
+                "x86_64"
               ],
               "embedding_debug": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_debug",
               "embedding_release": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_release",

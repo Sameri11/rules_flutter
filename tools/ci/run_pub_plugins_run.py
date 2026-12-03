@@ -91,7 +91,29 @@ def inventory():
     return sorted(rows)
 
 before = inventory()
-args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run', '--', '--machine', '-v', '-d', 'emulator-5554']
+subprocess.run([BAZEL, 'build', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run'], check=True, timeout=600)
+adb_probe = ['adb', '-s', 'emulator-5554']
+package = 'com.example.pub_plugins'
+subprocess.run(adb_probe + ['install', '-t', '-r', 'bazel-bin/android/app/pub_plugins.apk'], check=True, timeout=120)
+for label, flags in [
+    ('plain', []),
+    ('flutter-flags', ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-f', '0x20000000', '--ez', 'enable-dart-profiling', 'true', '--ez', 'enable-checked-mode', 'true', '--ez', 'verify-entry-points', 'true']),
+]:
+    subprocess.run(adb_probe + ['shell', 'am', 'force-stop', package], check=True, timeout=30)
+    subprocess.run(adb_probe + ['logcat', '-c'], check=True, timeout=30)
+    subprocess.run(adb_probe + ['shell', 'am', 'start'] + flags + ['-n', package + '/.MainActivity'], check=True, timeout=30)
+    end = time.monotonic() + 60
+    found = False
+    while time.monotonic() < end:
+        logcat = subprocess.check_output(adb_probe + ['logcat', '-d', '-s', 'flutter:I'], timeout=15)
+        if b'Dart VM service is listening' in logcat:
+            found = True
+            break
+        time.sleep(2)
+    print('ARM64_START_PROBE %s: %s' % (label, 'VM_SERVICE_FOUND' if found else 'VM_SERVICE_MISSING'), flush=True)
+    print(logcat.decode(errors='replace'), flush=True)
+
+args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', '--android_platforms=@rules_android//:x86_64', lock, '//:run', '--', '--machine', '-v', '-d', 'emulator-5554']
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 run_lines = Lines(p.stdout)
 
@@ -115,7 +137,7 @@ def request(i, method, params):
     return receive(lambda item: item.get('id') == str(i))
 
 try:
-    app = receive(lambda item: item.get('event') == 'app.started', timeout=900)['params']['appId']
+    app = receive(lambda item: item.get('event') == 'app.started', timeout=180)['params']['appId']
     for i, full in ((1, False), (2, True)):
         result = request(i, 'app.restart', {'appId': app, 'fullRestart': full})
         if result.get('result', {}).get('code') != 0:

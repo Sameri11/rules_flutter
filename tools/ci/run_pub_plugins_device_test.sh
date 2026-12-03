@@ -3,6 +3,7 @@ set -u
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 cd "$repo_root/examples/pub_plugins" || exit 1
 
+echo "Integration: -c fastbuild --@rules_flutter_core//flutter:mode=debug; ABI from examples/pub_plugins/.bazelrc"
 status=1
 for attempt in 1 2; do
   if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
