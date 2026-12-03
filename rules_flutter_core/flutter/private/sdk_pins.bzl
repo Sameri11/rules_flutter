@@ -93,7 +93,7 @@ def _valid_pin(value, version):
         return False
     for host in _HOSTS:
         pieces = hosts[host]
-        expected_pieces = [name for name in _ALL_PINNED_PIECES if not name.startswith("ios_usb_") or host == "macos-arm64"]
+        expected_pieces = _ALL_PINNED_PIECES
         if type(pieces) != "dict" or sorted(pieces.keys()) != sorted(expected_pieces):
             return False
         for name, pin in pieces.items():
@@ -193,8 +193,6 @@ def _pin_version(ctx, version, base_url, existing):
         pieces = {}
         old_pieces = existing_hosts.get(host, {})
         for name, spec in _ALL_PINNED_PIECES.items():
-            if name.startswith("ios_usb_") and host != "macos-arm64":
-                continue
             filename, _, _ = spec
             if name == "framework_source":
                 url = filename.format(commit = commit)
@@ -403,7 +401,7 @@ def _flutter_extension_impl(module_ctx):
         sha256[piece] = tag.sha256.get(piece, pin["sha256"])
         archive_types[piece] = archive_type
         strip_prefixes[piece] = strip_prefix
-    ios_usb_versions = pins["ios_usb_versions"] if host == "macos-arm64" else {}
+    ios_usb_versions = pins["ios_usb_versions"]
     sdk_tree(
         name = "flutter_sdk",
         urls = urls,

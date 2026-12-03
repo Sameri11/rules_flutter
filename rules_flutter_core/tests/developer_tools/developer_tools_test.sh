@@ -4,6 +4,7 @@ runfiles="${TEST_SRCDIR:?TEST_SRCDIR is not set}"
 flutter="$runfiles/$1"
 dart="$runfiles/$2"
 fixture="$runfiles/$3"
+tools_config="$runfiles/$4"
 export HOME="$TEST_TMPDIR/home"
 export PUB_CACHE="$TEST_TMPDIR/pub_cache"
 export FLUTTER_SUPPRESS_ANALYTICS=true
@@ -18,6 +19,25 @@ sdk_listing() {
 before="$(sdk_listing)"
 stamp="$TEST_TMPDIR/sdk-stamp"
 touch "$stamp"
+python3 - "$sdk_root" "$tools_config" <<'PY'
+import json
+import os
+import sys
+from urllib.parse import unquote, urlparse
+
+root, expected = sys.argv[1:]
+link = os.path.join(root, "packages/flutter_tools/.dart_tool/package_config.json")
+assert os.path.islink(link), f"not a symlink: {link}"
+assert os.path.realpath(link) == os.path.realpath(expected), f"wrong config target: {link}"
+with open(link) as config:
+    packages = json.load(config)["packages"]
+assert packages, "empty tools package config"
+for package in packages:
+    uri = urlparse(package["rootUri"])
+    assert not uri.scheme and not uri.netloc, f"non-relative rootUri: {package}"
+    path = os.path.join(os.path.dirname(link), unquote(uri.path), "pubspec.yaml")
+    assert os.path.isfile(path), f"missing pubspec: {package['name']}: {path}"
+PY
 
 check_sdk_tree() {
   status=$?
@@ -45,6 +65,7 @@ if [[ "$flutter_root" != "$sdk_root" ]]; then
   echo "Flutter reported root $flutter_root; expected $sdk_root" >&2
   exit 1
 fi
+"$flutter" devices --machine >"$TEST_TMPDIR/devices.json"
 work="$TEST_TMPDIR/pub_fixture"
 mkdir -p "$work"
 cp "$fixture" "$work/pubspec.yaml"
