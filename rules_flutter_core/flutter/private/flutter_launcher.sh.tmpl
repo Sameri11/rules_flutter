@@ -15,6 +15,9 @@ sdk_version="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))'
 FLUTTER_ROOT="$(dirname "$(dirname "$(dirname "$sdk_version")")")"
 export FLUTTER_ROOT
 export FLUTTER_ALREADY_LOCKED=true
+if [[ -w "$FLUTTER_ROOT/bin/cache" ]]; then
+  echo "WARNING: Flutter SDK cache is writable; downloads are unpinned and may cause repository refetches or race builds." >&2
+fi
 
 flutter_tools() {
   "$dart" --packages="$package_config" "$snapshot" --no-version-check "$@"

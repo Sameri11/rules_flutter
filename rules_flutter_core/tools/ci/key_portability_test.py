@@ -30,6 +30,7 @@ FILES = {
     "composition": "flutter/composition.bzl",
     "sdk_pins": "flutter/private/sdk_pins.bzl",
     "sdk_tree": "flutter/private/sdk_tree.bzl",
+    "run": "flutter/private/run.bzl",
     "engine_artifact": "flutter/private/engine_artifact.bzl",
     "pub_lock_validator": "flutter/private/validate_pub_lock.py",
 }
@@ -117,7 +118,7 @@ class Checker:
                 'getattr(module_ctx, "facts", {})',
                 'facts = {tag.version: pins}',
                 "_pin_engine_artifacts",
-                'tag_classes = {"sdk": _sdk_tag, "engine_artifact": _engine_artifact_tag}',
+                'tag_classes = {"sdk": _sdk_tag, "engine_artifact": _engine_artifact_tag, "cache_entry": _cache_entry_tag}',
             ),
             "sdk_tree": (
                 "block = False",
@@ -127,12 +128,15 @@ class Checker:
                 '"bin/cache/flutter.version.json"',
             ),
             "engine_artifact": ("ctx.download_and_extract(", "sha256 = ctx.attr.sha256", 'name = "files"'),
+            "run": ("ctx.actions.write(", "ctx.runfiles("),
         }
         for name, fragments in expected.items():
             source = self.sources.get(name, "")
             for fragment in fragments:
                 if fragment not in source:
                     self.fail("SDK", "{} must retain {}".format(FILES[name], fragment))
+        if "ctx.actions.run(" in self.sources.get("run", "") or "ctx.actions.run_shell(" in self.sources.get("run", ""):
+            self.fail("SDK", "run launcher generation must not execute host-dependent actions")
 
     def check_android_private(self):
         if self.android_root is None:

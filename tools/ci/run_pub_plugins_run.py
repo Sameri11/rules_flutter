@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Exercise the run target and attach on the active emulator."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import pty
+import re
+import select
+import signal
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parents[2] / 'examples/pub_plugins'
+BAZEL = os.environ.get('BAZEL', 'bazel')
+os.chdir(ROOT)
+lock = '--lockfile_mode=' + os.environ.get('BAZEL_LOCKFILE_MODE', 'error')
+subprocess.run([BAZEL, 'run', lock, '@rules_flutter_core//flutter', '--', 'pub', 'get'], check=True)
+base = subprocess.check_output([BAZEL, 'info', 'output_base', lock], text=True).strip()
+sdk = Path(base) / 'external/sameri11_rules_flutter_core++flutter+flutter_sdk'
+
+def inventory():
+    rows = []
+    for parent, dirs, files in os.walk(sdk, followlinks=True):
+        for name in sorted(dirs + files):
+            p = Path(parent) / name
+            s = p.lstat()
+            if p.is_symlink():
+                value = os.readlink(p)
+            elif p.is_file():
+                h = hashlib.sha256()
+                with p.open('rb') as f:
+                    for block in iter(lambda: f.read(1048576), b''):
+                        h.update(block)
+                value = h.hexdigest()
+            else:
+                value = ''
+            rows.append((str(p.relative_to(sdk)), s.st_mode, s.st_size, value))
+    return sorted(rows)
+
+before = inventory()
+args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run', '--', '--machine', '-d', 'emulator-5554']
+p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+
+def receive(predicate, timeout=180):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if not select.select([p.stdout], [], [], 1)[0]:
+            continue
+        line = p.stdout.readline()
+        if not line:
+            break
+        print(line, end='', flush=True)
+        try:
+            for item in json.loads(line):
+                if predicate(item):
+                    return item
+        except (ValueError, TypeError):
+            pass
+    raise RuntimeError('Flutter machine event missing')
+
+def request(i, method, params):
+    p.stdin.write(json.dumps([{'id': str(i), 'method': method, 'params': params}]) + '\n')
+    p.stdin.flush()
+    return receive(lambda item: item.get('id') == str(i))
+
+try:
+    app = receive(lambda item: item.get('event') == 'app.started', timeout=900)['params']['appId']
+    for i, full in ((1, False), (2, True)):
+        result = request(i, 'app.restart', {'appId': app, 'fullRestart': full})
+        if result.get('result', {}).get('code') != 0:
+            raise RuntimeError(result)
+    request(3, 'app.stop', {'appId': app})
+    if p.wait(timeout=30):
+        raise RuntimeError('run failed')
+finally:
+    if p.poll() is None:
+        p.kill()
+        p.wait()
+
+adb = ['adb', '-s', 'emulator-5554']
+subprocess.run(adb + ['shell', 'am', 'force-stop', 'com.example.pub_plugins'], check=True)
+reader = subprocess.Popen(adb + ['logcat', '-T', '1', '-v', 'brief'], stdout=subprocess.PIPE)
+try:
+    subprocess.run(adb + ['shell', 'am', 'start', '-n', 'com.example.pub_plugins/.MainActivity'], check=True)
+    end = time.monotonic() + 60
+    url = None
+    while time.monotonic() < end:
+        if select.select([reader.stdout], [], [], 1)[0]:
+            line = reader.stdout.readline()
+            match = re.search(rb'(http://127\.0\.0\.1:\d+/[A-Za-z0-9_=-]+/)', line)
+            if match and b'Dart VM service' in line:
+                url = match.group(1).decode()
+                break
+    if not url:
+        raise RuntimeError('device VM service URL missing')
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp(BAZEL, [BAZEL, 'run', lock, '@rules_flutter_core//flutter', '--', 'attach', '--debug-url=' + url, '-d', 'emulator-5554'])
+    output = b''
+    end = time.monotonic() + 120
+    attached = False
+    while time.monotonic() < end:
+        if select.select([fd], [], [], 1)[0]:
+            try:
+                data = os.read(fd, 65536)
+            except OSError:
+                break
+            if not data:
+                break
+            print(data.decode(errors='replace'), end='', flush=True)
+            output += data
+            if b'q Quit' in output:
+                attached = True
+                os.write(fd, b'q')
+                break
+    end = time.monotonic() + 30
+    status = None
+    while attached and time.monotonic() < end:
+        finished, status = os.waitpid(pid, os.WNOHANG)
+        if finished:
+            break
+        if select.select([fd], [], [], 1)[0]:
+            try:
+                print(os.read(fd, 65536).decode(errors='replace'), end='', flush=True)
+            except OSError:
+                pass
+    else:
+        os.kill(pid, signal.SIGTERM)
+        _, status = os.waitpid(pid, 0)
+        raise RuntimeError('attach did not exit')
+    if not attached or status:
+        raise RuntimeError('attach failed')
+finally:
+    reader.terminate()
+    reader.wait()
+if inventory() != before:
+    raise RuntimeError('Flutter SDK changed during run or attach')

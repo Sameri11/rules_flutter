@@ -21,4 +21,7 @@ done
 if [ "$status" -ne 0 ]; then
   adb logcat -d > "${GITHUB_WORKSPACE:-$repo_root}/pub_plugins_device_logcat.txt" || true
 fi
+if [ "$status" -eq 0 ]; then
+  python3 "$repo_root/tools/ci/run_pub_plugins_run.py" || status=$?
+fi
 exit "$status"

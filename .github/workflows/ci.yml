@@ -138,6 +138,9 @@ jobs:
           set -o pipefail
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel test //... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} 2>&1 | tee ../bazel_test_core.log
 
+      - name: Writable SDK cache opt-outs
+        run: python3 tools/ci/writable_cache_test.py
+
       - name: Dart code generation through the SDK wrapper
         working-directory: rules_flutter_core/tests/developer_tools/build_runner_fixture
         run: |
@@ -266,6 +269,28 @@ jobs:
         run: |
           set -euo pipefail
           bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:fake_app //mixed_platform:fake_debug_app //mixed_platform:android_app_mixed_debug //mixed_platform:android_app
+          mkdir -p mixed_platform/.dart_tool
+          output="$RUNNER_TEMP/fake-preflight.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[]}' > mixed_platform/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"mixed_platform","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > mixed_platform/.dart_tool/package_config.json
+          output="$RUNNER_TEMP/fake-run.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run: cwd=$PWD/mixed_platform mode=--debug" "$output"
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
       # Composed app: the APK check fails the build on a planted mismatch.
       - name: Consumer composed app release APK check
         working-directory: tests/consumer

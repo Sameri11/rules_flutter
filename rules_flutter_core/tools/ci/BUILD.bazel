@@ -22,6 +22,7 @@ genrule(
         "//flutter/private:pub_workspace.bzl",
         "//flutter/private:validate_pub_lock.py",
         "//flutter/private:host_git.bzl",
+        "//flutter/private:run.bzl",
         "//flutter/private:sdk_pins.bzl",
         "//flutter/private:sdk_tree.bzl",
         "//flutter/private:engine_artifact.bzl",

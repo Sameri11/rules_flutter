@@ -1,0 +1,14 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+sh_test(
+    name = "cache_probe_test",
+    srcs = ["cache_probe.sh"],
+    args = [
+        "$(rlocationpath @rules_flutter_core//flutter:dart)",
+        "$(rlocationpath :cache_probe.dart)",
+    ],
+    data = [
+        "cache_probe.dart",
+        "@rules_flutter_core//flutter:dart",
+    ],
+)
