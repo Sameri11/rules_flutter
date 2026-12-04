@@ -130,7 +130,7 @@ def inventory():
     return sorted(rows)
 
 before = inventory()
-args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run', '--', '--machine', '-d', 'emulator-5554']
+args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run_android', '--', '--machine', '-d', 'emulator-5554']
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 run_lines = Lines(p.stdout)
 

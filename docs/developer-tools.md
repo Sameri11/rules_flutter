@@ -31,13 +31,15 @@ In the package containing `pubspec.yaml`, declare a deployable and run target:
 load("@rules_flutter_android//flutter:defs.bzl", "flutter_android_deployable")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_run")
 
-flutter_android_deployable(name = "deployable", app = "//android/app:app")
-flutter_run(name = "run", app = ":deployable")
+flutter_android_deployable(name = "android_deployable", app = "//android/app:app")
+flutter_run(name = "run_android", app = ":android_deployable")
 ```
+
+Another platform adds its own deployable and `run_<platform>` target beside these.
 
 Run `bazel run @rules_flutter_core//flutter -- pub get` in that package first.
 Then run `bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug
-//:run -- -d <device-id>`. Additional flags after `--` go to Flutter. Debug
+//:run_android -- -d <device-id>`. Additional flags after `--` go to Flutter. Debug
 supports hot reload and restart; release uses `-c opt` and release mode. The
 target's package is the source directory by default; set `source_dir` to a
 workspace-relative directory to override it. Set `args` for default Flutter

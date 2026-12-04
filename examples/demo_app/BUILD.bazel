@@ -7,13 +7,13 @@ load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "fl
 package(default_visibility = ["//visibility:public"])
 
 flutter_android_deployable(
-    name = "deployable",
+    name = "android_deployable",
     app = "//android/app:demo_app",
 )
 
 flutter_run(
-    name = "run",
-    app = ":deployable",
+    name = "run_android",
+    app = ":android_deployable",
 )
 
 flutter_plugin_deps_guards(plugins = "@flutter_plugins")
