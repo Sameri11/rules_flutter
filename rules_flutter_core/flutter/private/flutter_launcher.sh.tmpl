@@ -53,11 +53,35 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
         break
       fi
     done
-    if [[ "${WATCH_PROBE:-}" == mux ]]; then
-      exec python3 "${WATCH_PROBE_MUX:-$BUILD_WORKSPACE_DIRECTORY/../../prototypes/26/multiplexer.py}" "${cmd[@]}"
-    fi
-    if [[ "${WATCH_PROBE:-}" == signal ]]; then
-      exec python3 "$BUILD_WORKSPACE_DIRECTORY/../../prototypes/26/signals.py" "${cmd[@]}"
+    if [[ "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
+      terminal=/dev/null
+      if [[ -t 1 ]]; then terminal="$(tty <&1)"; fi
+      fingerprint="$tools/{{FINGERPRINT}}"
+      launcher_state="$(cksum "$0"; printf '%s\n' "$sdk_version")"
+      native_state=""
+      if [[ -n "{{FINGERPRINT}}" ]]; then native_state="$(cksum "$fingerprint")"; fi
+      exec 3<&0
+      (
+        while IFS= read -r line; do
+          if [[ "$line" == "IBAZEL_BUILD_COMPLETED SUCCESS" ]]; then
+            next_launcher="$(cksum "$0"; python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
+            next_native=""
+            if [[ -n "{{FINGERPRINT}}" ]]; then next_native="$(cksum "$fingerprint")"; fi
+            if [[ "$next_launcher" != "$launcher_state" || -z "{{FINGERPRINT}}" ]]; then
+              echo "configuration changed: stop the watcher (Ctrl-C) and run it again to restart"
+            elif [[ "$next_native" != "$native_state" ]]; then
+              echo "native change built: stop the watcher (Ctrl-C) and run it again to reinstall"
+            fi
+            launcher_state="$next_launcher"
+            native_state="$next_native"
+          fi
+        done
+      ) <&3 &
+      reader=$!
+      "${cmd[@]}" <"$terminal" 3<&- || result=$?
+      kill "$reader" 2>/dev/null || :
+      wait "$reader" 2>/dev/null || :
+      exit "${result:-0}"
     fi
     exec "${cmd[@]}"
     ;;

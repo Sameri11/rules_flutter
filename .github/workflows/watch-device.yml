@@ -1,0 +1,37 @@
+name: Watch device cycle
+on:
+  push:
+    branches: [prototype/flutter-run-watch]
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: v1.29.0
+          bazelisk-sha256: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
+      - name: Install watcher
+        run: |
+          gh release download v0.33.0 -R bazelbuild/bazel-watcher -p ibazel_linux_amd64 -O "$RUNNER_TEMP/ibazel"
+          chmod +x "$RUNNER_TEMP/ibazel"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run watcher cycle
+        uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: cd examples/pub_plugins && bazel run @rules_flutter_core//flutter -- pub get && cd ../.. && python3 prototypes/26/linux_device.py

@@ -6,7 +6,9 @@ load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo")
 def _fake_deployable_impl(ctx):
     artifact = ctx.actions.declare_file(ctx.label.name + ".fake")
     ctx.actions.write(artifact, "fake application")
-    return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact)]
+    fingerprint = ctx.actions.declare_file(ctx.label.name + ".fingerprint")
+    ctx.actions.write(fingerprint, "fake native application")
+    return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact, reinstall_fingerprint = fingerprint)]
 
 fake_deployable = rule(implementation = _fake_deployable_impl)
 
