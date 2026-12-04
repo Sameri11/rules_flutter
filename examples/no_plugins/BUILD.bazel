@@ -19,8 +19,7 @@ flutter_run(
 flutter_core(
     name = "core",
     srcs = glob(["lib/**/*.dart"]),
-    # flutter create declares no assets.
-    assets = [],
+    assets = ["assets/watch.txt"],
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",

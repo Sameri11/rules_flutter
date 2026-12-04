@@ -1,0 +1,1 @@
+watch asset edited for Bazel comparison

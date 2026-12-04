@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  rootBundle.loadString('assets/watch.txt').then((value) => debugPrint('WATCH_ASSET=$value'));
   runApp(const MyApp());
 }
 
