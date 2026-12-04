@@ -13,7 +13,6 @@ flutter_android_deployable(
 flutter_run(
     name = "run_android",
     app = ":android_deployable",
-    tags = ["ibazel_notify_changes"],
 )
 
 flutter_core(

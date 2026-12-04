@@ -47,7 +47,7 @@ try:
     result = until(b'Build completed successfully')
     time.sleep(3)
     event('Dart edit status absent=' + str(b'native change built:' not in result and b'configuration changed:' not in result))
-    manifest.write_bytes(b.replace(b'<application', b'<!-- watch edit -->\n    <application', 1))
+    manifest.write_bytes(b.replace(b'android:label="watch_native_change"', b'android:label="watch_native_change_2"', 1))
     until(b'native change built:', 600)
     event('foreground pgid=' + str(os.tcgetpgrp(slave)))
     event(subprocess.check_output(['ps', '-A', '-o', 'pid=,ppid=,pgid=,tpgid=,comm='], text=True))

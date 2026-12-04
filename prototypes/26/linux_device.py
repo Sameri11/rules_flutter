@@ -41,7 +41,7 @@ try:
     if b'native change built:' in dart_log or b'configuration changed:' in dart_log:
         raise RuntimeError('Dart edit printed a status line')
     print('\nCYCLE Dart edit: no status', flush=True)
-    manifest.write_bytes(original_manifest.replace(b'<application', b'<!-- watch cycle -->\n    <application', 1))
+    manifest.write_bytes(original_manifest.replace(b'android:label="pub_plugins"', b'android:label="pub_plugins_watch"', 1))
     until(b'native change built:', 600)
     print('\nCYCLE manifest edit: native status', flush=True)
     p.stdin.write(b'\x03')
