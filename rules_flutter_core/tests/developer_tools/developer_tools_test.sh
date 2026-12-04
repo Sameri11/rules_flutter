@@ -13,6 +13,17 @@ mkdir -p "$HOME" "$PUB_CACHE"
 sdk_marker="$runfiles/_main/flutter_dev_tools/sdk_version.json"
 sdk_version="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
 sdk_root="$(dirname "$(dirname "$(dirname "$sdk_version")")")"
+case "$(uname -s)" in
+  Darwin) host=darwin-x64 ;;
+  Linux) host=linux-x64 ;;
+  *) echo "Unsupported host for cache entry test" >&2; exit 1 ;;
+esac
+test -d "$sdk_root/bin/cache/artifacts/engine/fake-release/$host"
+test "$(cat "$sdk_root/bin/cache/fake-platform.stamp")" = "$(cat "$sdk_root/bin/cache/engine.stamp")"
+if [[ -w "$sdk_root/bin/cache" ]]; then
+  echo "SDK cache should be sealed" >&2
+  exit 1
+fi
 sdk_listing() {
   find "$sdk_root" -print | LC_ALL=C sort | shasum -a 256
 }
@@ -57,6 +68,17 @@ check_sdk_tree() {
 }
 trap check_sdk_tree EXIT
 
+if FLUTTER_ROOT="$sdk_root" FLUTTER_ALREADY_LOCKED=true \
+    "$dart" --packages="$tools_config" "$runfiles/_main/flutter_dev_tools/flutter_tools.snapshot" \
+    --no-version-check precache --android >"$TEST_TMPDIR/precache.out" 2>&1; then
+  echo "A cache download unexpectedly succeeded" >&2
+  exit 1
+fi
+if ! grep -Ei 'permission denied|failed to create (a )?directory|read-only' "$TEST_TMPDIR/precache.out" >/dev/null; then
+  cat "$TEST_TMPDIR/precache.out" >&2
+  exit 1
+fi
+
 "$dart" --version
 version_output="$("$flutter" --version --machine)"
 flutter_root="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["flutterRoot"])' <<< "$version_output")"
@@ -81,7 +103,7 @@ for blocked in upgrade downgrade channel precache update-packages build assemble
   grep -F "bazel build" "$output" >/dev/null
 done
 
-for blocked in run drive install widget-preview; do
+for blocked in drive install widget-preview; do
   output="$TEST_TMPDIR/$blocked.out"
   if "$flutter" "$blocked" >"$output" 2>&1; then
     echo "flutter $blocked unexpectedly succeeded" >&2
@@ -90,6 +112,12 @@ for blocked in run drive install widget-preview; do
   grep -F "flutter $blocked can download device or web artifacts" "$output" >/dev/null
   grep -F "Use host Flutter for this command for now" "$output" >/dev/null
 done
+output="$TEST_TMPDIR/run.out"
+if "$flutter" run >"$output" 2>&1; then
+  echo "flutter run unexpectedly succeeded" >&2
+  exit 1
+fi
+grep -F "declare a flutter_run target and use bazel run" "$output" >/dev/null
 output="$TEST_TMPDIR/test.out"
 if "$flutter" test >"$output" 2>&1; then
   echo "flutter test unexpectedly succeeded" >&2
@@ -105,7 +133,7 @@ expect_run_rejected() {
     echo "flutter $* run unexpectedly succeeded" >&2
     exit 1
   fi
-  grep -F "flutter run can download device or web artifacts" "$output" >/dev/null
+  grep -F "declare a flutter_run target and use bazel run" "$output" >/dev/null
 }
 expect_run_rejected wrap-column --wrap-column 100
 expect_run_rejected device-id-separated -d x

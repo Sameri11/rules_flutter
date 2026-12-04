@@ -19,9 +19,53 @@ The wrapper supports these Flutter commands:
 - `flutter attach --debug-url=<device-vm-service-url>` to an app already
   running on a device.
 
-`flutter run`, `flutter drive`, `flutter install`, and `flutter widget-preview`
-are not yet supported by the wrapper because the provisioned SDK does not
-include the artifacts they need. Use host Flutter for these commands for now.
+The plain wrapper rejects `run`, `drive`, `install`, and `widget-preview`. Use
+the run target below for a Bazel-built application; use host Flutter for the
+other commands.
+
+## Run an app
+
+In the package containing `pubspec.yaml`, declare a deployable and run target:
+
+```starlark
+load("@rules_flutter_android//flutter:defs.bzl", "flutter_android_deployable")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_run")
+
+flutter_android_deployable(name = "android_deployable", app = "//android/app:app")
+flutter_run(name = "run_android", app = ":android_deployable")
+```
+
+Another platform adds its own deployable and `run_<platform>` target beside these.
+
+Run `bazel run @rules_flutter_core//flutter -- pub get` in that package first.
+Then run `bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug
+//:run_android -- -d <device-id>`. Additional flags after `--` go to Flutter. Debug
+supports hot reload and restart; release uses `-c opt` and release mode. The
+target's package is the source directory by default; set `source_dir` to a
+workspace-relative directory to override it. Set `args` for default Flutter
+flags.
+
+The APK must include the device's native ABI. Under ABI translation, such as an
+`arm64-v8a` APK on an `x86_64` emulator, `flutter run` can wait indefinitely for
+the app's VM service.
+
+## SDK cache
+
+The provisioned SDK's cache directories are now read-only. An unexpected
+Flutter download fails with a permission error instead of modifying the Bazel
+repository. If a new SDK release needs entries not yet supplied by the rules,
+the root module can temporarily opt out with
+`flutter.sdk(version = "…", unsafe_writable_cache = True)`, or a machine can
+pass `--repo_env=RULES_FLUTTER_UNSAFE_WRITABLE_CACHE=1`. Either change refetches
+the SDK. Each wrapper and run command warns while the cache is writable:
+downloads are unpinned and can cause refetches or race concurrent builds.
+
+Platform rulesets contribute cache checks with `flutter.cache_entry(directories
+= [...], stamps = [...])` on the core extension. Directory paths are relative
+to `bin/cache` and `{host}` expands to the engine host directory. Each stamp
+contains the pinned engine revision. Deployable rules return the public core
+`FlutterDeployInfo(artifact = <File>)`; `flutter_run` uses that file as the
+prebuilt application.
 
 To attach to an app started outside the wrapper, such as a Bazel-built APK
 installed with `adb install`, supply the VM-service URL announced by the device:
@@ -47,4 +91,4 @@ the SDK. Use `bazel test` for tests.
 
 The wrappers do not create a workspace. Use host `flutter create` before
 adopting Bazel rules in a new project. Host Flutter is also needed for
-`run`, `drive`, `install`, `widget-preview` and IDE setup; see [installation](install.md).
+`drive`, `install`, `widget-preview` and IDE setup; see [installation](install.md).

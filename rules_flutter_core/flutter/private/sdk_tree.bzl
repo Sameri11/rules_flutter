@@ -72,6 +72,9 @@ def _sdk_tree_impl(ctx):
     for name in ("engine.stamp", "engine_stamp.stamp", "flutter_sdk.stamp", "font-subset.stamp"):
         ctx.file("pieces/generated/" + name, revision + "\n" if name == "engine.stamp" else revision)
         add_layout("bin/cache/" + name, "generated/" + name)
+    for name in ctx.attr.cache_stamps:
+        ctx.file("pieces/generated/cache_entries/" + name, revision + "\n")
+        add_layout("bin/cache/" + name, "generated/cache_entries/" + name)
     for name, value in (("material_fonts.stamp", ctx.attr.material_fonts_version),):
         ctx.file("pieces/generated/" + name, value)
         add_layout("bin/cache/" + name, "generated/" + name)
@@ -87,6 +90,10 @@ def _sdk_tree_impl(ctx):
     engine_stamp = ctx.path("pieces/engine_stamp.json")
     for entry in layout:
         ctx.symlink(ctx.path("pieces/" + entry["source"]), entry["destination"])
+    if ctx.attr.cache_dirs:
+        result = ctx.execute(["/bin/sh", "-c", 'mkdir -p "$@"', "sh"] + ["bin/cache/" + d.replace("{host}", ctx.attr.engine_host_dir) for d in ctx.attr.cache_dirs])
+        if result.return_code:
+            fail("Could not create cache entry: {}".format(result.stderr))
 
     # Keep root globs from statting the link and fetching the tools hub.
     ctx.file("packages/flutter_tools/.dart_tool/BUILD.bazel", "")
@@ -154,7 +161,7 @@ filegroup(name = "flutter_tools_cache_state", srcs = [
 ] + glob(["pieces/**"], allow_empty = True) + %s)
 """ % (
         repr(globs),
-        repr(["bin/cache/{}.stamp".format(name) for name in ctx.attr.ios_usb_names]),
+        repr(["bin/cache/{}.stamp".format(name) for name in ctx.attr.ios_usb_names] + ["bin/cache/" + name for name in ctx.attr.cache_stamps]),
     )
     ctx.file("BUILD.bazel", build)
     ctx.symlink("bin/cache/dart-sdk/bin/dart", "dart")
@@ -167,6 +174,10 @@ filegroup(name = "flutter_tools_cache_state", srcs = [
     ctx.symlink("bin/flutter", "flutter")
     ctx.symlink("bin/cache/artifacts/engine/common/flutter_patched_sdk", "flutter_patched_sdk")
     ctx.symlink("bin/cache/artifacts/engine/common/flutter_patched_sdk_product", "flutter_patched_sdk_product")
+    if not ctx.attr.unsafe_writable_cache and ctx.os.environ.get("RULES_FLUTTER_UNSAFE_WRITABLE_CACHE") != "1":
+        seal = ctx.execute(["/bin/sh", "-c", "find bin/cache -type d -exec chmod a-w {} +"])
+        if seal.return_code:
+            fail("Could not seal SDK cache directories: {}".format(seal.stderr))
 
 sdk_tree = repository_rule(
     implementation = _sdk_tree_impl,
@@ -175,6 +186,9 @@ sdk_tree = repository_rule(
         "sha256": attr.string_dict(mandatory = True),
         "archive_types": attr.string_dict(mandatory = True),
         "strip_prefixes": attr.string_dict(mandatory = True),
+        "cache_dirs": attr.string_list(),
+        "cache_stamps": attr.string_list(),
+        "unsafe_writable_cache": attr.bool(),
         "ios_usb_names": attr.string_list(),
         "ios_usb_versions": attr.string_dict(),
         "engine_host_dir": attr.string(mandatory = True),
@@ -186,4 +200,5 @@ sdk_tree = repository_rule(
         "material_fonts_version": attr.string(mandatory = True),
         "gradle_wrapper_version": attr.string(mandatory = True),
     },
+    environ = ["RULES_FLUTTER_UNSAFE_WRITABLE_CACHE"],
 )

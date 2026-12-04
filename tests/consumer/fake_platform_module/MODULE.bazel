@@ -6,6 +6,10 @@ module(
 bazel_dep(name = "sameri11_rules_flutter_core", version = "0.1.0", repo_name = "rules_flutter_core")
 
 flutter = use_extension("@rules_flutter_core//flutter:extensions.bzl", "flutter")
+flutter.cache_entry(
+    directories = ["artifacts/engine/fake-release/{host}"],
+    stamps = ["fake-platform.stamp"],
+)
 flutter.engine_artifact(
     name = "consumer_fake_engine_artifact",
     path = "android-arm64-release/darwin-x64.zip",

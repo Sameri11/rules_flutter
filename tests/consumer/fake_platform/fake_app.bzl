@@ -1,6 +1,14 @@
 """A consumer-side app rule that checks the public core artifact contract."""
 
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo")
+
+def _fake_deployable_impl(ctx):
+    artifact = ctx.actions.declare_file(ctx.label.name + ".fake")
+    ctx.actions.write(artifact, "fake application")
+    return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact)]
+
+fake_deployable = rule(implementation = _fake_deployable_impl)
 
 def _fake_platform_transition_impl(_settings, _attr):
     return {"//command_line_option:platforms": [Label("//fake_platform:fake_target")]}
