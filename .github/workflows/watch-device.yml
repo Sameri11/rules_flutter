@@ -34,4 +34,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: cd examples/pub_plugins && bazel run @rules_flutter_core//flutter -- pub get && cd ../.. && python3 prototypes/26/linux_device.py
+          script: cd examples/pub_plugins && printf '\nbuild -c fastbuild\nbuild --@rules_flutter_core//flutter:mode=debug\n' >> .bazelrc && bazel run @rules_flutter_core//flutter -- pub get && cd ../.. && python3 prototypes/26/linux_device.py

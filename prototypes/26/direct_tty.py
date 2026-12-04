@@ -16,7 +16,7 @@ manifest = workspace / 'android/app/src/main/AndroidManifest.xml'
 a, b = source.read_bytes(), manifest.read_bytes()
 master, slave = pty.openpty()
 initial = termios.tcgetattr(slave)
-cmd = [str(Path.home()/'.cache/platform-composition/bin/ibazel_darwin_arm64'), '-bazel_path', '/tmp/bazelw', 'run', '-c=fastbuild', '--@rules_flutter_core//flutter:mode=debug', '//:run_android', '--', '-d', 'emulator-5554']
+cmd = [str(Path.home()/'.cache/platform-composition/bin/ibazel_darwin_arm64'), '-bazel_path', '/tmp/bazelw', 'run', '//:run_android', '--', '-d', 'emulator-5554']
 p = subprocess.Popen(cmd, cwd=workspace, stdin=slave, stdout=slave, stderr=slave, start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
 seen = bytearray()
 def event(message):
@@ -68,5 +68,8 @@ finally:
         os.killpg(p.pid, signal.SIGTERM)
         p.wait(timeout=20)
     event('initial flags=' + repr(initial))
-    event('final flags=' + repr(termios.tcgetattr(slave)))
+    try:
+        event('final flags=' + repr(termios.tcgetattr(slave)))
+    except termios.error as exc:
+        event('final flags unavailable: ' + str(exc))
     os.close(master); os.close(slave)

@@ -12,7 +12,7 @@ source = root / 'lib/main.dart'
 manifest = root / 'android/app/src/main/AndroidManifest.xml'
 original_source = source.read_bytes()
 original_manifest = manifest.read_bytes()
-cmd = 'ibazel -bazel_path "$(command -v bazel)" run -c=fastbuild --@rules_flutter_core//flutter:mode=debug //:run_android -- -d emulator-5554'
+cmd = 'ibazel -bazel_path "$(command -v bazel)" run //:run_android -- -d emulator-5554'
 p = subprocess.Popen(['script', '-qec', cmd, '/dev/null'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 buffer = bytearray()
 def until(needle, timeout=600):
