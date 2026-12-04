@@ -23,8 +23,13 @@ def event(message):
     print('\nPROBE ' + message, flush=True)
 def until(needle, timeout=600):
     start = len(seen)
+    sample_at = time.monotonic() + 5
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if time.monotonic() >= sample_at:
+            rows = subprocess.check_output(['ps', '-A', '-o', 'pid=,ppid=,pgid=,tpgid=,stat=,comm='], text=True)
+            event('\n'.join(row for row in rows.splitlines() if 'ibazel' in row or 'dart' in row or 'run_android' in row or 'bazel_script_path' in row))
+            sample_at = time.monotonic() + 10
         ready, _, _ = select.select([master], [], [], 1)
         if ready:
             chunk = os.read(master, 65536)
@@ -37,7 +42,7 @@ def until(needle, timeout=600):
 def key(value):
     os.write(master, value); event('key ' + repr(value))
 try:
-    until(b'Flutter run key commands.', 900)
+    until(b'Flutter run key commands.', 30)
     time.sleep(3)
     key(b'r'); until(b'Performing hot reload')
     time.sleep(5)
@@ -66,7 +71,11 @@ finally:
     source.write_bytes(a); manifest.write_bytes(b)
     if p.poll() is None:
         os.killpg(p.pid, signal.SIGTERM)
-        p.wait(timeout=20)
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
     event('initial flags=' + repr(initial))
     try:
         event('final flags=' + repr(termios.tcgetattr(slave)))
