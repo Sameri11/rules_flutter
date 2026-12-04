@@ -1,4 +1,5 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:demo_app/gen_info.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:rive_common/rive_text.dart';
@@ -7,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:mylib/mylib.dart';
 
 void main() {
+  debugPrint('WATCH_GENERATED=$generatedGreeting');
   runApp(const MyApp());
 }
 
