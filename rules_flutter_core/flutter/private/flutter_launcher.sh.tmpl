@@ -55,14 +55,14 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     done
     if [[ "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
       fingerprint="$tools/{{FINGERPRINT}}"
-      launcher_state="$(cksum "$0"; printf '%s\n' "$sdk_version")"
+      launcher_state="$(cksum "$0" "$sdk_marker"; printf '%s\n' "$sdk_version")"
       native_state=""
       if [[ -n "{{FINGERPRINT}}" ]]; then native_state="$(cksum "$fingerprint")"; fi
       exec 3<&0
       (
         while IFS= read -r line; do
           if [[ "$line" == "IBAZEL_BUILD_COMPLETED SUCCESS" ]]; then
-            next_launcher="$(cksum "$0"; python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
+            next_launcher="$(cksum "$0" "$sdk_marker"; python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
             next_native=""
             if [[ -n "{{FINGERPRINT}}" ]]; then next_native="$(cksum "$fingerprint")"; fi
             if [[ "$next_launcher" != "$launcher_state" || -z "{{FINGERPRINT}}" ]]; then

@@ -62,6 +62,8 @@ def run_case(target, missing=False):
             event('FAILURE', [])
             event('SUCCESS', [RESTART] if missing else [NATIVE])
             event('SUCCESS', [RESTART] if missing else [])
+            (root / 'sdk-one').write_text('{"version": "changed"}')
+            event('SUCCESS', [RESTART])
             (tools / 'sdk_version.json').unlink()
             (tools / 'sdk_version.json').symlink_to(root / 'sdk-two')
             event('SUCCESS', [RESTART])
