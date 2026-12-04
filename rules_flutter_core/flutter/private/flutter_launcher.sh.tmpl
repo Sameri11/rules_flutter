@@ -60,6 +60,15 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
         terminal="$(tty <&4)"
         exec 4>&-
       fi
+      old_foreground=""
+      if [[ "${WATCH_FOREGROUND:-}" == 1 && "$terminal" != /dev/null ]]; then
+        old_foreground="$(python3 -c 'import os, signal, sys
+signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+fd = os.open(sys.argv[1], os.O_RDWR)
+old = os.tcgetpgrp(fd)
+os.tcsetpgrp(fd, os.getpgrp())
+print(old)' "$terminal")"
+      fi
       fingerprint="$tools/{{FINGERPRINT}}"
       launcher_state="$(cksum "$0"; printf '%s\n' "$sdk_version")"
       native_state=""
@@ -83,6 +92,12 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       ) <&3 &
       reader=$!
       "${cmd[@]}" <"$terminal" 3<&- || result=$?
+      if [[ -n "$old_foreground" ]]; then
+        python3 -c 'import os, signal, sys
+signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+fd = os.open(sys.argv[1], os.O_RDWR)
+os.tcsetpgrp(fd, int(sys.argv[2]))' "$terminal" "$old_foreground"
+      fi
       kill "$reader" 2>/dev/null || :
       wait "$reader" 2>/dev/null || :
       exit "${result:-0}"
