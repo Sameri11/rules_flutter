@@ -16,7 +16,7 @@ manifest = workspace / 'android/app/src/main/AndroidManifest.xml'
 a, b = source.read_bytes(), manifest.read_bytes()
 master, slave = pty.openpty()
 initial = termios.tcgetattr(slave)
-cmd = [str(Path.home()/'.cache/platform-composition/bin/ibazel_darwin_arm64'), '-bazel_path', '/tmp/bazelw', 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', '//:run_android', '--', '-d', 'emulator-5554']
+cmd = [str(Path.home()/'.cache/platform-composition/bin/ibazel_darwin_arm64'), '-bazel_path', '/tmp/bazelw', 'run', '-c=fastbuild', '--@rules_flutter_core//flutter:mode=debug', '//:run_android', '--', '-d', 'emulator-5554']
 p = subprocess.Popen(cmd, cwd=workspace, stdin=slave, stdout=slave, stderr=slave, start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
 seen = bytearray()
 def event(message):
@@ -43,6 +43,11 @@ try:
     time.sleep(5)
     key(b'R'); until(b'Performing hot restart')
     time.sleep(8)
+    key(b'q'); until(b'Application finished.')
+    source.write_bytes(a + b'\n// restart after quit\n')
+    until(b'Flutter run key commands.', 900)
+    event('q exited Flutter and a rebuild relaunched it')
+    time.sleep(5)
     source.write_bytes(a + b'\n// watch edit\n')
     result = until(b'Build completed successfully')
     time.sleep(3)
