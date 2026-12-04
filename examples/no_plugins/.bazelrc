@@ -7,7 +7,7 @@ import %workspace%/../../.bazelrc.android
 # Enable Android targets.
 common --config=android
 
-# This example records the arm64-v8a release shape.
+# Debug mode for the watch experiment.
 build --android_platforms=@rules_android//:arm64-v8a
-build -c opt
-build --@rules_flutter_core//flutter:mode=release
+build -c fastbuild
+build --@rules_flutter_core//flutter:mode=debug
