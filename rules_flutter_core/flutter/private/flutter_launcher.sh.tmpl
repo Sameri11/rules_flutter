@@ -54,7 +54,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       fi
     done
     if [[ "${WATCH_PROBE:-}" == mux ]]; then
-      exec python3 "$BUILD_WORKSPACE_DIRECTORY/../../prototypes/26/multiplexer.py" "${cmd[@]}"
+      exec python3 "${WATCH_PROBE_MUX:-$BUILD_WORKSPACE_DIRECTORY/../../prototypes/26/multiplexer.py}" "${cmd[@]}"
     fi
     if [[ "${WATCH_PROBE:-}" == signal ]]; then
       exec python3 "$BUILD_WORKSPACE_DIRECTORY/../../prototypes/26/signals.py" "${cmd[@]}"

@@ -48,7 +48,7 @@ try:
                 line, _, remainder = pending.partition(b'\n')
                 pending[:] = remainder
                 print(f'MUX protocol={line.decode(errors="replace")}', flush=True)
-                if line == b'IBAZEL_BUILD_COMPLETED SUCCESS':
+                if line == b'IBAZEL_BUILD_COMPLETED SUCCESS' and os.environ.get('WATCH_PROBE_AUTO', '1') != '0':
                     os.write(master, b'r')
                     print('MUX automatic=r', flush=True)
 finally:
