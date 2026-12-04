@@ -7,6 +7,15 @@ load("//fake_platform:fake_app.bzl", "fake_deployable", "flutter_fake_app")
 package(default_visibility = ["//visibility:public"])
 
 fake_deployable(name = "fake_deployable")
+fake_deployable(
+    name = "fake_unknown_deployable",
+    fingerprint = False,
+)
+
+flutter_run(
+    name = "fake_unknown_run",
+    app = ":fake_unknown_deployable",
+)
 
 flutter_run(
     name = "fake_run",

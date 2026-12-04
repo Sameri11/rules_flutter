@@ -49,6 +49,42 @@ The APK must include the device's native ABI. Under ABI translation, such as an
 `arm64-v8a` APK on an `x86_64` emulator, `flutter run` can wait indefinitely for
 the app's VM service.
 
+### Watch mode
+
+Install [ibazel](https://github.com/bazelbuild/bazel-watcher); watch mode has
+been tested with v0.33.0. Add a configuration to the workspace `.bazelrc`:
+
+```bazelrc
+build:flutter_debug --@rules_flutter_core//flutter:mode=debug
+```
+
+Then start the app on a device:
+
+```sh
+ibazel run --config=flutter_debug --compilation_mode=fastbuild //:run_android -- -d <device-id>
+```
+
+Flutter owns the terminal: use `r` for hot reload, `R` for hot restart, and
+`q` to quit Flutter. ibazel keeps watching after `q` and launches Flutter
+again on the next successful build. With ibazel v0.33.0, press Ctrl-C twice
+after `q` to stop the watcher. While Flutter owns the foreground, Ctrl-C
+first stops Flutter; two more Ctrl-C presses stop the watcher.
+
+| Change | Watch status |
+|---|---|
+| Dart source, an asset, or a pure-Dart package | No status; use Flutter's reload or restart as needed. |
+| A plugin added or removed, plugin native code, Android code, manifest, resources, or a native library | `native change built: stop the watcher (Ctrl-C) and run it again to reinstall` |
+| SDK or run configuration | `configuration changed: stop the watcher (Ctrl-C) and run it again to restart` |
+
+If the platform cannot supply a native fingerprint, every successful rebuild
+prints the restart line. Failed builds leave the running session alone.
+Flutter compiles reloads from the source workspace independently of Bazel's
+build pipeline; a successful Bazel rebuild is not itself a hot reload.
+
+`flutter_run` is a macro that adds ibazel's notification tag. Use the public
+`flutter_run_rule` with the same attributes instead if you want ibazel's normal
+restart-on-build behavior.
+
 ## SDK cache
 
 The provisioned SDK's cache directories are now read-only. An unexpected
@@ -65,7 +101,8 @@ Platform rulesets contribute cache checks with `flutter.cache_entry(directories
 to `bin/cache` and `{host}` expands to the engine host directory. Each stamp
 contains the pinned engine revision. Deployable rules return the public core
 `FlutterDeployInfo(artifact = <File>)`; `flutter_run` uses that file as the
-prebuilt application.
+prebuilt application. Platforms can also supply `reinstall_fingerprint = <File>`
+to distinguish changes that require reinstalling from source-only edits.
 
 To attach to an app started outside the wrapper, such as a Bazel-built APK
 installed with `adb install`, supply the VM-service URL announced by the device:
