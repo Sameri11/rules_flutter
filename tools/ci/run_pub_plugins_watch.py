@@ -85,13 +85,16 @@ try:
         raise RuntimeError('watcher did not exit')
     print('\nWatch cycle passed', flush=True)
 finally:
-    for path, contents in originals.items():
-        path.write_bytes(contents)
     if process is not None and process.poll() is None:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            process.terminate()
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
         except ProcessLookupError:
-            pass
-        process.wait()
+            process.wait()
+    for path, contents in originals.items():
+        path.write_bytes(contents)
     os.close(master)
     os.close(slave)

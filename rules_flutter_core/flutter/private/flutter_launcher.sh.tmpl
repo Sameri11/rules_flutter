@@ -76,6 +76,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
         done
       ) <&3 &
       reader=$!
+      exec 3<&-
       if [[ -t 1 ]]; then
         exec 4>&1
         terminal="$(tty <&4)"

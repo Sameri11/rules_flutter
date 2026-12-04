@@ -14,6 +14,12 @@ Future<void> main(List<String> args) async {
   if (old < 0 || tcsetpgrp(0, getpgrp()) != 0) {
     throw StateError('Unable to claim the terminal foreground');
   }
+  for (final sig in [ProcessSignal.sigterm, ProcessSignal.sighup]) {
+    sig.watch().listen((signal) {
+      tcsetpgrp(0, old);
+      exit(128 + signal.signalNumber);
+    });
+  }
   try {
     final process = await Process.start(args.first, args.sublist(1), mode: ProcessStartMode.inheritStdio);
     exitCode = await process.exitCode;

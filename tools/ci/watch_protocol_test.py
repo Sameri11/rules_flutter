@@ -27,7 +27,7 @@ def run_case(target, missing=False):
         (tools / 'sdk_version.json').symlink_to(root / 'sdk-one')
         (tools / 'reinstall_fingerprint').write_text('initial')
         dart = tools / 'dart'
-        dart.write_text('#!/bin/sh\nif [ /dev/null -ef /dev/stdin ]; then echo STDIN_NULL; else echo STDIN_WRONG; fi\nwhile :; do sleep 1; done\n')
+        dart.write_text('#!/bin/sh\nif [ /dev/null -ef /dev/stdin ]; then echo STDIN_NULL; else echo STDIN_WRONG; fi\nif [ -e /dev/fd/3 ]; then echo FD3_OPEN; fi\nwhile :; do sleep 1; done\n')
         dart.chmod(0o755)
         env = dict(os.environ, IBAZEL_NOTIFY_CHANGES='y', RUNFILES_DIR=str(root / 'runfiles'), BUILD_WORKSPACE_DIRECTORY=os.getcwd())
         process = subprocess.Popen([str(launcher)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, start_new_session=True)

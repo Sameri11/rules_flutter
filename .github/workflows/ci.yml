@@ -33,6 +33,7 @@ env:
   # Bazelisk release assets are mutable; verify their bytes before execution.
   BAZELISK_SHA256_LINUX_AMD64: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
   BAZELISK_SHA256_DARWIN_ARM64: cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409
+  IBAZEL_SHA256_LINUX_AMD64: 55b3a88185f4c424305eaece9a60192dde10e0fe8d2cab22eaabeee9e5b8caac
   BAZEL_CACHE_MODE: ${{ github.event_name == 'pull_request' && 'write' || '' }}
   # Only an explicit bootstrap dispatch may update module locks.
   BAZEL_LOCKFILE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.update-lockfiles && 'update' || 'error' }}
@@ -562,6 +563,7 @@ jobs:
       - name: Install ibazel
         run: |
           gh release download v0.33.0 -R bazelbuild/bazel-watcher -p ibazel_linux_amd64 -O "$RUNNER_TEMP/ibazel"
+          echo "$IBAZEL_SHA256_LINUX_AMD64  $RUNNER_TEMP/ibazel" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/ibazel"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
         env:

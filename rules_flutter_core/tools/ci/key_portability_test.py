@@ -146,7 +146,7 @@ class Checker:
             tree = self.tree(name, "SDK")
             if tree is None:
                 continue
-            function = _function(tree, "_run_impl" if name == "run" else "_deployable_impl")
+            function = _function(tree, "_foreground_impl" if name == "run" else "_deployable_impl")
             action = _action_call(function, "run") if function else None
             if action is None or _keyword(action, "executable") is None or ast.unparse(_keyword(action, "executable")) != executable:
                 self.fail("SDK", "{} must run the provisioned Dart executable".format(FILES[name]))

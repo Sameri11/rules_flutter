@@ -9,14 +9,9 @@ FlutterDeployInfo = provider(
     fields = ["artifact", "reinstall_fingerprint"],
 )
 
-def _run_impl(ctx):
-    info = ctx.attr.app[FlutterDeployInfo]
-    mode = ctx.attr._mode[BuildSettingInfo].value
+def _foreground_impl(ctx):
     sdk = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
-    launcher = ctx.actions.declare_file(ctx.label.name + ".sh")
-    source_dir = (ctx.attr.source_dir or ctx.label.package).replace("'", "'\\''")
-    fingerprint = getattr(info, "reinstall_fingerprint", None)
-    helper = ctx.actions.declare_file(ctx.label.name + "_foreground.dill")
+    helper = ctx.actions.declare_file(ctx.label.name + ".dill")
     ctx.actions.run(
         executable = sdk.dartaotruntime,
         inputs = depset([ctx.file._foreground_source, sdk.frontend_server, sdk.vm_platform_strong], transitive = [sdk.dart_sdk_files]),
@@ -34,6 +29,23 @@ def _run_impl(ctx):
         ],
         mnemonic = "FlutterRunForeground",
     )
+    return [DefaultInfo(files = depset([helper]))]
+
+run_foreground_kernel = rule(
+    implementation = _foreground_impl,
+    attrs = {
+        "_foreground_source": attr.label(default = Label("//flutter/private:run_foreground.dart"), allow_single_file = True),
+    },
+    toolchains = ["//flutter/private:flutter_toolchain_type"],
+)
+
+def _run_impl(ctx):
+    info = ctx.attr.app[FlutterDeployInfo]
+    mode = ctx.attr._mode[BuildSettingInfo].value
+    sdk = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
+    launcher = ctx.actions.declare_file(ctx.label.name + ".sh")
+    source_dir = (ctx.attr.source_dir or ctx.label.package).replace("'", "'\\''")
+    fingerprint = getattr(info, "reinstall_fingerprint", None)
     ctx.actions.expand_template(
         template = ctx.file._template,
         output = launcher,
@@ -52,7 +64,7 @@ def _run_impl(ctx):
         "flutter_run/dart": sdk.dart,
         "flutter_run/flutter_tools.snapshot": sdk.tools_snapshot,
         "flutter_run/flutter_tools_package_config.json": sdk.tools_package_config,
-        "flutter_run/foreground.dill": helper,
+        "flutter_run/foreground.dill": ctx.file._foreground,
         "flutter_run/" + info.artifact.basename: info.artifact,
     }
     if fingerprint:
@@ -64,7 +76,7 @@ flutter_run_rule = rule(
     attrs = {
         "app": attr.label(mandatory = True, providers = [FlutterDeployInfo]),
         "_mode": attr.label(default = Label("//flutter:mode"), providers = [BuildSettingInfo]),
-        "_foreground_source": attr.label(default = Label("//flutter/private:run_foreground.dart"), allow_single_file = True),
+        "_foreground": attr.label(default = Label("//flutter/private:run_foreground"), allow_single_file = True),
         "_template": attr.label(default = Label("//flutter/private:flutter_launcher.sh.tmpl"), allow_single_file = True),
         "source_dir": attr.string(),
     },
@@ -74,4 +86,4 @@ flutter_run_rule = rule(
 
 def flutter_run(name, tags = [], **kwargs):
     """Runs a Flutter application with ibazel change notifications enabled."""
-    flutter_run_rule(name = name, tags = tags + ["ibazel_notify_changes"], **kwargs)
+    flutter_run_rule(name = name, tags = (tags or []) + ["ibazel_notify_changes"], **kwargs)

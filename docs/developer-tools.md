@@ -65,10 +65,10 @@ ibazel run --config=flutter_debug --compilation_mode=fastbuild //:run_android --
 ```
 
 Flutter owns the terminal: use `r` for hot reload, `R` for hot restart, and
-`q` to quit Flutter. ibazel keeps watching after `q` and launches Flutter
-again on the next successful build. With ibazel v0.33.0, press Ctrl-C twice
-after `q` to stop the watcher. While Flutter owns the foreground, Ctrl-C
-first stops Flutter; two more Ctrl-C presses stop the watcher.
+`q` to quit Flutter. ibazel v0.33.0 keeps watching after `q` but does not start
+Flutter again; press Ctrl-C twice to stop it, then run it again. While Flutter
+owns the foreground, Ctrl-C first stops Flutter; two more presses stop the
+watcher.
 
 | Change | Watch status |
 |---|---|
@@ -83,7 +83,8 @@ build pipeline; a successful Bazel rebuild is not itself a hot reload.
 
 `flutter_run` is a macro that adds ibazel's notification tag. Use the public
 `flutter_run_rule` with the same attributes instead if you want ibazel's normal
-restart-on-build behavior.
+restart-on-build behavior. Flutter's keys are unavailable in that mode; every
+rebuild restarts and reinstalls the app.
 
 ## SDK cache
 
