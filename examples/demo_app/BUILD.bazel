@@ -14,6 +14,9 @@ flutter_android_deployable(
 flutter_run(
     name = "run_android",
     app = ":android_deployable",
+    dart_defines = {"EXPERIMENT_VALUE": "bazel-value"},
+    entrypoint = "lib/experiment_entry.dart",
+    generated_srcs = [":lib/gen_info.dart"],
 )
 
 flutter_plugin_deps_guards(plugins = "@flutter_plugins")

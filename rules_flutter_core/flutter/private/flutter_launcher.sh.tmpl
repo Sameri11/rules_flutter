@@ -44,7 +44,13 @@ try:
 except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     print("Package configuration is missing or does not include the app. Run: bazel run @rules_flutter_core//flutter -- pub get", file=sys.stderr)
     sys.exit(1)'
-    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "$@")
+    project_args=()
+    if [[ "${RULES_FLUTTER_RUN_DIRECT:-}" != 1 ]]; then
+      python3 "$tools/run_overlay.py" '{{OVERLAY_ARGS}}'
+      overlay="$PWD/.dart_tool/rules_flutter/run/{{TARGET_NAME}}"
+      project_args=("--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json")
+    fi
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "${project_args[@]}" {{DART_ARGS}} "$@")
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
         printf 'Flutter run: cwd=%s ' "$PWD" >&2

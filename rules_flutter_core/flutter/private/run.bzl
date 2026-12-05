@@ -46,6 +46,15 @@ def _run_impl(ctx):
     launcher = ctx.actions.declare_file(ctx.label.name + ".sh")
     source_dir = (ctx.attr.source_dir or ctx.label.package).replace("'", "'\\''")
     fingerprint = getattr(info, "reinstall_fingerprint", None)
+    generated = []
+    for f in ctx.files.generated_srcs:
+        prefix = ctx.label.package + "/" if ctx.label.package else ""
+        if not f.short_path.startswith(prefix):
+            fail("generated source must be in the run target's package: " + f.short_path)
+        generated.append([f.short_path[len(prefix):], f.path])
+    overlay_args = json.encode([ctx.label.name, generated]).replace("'", "'\\''")
+    run_args = ["-t", ctx.attr.entrypoint] + ["--dart-define=" + key + "=" + value for key, value in ctx.attr.dart_defines.items()]
+    quoted_args = " ".join(["'" + arg.replace("'", "'\\''") + "'" for arg in run_args])
     ctx.actions.expand_template(
         template = ctx.file._template,
         output = launcher,
@@ -56,6 +65,9 @@ def _run_impl(ctx):
             "{{RUN_MODE}}": mode,
             "{{ARTIFACT}}": info.artifact.basename,
             "{{FINGERPRINT}}": "reinstall_fingerprint" if fingerprint else "",
+            "{{OVERLAY_ARGS}}": overlay_args,
+            "{{DART_ARGS}}": quoted_args,
+            "{{TARGET_NAME}}": ctx.label.name,
         },
         is_executable = True,
     )
@@ -65,11 +77,12 @@ def _run_impl(ctx):
         "flutter_run/flutter_tools.snapshot": sdk.tools_snapshot,
         "flutter_run/flutter_tools_package_config.json": sdk.tools_package_config,
         "flutter_run/foreground.dill": ctx.file._foreground,
+        "flutter_run/run_overlay.py": ctx.file._overlay,
         "flutter_run/" + info.artifact.basename: info.artifact,
     }
     if fingerprint:
         files["flutter_run/reinstall_fingerprint"] = fingerprint
-    return [DefaultInfo(executable = launcher, runfiles = ctx.runfiles(symlinks = files))]
+    return [DefaultInfo(executable = launcher, runfiles = ctx.runfiles(files = ctx.files.generated_srcs, symlinks = files))]
 
 flutter_run_rule = rule(
     implementation = _run_impl,
@@ -78,6 +91,10 @@ flutter_run_rule = rule(
         "_mode": attr.label(default = Label("//flutter:mode"), providers = [BuildSettingInfo]),
         "_foreground": attr.label(default = Label("//flutter/private:run_foreground"), allow_single_file = True),
         "_template": attr.label(default = Label("//flutter/private:flutter_launcher.sh.tmpl"), allow_single_file = True),
+        "_overlay": attr.label(default = Label("//flutter/private:run_overlay.py"), allow_single_file = True),
+        "entrypoint": attr.string(default = "lib/main.dart"),
+        "dart_defines": attr.string_dict(),
+        "generated_srcs": attr.label_list(allow_files = [".dart"]),
         "source_dir": attr.string(),
     },
     executable = True,

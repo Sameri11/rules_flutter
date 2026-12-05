@@ -1,7 +1,17 @@
-load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_test_suite")
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_deployable")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "flutter_test_suite")
 
 package(default_visibility = ["//visibility:public"])
+flutter_android_deployable(
+    name = "android_deployable",
+    app = "//packages/host_app/android/app:host_app",
+)
+
+flutter_run(
+    name = "run_android",
+    app = ":android_deployable",
+)
+
 
 flutter_core(
     name = "app",
