@@ -13,17 +13,26 @@ flutter_android_deployable(
 flutter_run(
     name = "run_android",
     app = ":android_deployable",
+    entrypoint = "lib/main.dart",
+    generated_srcs = [":lib/gen_info.dart"],
 )
 
 flutter_plugin_deps_guards(plugins = "@flutter_plugins")
 
 flutter_core(
     name = "app",
+    srcs = glob(["lib/**/*.dart"]) + [":lib/gen_info.dart"],
     assets = [],
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
+)
+
+genrule(
+    name = "gen_lib",
+    outs = ["lib/gen_info.dart"],
+    cmd = "echo \"const String generatedGreeting = 'generated-before';\" > $@",
 )
 
 flutter_integration_test(
