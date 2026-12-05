@@ -23,6 +23,32 @@ for rel, path in generated:
     if (source / rel).exists():
         sys.exit('Generated file collides with source: ' + str(rel))
     outputs[rel] = workspace / path
+if len(sys.argv) > 2 and sys.argv[2] == '--watch':
+    parent = int(sys.argv[3])
+    split = {Path()}
+    for rel in outputs:
+        split.update(rel.parents)
+    while os.getppid() == parent:
+        for rel in sorted(split):
+            src, dst = source / rel, overlay / rel
+            if not dst.is_dir():
+                continue
+            names = set()
+            if src.is_dir():
+                for item in src.iterdir():
+                    if rel == Path() and item.name == '.dart_tool':
+                        continue
+                    names.add(item.name)
+                    child = rel / item.name
+                    dest = dst / item.name
+                    if child in split or child in outputs or dest.exists() or dest.is_symlink():
+                        continue
+                    dest.symlink_to(item, target_is_directory=item.is_dir())
+            for item in dst.iterdir():
+                if item.name not in names and item.is_symlink() and item.readlink() == src / item.name:
+                    item.unlink()
+        time.sleep(0.5)
+    sys.exit(0)
 if overlay.exists():
     shutil.rmtree(overlay)
 overlay.mkdir(parents=True)

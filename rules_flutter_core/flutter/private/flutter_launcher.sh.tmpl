@@ -47,6 +47,9 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     project_args=()
     if [[ "${RULES_FLUTTER_RUN_DIRECT:-}" != 1 ]]; then
       python3 "$tools/run_overlay.py" '{{OVERLAY_ARGS}}'
+      python3 "$tools/run_overlay.py" '{{OVERLAY_ARGS}}' --watch "$$" &
+      overlay_refresher=$!
+      trap 'kill "$overlay_refresher" 2>/dev/null || :; wait "$overlay_refresher" 2>/dev/null || :' EXIT
       overlay="$PWD/.dart_tool/rules_flutter/run/{{TARGET_NAME}}"
       project_args=("--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json")
       cd "$overlay"
@@ -95,6 +98,10 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       kill "$reader" 2>/dev/null || :
       wait "$reader" 2>/dev/null || :
       exit "${result:-0}"
+    fi
+    if [[ -n "${overlay_refresher:-}" ]]; then
+      "${cmd[@]}"
+      exit $?
     fi
     exec "${cmd[@]}"
     ;;
