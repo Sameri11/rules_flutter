@@ -21,6 +21,8 @@ flutter_plugin_deps_guards(plugins = "@flutter_plugins")
 flutter_core(
     name = "app",
     srcs = glob(["lib/**/*.dart"]) + [":lib/gen_info.dart"],
+    dart_defines = {"EXPERIMENT_VALUE": "bazel-value"},
+    entrypoint = "lib/experiment_entry.dart",
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     path_deps = ["//packages/mylib:srcs"],

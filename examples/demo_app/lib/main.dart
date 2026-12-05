@@ -7,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:mylib/mylib.dart';
 
 void main() {
+  print('EXPERIMENT default entrypoint');
   runApp(const MyApp());
 }
 
