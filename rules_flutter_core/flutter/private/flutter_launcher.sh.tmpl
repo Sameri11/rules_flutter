@@ -49,6 +49,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       python3 "$tools/run_overlay.py" '{{OVERLAY_ARGS}}'
       overlay="$PWD/.dart_tool/rules_flutter/run/{{TARGET_NAME}}"
       project_args=("--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json")
+      cd "$overlay"
     fi
     cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" ${project_args[@]+"${project_args[@]}"} {{DART_ARGS}} "$@")
     for arg in "$@"; do
