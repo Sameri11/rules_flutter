@@ -6,9 +6,16 @@ load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo")
 def _fake_deployable_impl(ctx):
     artifact = ctx.actions.declare_file(ctx.label.name + ".fake")
     ctx.actions.write(artifact, "fake application")
+    if ctx.attr.fingerprint:
+        fingerprint = ctx.actions.declare_file(ctx.label.name + ".fingerprint")
+        ctx.actions.write(fingerprint, "fake native application")
+        return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact, reinstall_fingerprint = fingerprint)]
     return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact)]
 
-fake_deployable = rule(implementation = _fake_deployable_impl)
+fake_deployable = rule(
+    implementation = _fake_deployable_impl,
+    attrs = {"fingerprint": attr.bool(default = True)},
+)
 
 def _fake_platform_transition_impl(_settings, _attr):
     return {"//command_line_option:platforms": [Label("//fake_platform:fake_target")]}

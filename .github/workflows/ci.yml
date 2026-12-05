@@ -33,6 +33,7 @@ env:
   # Bazelisk release assets are mutable; verify their bytes before execution.
   BAZELISK_SHA256_LINUX_AMD64: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
   BAZELISK_SHA256_DARWIN_ARM64: cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409
+  IBAZEL_SHA256_LINUX_AMD64: 55b3a88185f4c424305eaece9a60192dde10e0fe8d2cab22eaabeee9e5b8caac
   BAZEL_CACHE_MODE: ${{ github.event_name == 'pull_request' && 'write' || '' }}
   # Only an explicit bootstrap dispatch may update module locks.
   BAZEL_LOCKFILE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.update-lockfiles && 'update' || 'error' }}
@@ -292,6 +293,8 @@ jobs:
           grep -F "Flutter run: cwd=$PWD/mixed_platform " "$output" | grep -F -- '--debug'
           grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run //mixed_platform:fake_unknown_run
+          python3 ../../tools/ci/watch_protocol_test.py
           mkdir -p pub_workspace/.dart_tool
           printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
           if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
@@ -556,6 +559,15 @@ jobs:
           cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
           cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
           cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Install ibazel
+        run: |
+          gh release download v0.33.0 -R bazelbuild/bazel-watcher -p ibazel_linux_amd64 -O "$RUNNER_TEMP/ibazel"
+          echo "$IBAZEL_SHA256_LINUX_AMD64  $RUNNER_TEMP/ibazel" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/ibazel"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Enable KVM group perms
         run: |

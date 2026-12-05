@@ -283,6 +283,7 @@ def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], vi
       visibility: for `<name>`, `<name>_native`, `<name>_bundle` and `<name>_pubspec`,
         which a consumer in another package names.
     """
+    tags = tags or []
     if plugins != None and not plugins.startswith("@"):
         fail("flutter_android_inputs {}: plugins must be a repository label such as \"@flutter_plugins\", or None; got {}.".format(
             name,

@@ -12,6 +12,7 @@ FILES = {
     "repo": "flutter/private/repo.bzl",
     "defs": "flutter/private/rules.bzl",
     "android": "flutter/private/android.bzl",
+    "android_defs": "flutter/defs.bzl",
     "plugins": "flutter/private/plugins.bzl",
     "ndk": "flutter/private/ndk.bzl",
     "test": "flutter/private/flutter_test.bzl",
@@ -36,7 +37,7 @@ FILES = {
 }
 
 # Owned by rules_flutter_android: checked only when --android-root names that module.
-ANDROID_FILES = frozenset(("android", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
+ANDROID_FILES = frozenset(("android", "android_defs", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
 _CORE_PRIVATE_LABEL = re.compile(r"@@?rules_flutter_core[^/]*//flutter/private(?=[:/\"])")
 
 
@@ -107,6 +108,7 @@ class Checker:
         self.check_t()
         self.check_pub_lock_validation()
         self.check_android_private()
+        self.check_run_actions()
         if self.root is not None:
             self.check_sdk_provisioning()
         return self.failures
@@ -135,8 +137,26 @@ class Checker:
             for fragment in fragments:
                 if fragment not in source:
                     self.fail("SDK", "{} must retain {}".format(FILES[name], fragment))
-        if "ctx.actions.run(" in self.sources.get("run", "") or "ctx.actions.run_shell(" in self.sources.get("run", ""):
-            self.fail("SDK", "run launcher generation must not execute host-dependent actions")
+
+    def check_run_actions(self):
+        for name, executable, required in (
+            ("run", "sdk.dartaotruntime", ("ctx.file._foreground_source", "sdk.frontend_server", "sdk.vm_platform_strong", "sdk.dart_sdk_files")),
+            ("android_defs", "dart", ("apk", "ctx.file._fingerprint_tool")),
+        ):
+            tree = self.tree(name, "SDK")
+            if tree is None:
+                continue
+            function = _function(tree, "_foreground_impl" if name == "run" else "_deployable_impl")
+            action = _action_call(function, "run") if function else None
+            if action is None or _keyword(action, "executable") is None or ast.unparse(_keyword(action, "executable")) != executable:
+                self.fail("SDK", "{} must run the provisioned Dart executable".format(FILES[name]))
+                continue
+            inputs = _keyword(action, "inputs")
+            for item in required:
+                if not _contains_attr(inputs, item.split(".")) and not _contains_name(inputs, item):
+                    self.fail("SDK", "{} must declare {} as an input".format(FILES[name], item))
+            if _keyword(action, "env") is not None or _keyword(action, "use_default_shell_env") is not None:
+                self.fail("SDK", "{} must not inherit the host environment".format(FILES[name]))
 
     def check_android_private(self):
         if self.android_root is None:
@@ -186,7 +206,7 @@ class Checker:
             self.fail("A", "repo.bzl must not resolve a host Flutter SDK from PATH")
 
     def check_b(self):
-        for name in ("defs", "android", "test", "test_driver", "core", "android_inputs", "apk_check"):
+        for name in ("defs", "android", "android_defs", "run", "test", "test_driver", "core", "android_inputs", "apk_check"):
             tree = self.tree(name, "B")
             if tree is None:
                 continue
@@ -1318,6 +1338,7 @@ def _file_contract(name):
         "repo": "A",
         "defs": "B",
         "android": "E",
+        "android_defs": "SDK",
         "plugins": "F",
         "ndk": "G",
         "test": "I",

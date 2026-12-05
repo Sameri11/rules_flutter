@@ -113,10 +113,11 @@ def flutter_android_app(
         refused here.
     """
 
+    deps = deps or []
     maven_validation = []
 
     # The caller's tags reach every target the macro declares, not only `<name>`.
-    internal_tags = list(kwargs.get("tags", []))
+    internal_tags = list(kwargs.get("tags") or [])
     if "manual" not in internal_tags:
         internal_tags.append("manual")
     if inputs != None:
@@ -330,7 +331,7 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
         compatible = _debug_compatibility(entry.pop("target_compatible_with", app_kwargs.get("target_compatible_with", [])))
         entry_tags = _test_tags(entry.pop("tags", tags))
         entry_resources = entry.pop("resource_files", resource_files)
-        entry_deps = entry.pop("deps", [])
+        entry_deps = entry.pop("deps", []) or []
         if "assets" in entry or "assets_dir" in entry:
             fail("flutter_android_app {}: `assets` and `assets_dir` are set by the macro, which declares the asset bundle of `{}`. Remove them.".format(name, inputs))
         binary_kwargs = dict(app_kwargs)
@@ -420,7 +421,7 @@ def _declare_integration_tests(name, integration_tests, defaults, app_kwargs, ma
         )
 
 def _test_tags(tags):
-    out = list(tags)
+    out = list(tags or [])
     for tag in ["manual", _TEST_APK_TAG]:
         if tag not in out:
             out.append(tag)

@@ -94,11 +94,25 @@ def flutter_android_app(name, **kwargs):
     _flutter_android_app(name = name, debug_platforms = [FLUTTER_ANDROID], **kwargs)
 
 def _deployable_impl(ctx):
-    return [FlutterDeployInfo(artifact = ctx.attr.app[ApkInfo].signed_apk)]
+    apk = ctx.attr.app[ApkInfo].signed_apk
+    fingerprint = ctx.actions.declare_file(ctx.label.name + ".fingerprint")
+    dart = ctx.toolchains["@rules_flutter_core//flutter:toolchain_type"].flutter.dart
+    ctx.actions.run(
+        executable = dart,
+        inputs = [apk, ctx.file._fingerprint_tool],
+        outputs = [fingerprint],
+        arguments = [ctx.file._fingerprint_tool.path, apk.path, fingerprint.path],
+        mnemonic = "FlutterReinstallFingerprint",
+    )
+    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint)]
 
 flutter_android_deployable = rule(
     implementation = _deployable_impl,
-    attrs = {"app": attr.label(mandatory = True, providers = [ApkInfo])},
+    attrs = {
+        "app": attr.label(mandatory = True, providers = [ApkInfo]),
+        "_fingerprint_tool": attr.label(default = Label("//flutter:reinstall_fingerprint.dart"), allow_single_file = True),
+    },
+    toolchains = ["@rules_flutter_core//flutter:toolchain_type"],
 )
 
 flutter_plugin_deps_guards = _flutter_plugin_deps_guards

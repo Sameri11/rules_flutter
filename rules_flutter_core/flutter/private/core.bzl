@@ -21,7 +21,7 @@ _TARGET_TOOLCHAIN = config_common.toolchain_type(
 _TOOLCHAIN = "//flutter/private:flutter_toolchain_type"
 
 def _internal_tags(kwargs):
-    tags = list(kwargs.get("tags", []))
+    tags = list(kwargs.get("tags") or [])
     if "manual" not in tags:
         tags.append("manual")
     return tags

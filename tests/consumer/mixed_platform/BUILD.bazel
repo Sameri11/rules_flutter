@@ -8,9 +8,20 @@ package(default_visibility = ["//visibility:public"])
 
 fake_deployable(name = "fake_deployable")
 
+fake_deployable(
+    name = "fake_unknown_deployable",
+    fingerprint = False,
+)
+
+flutter_run(
+    name = "fake_unknown_run",
+    app = ":fake_unknown_deployable",
+)
+
 flutter_run(
     name = "fake_run",
     app = ":fake_deployable",
+    tags = None,
 )
 
 flutter_run(
@@ -26,6 +37,7 @@ flutter_core(
         FLUTTER_ANDROID,
     ],
     pub = "@mixed_pub",
+    tags = None,
 )
 
 flutter_debug_core(
@@ -59,5 +71,6 @@ flutter_android_app(
     manifest_values = {"applicationId": "com.example.mixed_platform"},
     plugins = None,
     resource_files = [],
+    tags = None,
     test_apps = {"mixed_debug": {"core": ":mixed_debug_core"}},
 )
