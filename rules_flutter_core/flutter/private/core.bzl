@@ -9,7 +9,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(":modes.bzl", "aot_target_compatible_with")
 load(":pub_workspace.bzl", "PubWorkspaceInfo", "pub_workspace_file")
 load(":pubspec.bzl", "FlutterPubspecInfo", "flutter_pubspec")
-load(":rules.bzl", "FlutterAotSnapshotInfo", "dart_aot_kernel", "dart_aot_snapshot", "dart_jit_kernel", "flutter_assets", "flutter_package_targets", "flutter_test_assets", "lib_root", "library_path", "pub_path_deps_check_action", "pub_plugins_check_action")
+load(":rules.bzl", "FlutterAotSnapshotInfo", "FlutterRunSourcesInfo", "dart_aot_kernel", "dart_aot_snapshot", "dart_jit_kernel", "flutter_assets", "flutter_package_targets", "flutter_test_assets", "lib_root", "library_path", "pub_path_deps_check_action", "pub_plugins_check_action")
 
 visibility(["//flutter/...", "//tests/..."])
 
@@ -71,11 +71,6 @@ FlutterCoreInfo = provider(
         "workspace_path": "str: workspace member path, or empty for root semantics.",
     },
 )
-FlutterRunSourcesInfo = provider(
-    doc = "The source inputs used when running a Flutter application.",
-    fields = ["package", "entrypoint", "dart_defines", "generated"],
-)
-
 
 _PLATFORM_NEUTRAL_OUTPUTS = ["//command_line_option:platforms"]
 
@@ -92,7 +87,10 @@ def _platform_neutral_files_impl(ctx):
     # The transition yields one configuration, and Bazel hands a transitioned
     # label attr back as a list of them.
     (src,) = ctx.attr.src
-    return [DefaultInfo(files = src[DefaultInfo].files)]
+    result = [DefaultInfo(files = src[DefaultInfo].files)]
+    if FlutterRunSourcesInfo in src:
+        result.append(src[FlutterRunSourcesInfo])
+    return result
 
 def platform_neutral_files_rule(configuration_transition):
     """Creates a file pass-through rule with a 1:1 source configuration transition."""
@@ -231,12 +229,7 @@ def _flutter_core_impl(ctx):
             mode_free_assets = mode_free_assets[0],
             workspace_path = workspace_path,
         ),
-        FlutterRunSourcesInfo(
-            package = ctx.label.package,
-            entrypoint = ctx.attr.entrypoint,
-            dart_defines = ctx.attr.dart_defines,
-            generated = [f for f in ctx.files.srcs if not f.is_source],
-        ),
+        ctx.attr.run_sources[FlutterRunSourcesInfo],
         ctx.attr.pubspec[FlutterPubspecInfo],
     ]
 
@@ -252,8 +245,7 @@ _flutter_core = rule(
         "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True, doc = "The pub hub's :lib, read by a flutter_debug_core's kernel."),
         "srcs": attr.label_list(allow_files = [".dart"], doc = "Dart sources for change detection in a flutter_debug_core's kernel."),
         "path_deps": attr.label_list(allow_files = True, doc = "Sources of path dependencies, as the kernels take them."),
-        "entrypoint": attr.string(mandatory = True),
-        "dart_defines": attr.string_dict(),
+        "run_sources": attr.label(mandatory = True, providers = [FlutterRunSourcesInfo]),
         "debug_registrant": attr.label(allow_single_file = [".dart"], doc = "The debug registrant, as dart_jit_kernel takes it."),
         "pubspec_lock": attr.label(allow_single_file = True, mandatory = True),
         "lock_project_dir": attr.label(allow_single_file = True, mandatory = True),
@@ -463,6 +455,7 @@ def flutter_core(
     assets_select = {}
     mode_free_assets_select = {}
     bundle_select = {}
+    run_sources_select = {}
     for platform in platforms:
         assets_neutral = name + "_assets_neutral_" + platform.name
         bundle_neutral = name + "_bundle_" + platform.name
@@ -483,9 +476,11 @@ def flutter_core(
         mode_free_assets_select[platform.constraint] = ":" + assets_neutral
         assets_select[platform.constraint] = [":" + assets_neutral]
         bundle_select[platform.constraint] = [":" + bundle_neutral]
+        run_sources_select[platform.constraint] = platform_jit_kernel_neutral[platform.name]
     assets_select["//conditions:default"] = [platform_assets[platforms[0].name]]
     bundle_select["//conditions:default"] = [platform_bundles[platforms[0].name]]
     mode_free_assets_select["//conditions:default"] = platform_assets[platforms[0].name]
+    run_sources_select["//conditions:default"] = platform_jit_kernel_neutral[platforms[0].name]
     native.filegroup(name = name + "_assets", srcs = select(assets_select))
     native.filegroup(name = name + "_bundle", srcs = select(bundle_select))
 
@@ -515,8 +510,7 @@ def flutter_core(
         pub_srcs = [pub_lib],
         srcs = srcs,
         path_deps = path_deps,
-        entrypoint = entrypoint,
-        dart_defines = dart_defines,
+        run_sources = select(run_sources_select),
         debug_registrant = debug_registrant,
         registrant = registrant_label,
         registrant_updater = ":dart_registrant_update" if registrant_label else None,

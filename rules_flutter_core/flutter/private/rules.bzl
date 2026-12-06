@@ -31,6 +31,11 @@ load(":hook_packages.bzl", "FlutterHookPackagesInfo", "staged_hook_packages")
 load(":pub_workspace.bzl", "PubWorkspaceInfo")
 load(":pubspec.bzl", "FlutterPubspecInfo")
 
+FlutterRunSourcesInfo = provider(
+    doc = "The source inputs used when running a Flutter application.",
+    fields = ["package", "pubspec", "entrypoint", "dart_defines", "generated"],
+)
+
 FlutterTargetSliceInfo = provider(
     doc = "Platform metadata resolved for a configured Flutter target slice.",
     fields = [
@@ -632,7 +637,23 @@ def _dart_jit_kernel_impl(ctx):
         mnemonic = "DartJitKernel",
         what = "Dart JIT kernel",
     )
-    return [DefaultInfo(files = depset([dill]))]
+    entrypoint = ctx.file.entrypoint.short_path
+    if entrypoint.startswith("../"):
+        entrypoint = "/".join(entrypoint.split("/")[2:])
+    prefix = ctx.label.package + "/" if ctx.label.package else ""
+    generated = [f for f in ctx.files.srcs if not f.is_source]
+    if not ctx.file.entrypoint.is_source and ctx.file.entrypoint not in generated:
+        generated.append(ctx.file.entrypoint)
+    return [
+        DefaultInfo(files = depset([dill])),
+        FlutterRunSourcesInfo(
+            package = ctx.label.package,
+            pubspec = pubspec.src,
+            entrypoint = entrypoint[len(prefix):] if entrypoint.startswith(prefix) else entrypoint,
+            dart_defines = ctx.attr.dart_defines,
+            generated = generated,
+        ),
+    ]
 
 # resource_set must be a top-level function, so each fixed step is one. A reservation
 # rounds up to the next step.

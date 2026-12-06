@@ -90,7 +90,7 @@ def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BU
     _core_flutter_assets(name = name, native_build_env = native_build_env, **kwargs)
 
 def flutter_android_app(name, **kwargs):
-    """Declares an Android app, wiring its debug artifacts to FLUTTER_ANDROID."""
+    """Declares an Android app and its `<name>_deployable` run target."""
     _flutter_android_app(name = name, debug_platforms = [FLUTTER_ANDROID], **kwargs)
     core = kwargs.get("core")
     if core == None:
@@ -102,6 +102,8 @@ def flutter_android_app(name, **kwargs):
         core = core,
         visibility = kwargs.get("visibility"),
         tags = kwargs.get("tags") or [],
+        testonly = kwargs.get("testonly", False),
+        target_compatible_with = kwargs.get("target_compatible_with", []),
     )
 
 def _deployable_impl(ctx):

@@ -1,6 +1,6 @@
 """Public descriptor for the second consumer-test platform."""
 
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_platform")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo", "flutter_platform")
 
 def _fake_files_transition_impl(_settings, _attr):
     return {"//command_line_option:platforms": [Label("//fake_platform:fake_target")]}
@@ -32,7 +32,11 @@ def _fake_neutral_files_impl(ctx):
             arguments = [src.path, out.path],
             command = 'cp "$1" "$2"',
         )
-    return [DefaultInfo(files = depset([out]))]
+    result = [DefaultInfo(files = depset([out]))]
+    (target,) = ctx.attr.src
+    if FlutterRunSourcesInfo in target:
+        result.append(target[FlutterRunSourcesInfo])
+    return result
 
 _fake_neutral_files = rule(
     implementation = _fake_neutral_files_impl,

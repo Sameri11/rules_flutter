@@ -1,7 +1,7 @@
 """Deployment metadata and a runnable Flutter application."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@bazel_skylib//lib:shell.bzl", "shell")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 
 visibility(["//flutter"])
 
@@ -48,12 +48,13 @@ def _run_impl(ctx):
     sources = getattr(info, "run_sources", None)
     if sources == None:
         fail("{} does not provide core run information; use the platform's <app>_deployable target with its core".format(ctx.attr.app.label))
-    source_dir = sources.package.replace("'", "'\\''")
     generated = []
     generated_files = {}
     prefix = sources.package + "/" if sources.package else ""
     for i, f in enumerate(sources.generated):
         path = f.short_path
+        if path.startswith("../"):
+            path = "/".join(path.split("/")[2:])
         if not path.startswith(prefix):
             fail("generated source {} is outside package {}".format(path, sources.package))
         key = "generated/{}".format(i)
@@ -67,7 +68,7 @@ def _run_impl(ctx):
         substitutions = {
             "{{MODE}}": "run",
             "{{TOOLS_DIR}}": "flutter_run",
-            "{{SOURCE_DIR}}": source_dir,
+            "{{SOURCE_DEPTH}}": str(len(sources.package.split("/")) if sources.package else 0),
             "{{RUN_MODE}}": mode,
             "{{ARTIFACT}}": info.artifact.basename,
             "{{FINGERPRINT}}": "reinstall_fingerprint" if fingerprint else "",
@@ -86,6 +87,7 @@ def _run_impl(ctx):
         "flutter_run/foreground.dill": ctx.file._foreground,
         "flutter_run/" + info.artifact.basename: info.artifact,
         "flutter_run/run_overlay.py": ctx.file._overlay,
+        "flutter_run/pubspec.yaml": sources.pubspec,
     }
     files.update(generated_files)
     if fingerprint:

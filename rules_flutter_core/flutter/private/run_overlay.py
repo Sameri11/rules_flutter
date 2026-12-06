@@ -84,7 +84,7 @@ for rel, target in generated.items():
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.symlink_to(target)
 
-workspace = Path(os.environ['BUILD_WORKSPACE_DIRECTORY']).resolve()
+workspace = Path(os.environ['RULES_FLUTTER_SOURCE_WORKSPACE'])
 config = None
 for directory in (source, *source.parents):
     candidate = directory / '.dart_tool/package_config.json'

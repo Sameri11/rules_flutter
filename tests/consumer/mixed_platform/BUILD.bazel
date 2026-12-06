@@ -6,7 +6,18 @@ load("//fake_platform:fake_app.bzl", "fake_deployable", "flutter_fake_app")
 
 package(default_visibility = ["//visibility:public"])
 
-fake_deployable(name = "fake_deployable", core = ":core")
+fake_deployable(
+    name = "fake_deployable",
+    core = ":core",
+)
+
+fake_deployable(name = "fake_missing_core")
+
+flutter_run(
+    name = "fake_missing_core_run",
+    app = ":fake_missing_core",
+    tags = ["manual"],
+)
 
 fake_deployable(
     name = "fake_unknown_deployable",
@@ -25,21 +36,48 @@ flutter_run(
     tags = None,
 )
 
-fake_deployable(name = "fake_workspace_deployable", core = "//pub_workspace/app:core")
+fake_deployable(
+    name = "fake_workspace_deployable",
+    core = "//pub_workspace/app:core",
+)
 
 flutter_run(
     name = "fake_workspace_run",
     app = ":fake_workspace_deployable",
 )
 
+fake_deployable(
+    name = "fake_external_deployable",
+    core = "@external_app//app:maven_alias_inputs_bundle",
+    tags = ["manual"],
+)
+
+flutter_run(
+    name = "fake_external_run",
+    app = ":fake_external_deployable",
+    tags = ["manual"],
+)
+
 flutter_core(
     name = "core",
+    srcs = glob(["lib/**/*.dart"]) + [":lib/run_generated.dart"],
+    dart_defines = select({
+        "@platforms//os:android": {"RUN_VALUE": "android"},
+        "//conditions:default": {"RUN_VALUE": "mixed-value"},
+    }),
+    entrypoint = "lib/run_entry.dart",
     platforms = [
         FLUTTER_FAKE,
         FLUTTER_ANDROID,
     ],
     pub = "@mixed_pub",
     tags = None,
+)
+
+genrule(
+    name = "run_generated",
+    outs = ["lib/run_generated.dart"],
+    cmd = "echo \"const runGenerated = 'generated';\" > $@",
 )
 
 flutter_debug_core(
