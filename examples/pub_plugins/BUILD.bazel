@@ -18,7 +18,11 @@ flutter_core(
     assets = [],
     dart_defines = {"RUN_PROOF_DEFINE": "define-value"},
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
-    entrypoint = "lib/run_entry.dart",
+    # Generated Dart is not yet compiled by release AOT.
+    entrypoint = select({
+        "@rules_flutter_core//flutter:mode_release": "lib/main.dart",
+        "//conditions:default": "run/run_entry.dart",
+    }),
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",

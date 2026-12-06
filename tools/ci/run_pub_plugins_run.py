@@ -154,7 +154,7 @@ def wait_log(text, start):
     receive_run(lambda item: item.get('event') == 'app.log' and text in item.get('params', {}).get('log', ''))
 
 
-source = ROOT / 'lib/main.dart'
+source = ROOT / 'run/run_entry.dart'
 generated_input = ROOT / 'run_generated.txt'
 original_source = source.read_text()
 original_generated = generated_input.read_text()
@@ -174,7 +174,7 @@ try:
     source.write_text(original_source.replace('source-initial', 'source-edited'))
     restart(1, app, False, ['RUN_PROOF source-edited generated'])
     new_source.write_text("const String runNew = 'new-file';\n")
-    changed = ("import 'run_new.dart';\n" + original_source).replace(
+    changed = ("import '../lib/run_new.dart';\n" + original_source).replace(
         'source-initial $runGenerated', 'source-new $runGenerated $runNew')
     source.write_text(changed)
     time.sleep(1)

@@ -59,21 +59,22 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     lock="$overlay.lock"
     mkdir -p "$(dirname "$lock")"
     if ! mkdir "$lock" 2>/dev/null; then
+      takeover="$lock.takeover"
+      if ! mkdir "$takeover" 2>/dev/null; then
+        echo "Flutter run target is already running: $overlay" >&2
+        exit 1
+      fi
       owner="$(cat "$lock/pid" 2>/dev/null || :)"
       if [[ -z "$owner" ]] || kill -0 "$owner" 2>/dev/null; then
+        rmdir "$takeover"
         echo "Flutter run target is already running: $overlay" >&2
         exit 1
       fi
-      stale="$lock.stale.$$"
-      if ! mv "$lock" "$stale" 2>/dev/null; then
-        echo "Flutter run target is already running: $overlay" >&2
-        exit 1
-      fi
-      rm -rf "$stale"
-      if ! mkdir "$lock" 2>/dev/null; then
-        echo "Flutter run target is already running: $overlay" >&2
-        exit 1
-      fi
+      rm -f "$lock/pid"
+      rmdir "$lock"
+      mkdir "$lock"
+      echo "$$" > "$lock/pid"
+      rmdir "$takeover"
     fi
     echo "$$" > "$lock/pid"
     cleanup_overlay() {

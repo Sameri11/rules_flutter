@@ -50,10 +50,11 @@ Then run `bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug
 supports hot reload and restart; release uses `-c opt` and release mode. Set
 `args` for default Flutter flags.
 
-The run target compiles from a source overlay under the Bazel output base, so
-the entrypoint, defines and generated Dart match the build. Flutter's built-in
-`FLUTTER_*` defines are populated during run but remain empty in the Bazel
-kernel. The launcher prints the overlay path; `bazel clean --expunge` or
+In debug mode, the run target compiles from a source overlay under the Bazel
+output base so its entrypoint, defines and generated Dart match the debug
+kernel. Generated Dart is not yet supported by release AOT compilation.
+Flutter's built-in `FLUTTER_*` defines are populated during run but remain empty
+in the Bazel kernel. The launcher prints the overlay path; `bazel clean --expunge` or
 deleting that directory resets it.
 
 The APK must include the device's native ABI. Under ABI translation, such as an
