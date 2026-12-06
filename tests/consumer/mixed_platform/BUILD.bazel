@@ -6,10 +6,11 @@ load("//fake_platform:fake_app.bzl", "fake_deployable", "flutter_fake_app")
 
 package(default_visibility = ["//visibility:public"])
 
-fake_deployable(name = "fake_deployable")
+fake_deployable(name = "fake_deployable", core = ":core")
 
 fake_deployable(
     name = "fake_unknown_deployable",
+    core = ":core",
     fingerprint = False,
 )
 
@@ -24,10 +25,11 @@ flutter_run(
     tags = None,
 )
 
+fake_deployable(name = "fake_workspace_deployable", core = "//pub_workspace/app:core")
+
 flutter_run(
     name = "fake_workspace_run",
-    app = ":fake_deployable",
-    source_dir = "pub_workspace/app",
+    app = ":fake_workspace_deployable",
 )
 
 flutter_core(

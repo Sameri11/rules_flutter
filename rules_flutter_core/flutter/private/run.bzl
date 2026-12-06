@@ -45,7 +45,9 @@ def _run_impl(ctx):
     mode = ctx.attr._mode[BuildSettingInfo].value
     sdk = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
     launcher = ctx.actions.declare_file(ctx.label.name + ".sh")
-    sources = info.run_sources
+    sources = getattr(info, "run_sources", None)
+    if sources == None:
+        fail("{} does not provide core run information; use the platform's <app>_deployable target with its core".format(ctx.attr.app.label))
     source_dir = sources.package.replace("'", "'\\''")
     generated = []
     generated_files = {}
@@ -98,7 +100,6 @@ flutter_run_rule = rule(
         "_foreground": attr.label(default = Label("//flutter/private:run_foreground"), allow_single_file = True),
         "_template": attr.label(default = Label("//flutter/private:flutter_launcher.sh.tmpl"), allow_single_file = True),
         "_overlay": attr.label(default = Label("//flutter/private:run_overlay.py"), allow_single_file = True),
-        "source_dir": attr.string(),
     },
     executable = True,
     toolchains = ["//flutter/private:flutter_toolchain_type"],

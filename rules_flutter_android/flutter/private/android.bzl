@@ -1,6 +1,7 @@
 """Android manifest and asset-path helpers used by composed app targets."""
 
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterPubspecInfo")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
 
@@ -29,7 +30,10 @@ def _inputs_bundle_impl(ctx):
         mnemonic = "FlutterAssetCopy",
         progress_message = "Copying the Flutter assets of %{label}",
     )
-    return [DefaultInfo(files = depset([out]))]
+    result = [DefaultInfo(files = depset([out]))]
+    if FlutterRunSourcesInfo in core:
+        result.append(core[FlutterRunSourcesInfo])
+    return result
 
 _inputs_bundle = rule(
     implementation = _inputs_bundle_impl,

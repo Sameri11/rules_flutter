@@ -92,14 +92,17 @@ def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BU
 def flutter_android_app(name, **kwargs):
     """Declares an Android app, wiring its debug artifacts to FLUTTER_ANDROID."""
     _flutter_android_app(name = name, debug_platforms = [FLUTTER_ANDROID], **kwargs)
-    if kwargs.get("core") != None:
-        flutter_android_deployable(
-            name = name + "_deployable",
-            app = ":" + name,
-            core = kwargs["core"],
-            visibility = kwargs.get("visibility"),
-            tags = kwargs.get("tags", []),
-        )
+    core = kwargs.get("core")
+    if core == None:
+        inputs = native.package_relative_label(kwargs["inputs"])
+        core = inputs.same_package_label(inputs.name + "_bundle")
+    flutter_android_deployable(
+        name = name + "_deployable",
+        app = ":" + name,
+        core = core,
+        visibility = kwargs.get("visibility"),
+        tags = kwargs.get("tags") or [],
+    )
 
 def _deployable_impl(ctx):
     apk = ctx.attr.app[ApkInfo].signed_apk
@@ -112,13 +115,13 @@ def _deployable_impl(ctx):
         arguments = [ctx.file._fingerprint_tool.path, apk.path, fingerprint.path],
         mnemonic = "FlutterReinstallFingerprint",
     )
-    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint, run_sources = ctx.attr.core[FlutterRunSourcesInfo] if ctx.attr.core else None)]
+    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint, run_sources = ctx.attr.core[FlutterRunSourcesInfo])]
 
 flutter_android_deployable = rule(
     implementation = _deployable_impl,
     attrs = {
         "app": attr.label(mandatory = True, providers = [ApkInfo]),
-        "core": attr.label(providers = [FlutterRunSourcesInfo]),
+        "core": attr.label(mandatory = True, providers = [FlutterRunSourcesInfo]),
         "_fingerprint_tool": attr.label(default = Label("//flutter:reinstall_fingerprint.dart"), allow_single_file = True),
     },
     toolchains = ["@rules_flutter_core//flutter:toolchain_type"],
