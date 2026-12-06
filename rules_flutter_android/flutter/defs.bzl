@@ -2,7 +2,7 @@
 
 load("@rules_android//providers:providers.bzl", "ApkInfo")
 load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flutter_assets")
-load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", "FlutterRunSourcesInfo", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app")
@@ -92,6 +92,14 @@ def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BU
 def flutter_android_app(name, **kwargs):
     """Declares an Android app, wiring its debug artifacts to FLUTTER_ANDROID."""
     _flutter_android_app(name = name, debug_platforms = [FLUTTER_ANDROID], **kwargs)
+    if kwargs.get("core") != None:
+        flutter_android_deployable(
+            name = name + "_deployable",
+            app = ":" + name,
+            core = kwargs["core"],
+            visibility = kwargs.get("visibility"),
+            tags = kwargs.get("tags", []),
+        )
 
 def _deployable_impl(ctx):
     apk = ctx.attr.app[ApkInfo].signed_apk
@@ -104,12 +112,13 @@ def _deployable_impl(ctx):
         arguments = [ctx.file._fingerprint_tool.path, apk.path, fingerprint.path],
         mnemonic = "FlutterReinstallFingerprint",
     )
-    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint)]
+    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint, run_sources = ctx.attr.core[FlutterRunSourcesInfo] if ctx.attr.core else None)]
 
 flutter_android_deployable = rule(
     implementation = _deployable_impl,
     attrs = {
         "app": attr.label(mandatory = True, providers = [ApkInfo]),
+        "core": attr.label(providers = [FlutterRunSourcesInfo]),
         "_fingerprint_tool": attr.label(default = Label("//flutter:reinstall_fingerprint.dart"), allow_single_file = True),
     },
     toolchains = ["@rules_flutter_core//flutter:toolchain_type"],

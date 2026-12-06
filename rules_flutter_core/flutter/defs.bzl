@@ -1,6 +1,6 @@
 """Supported convenience BUILD API for Flutter consumer modules."""
 
-load("//flutter/private:core.bzl", _default_platform_neutral_files = "platform_neutral_files", _flutter_core = "flutter_core", _platform_neutral_files_rule = "platform_neutral_files_rule")
+load("//flutter/private:core.bzl", _FlutterRunSourcesInfo = "FlutterRunSourcesInfo", _default_platform_neutral_files = "platform_neutral_files", _flutter_core = "flutter_core", _platform_neutral_files_rule = "platform_neutral_files_rule")
 load("//flutter/private:flutter_test.bzl", _flutter_test = "flutter_test", _flutter_test_suite = "flutter_test_suite")
 load("//flutter/private:integration_test.bzl", _flutter_integration_test = "flutter_integration_test")
 load("//flutter/private:pubspec.bzl", _flutter_pubspec = "flutter_pubspec")
@@ -42,5 +42,6 @@ flutter_test_suite = _flutter_test_suite
 flutter_integration_test = _flutter_integration_test
 flutter_pubspec = _flutter_pubspec
 FlutterDeployInfo = _FlutterDeployInfo
+FlutterRunSourcesInfo = _FlutterRunSourcesInfo
 flutter_run = _flutter_run
 flutter_run_rule = _flutter_run_rule

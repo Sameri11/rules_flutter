@@ -3,6 +3,7 @@ set -euo pipefail
 mode="{{MODE}}"
 runfiles_dir="${RUNFILES_DIR:-$0.runfiles}"
 tools="$runfiles_dir/_main/{{TOOLS_DIR}}"
+tools="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$tools")"
 sdk_marker="$tools/sdk_version.json"
 dart="$tools/dart"
 snapshot="$tools/flutter_tools.snapshot"
@@ -25,6 +26,7 @@ flutter_tools() {
 
 case "$mode" in
   run)
+    launcher_real="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$0")"
     cd "${BUILD_WORKSPACE_DIRECTORY:?}"/'{{SOURCE_DIR}}'
     python3 -c 'import json, os, pathlib, re, sys
 p = pathlib.Path.cwd().resolve()
@@ -44,7 +46,42 @@ try:
 except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     print("Package configuration is missing or does not include the app. Run: bazel run @rules_flutter_core//flutter -- pub get", file=sys.stderr)
     sys.exit(1)'
-    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "$@")
+    source="$PWD"
+    case "$launcher_real" in
+      */execroot/*) output_base="${launcher_real%%/execroot/*}" ;;
+      *) echo "Cannot derive Bazel output base from launcher: $launcher_real" >&2; exit 1 ;;
+    esac
+    overlay="$output_base/rules_flutter_run"
+    if [[ -n {{RUN_PACKAGE}} ]]; then overlay="$overlay/"{{RUN_PACKAGE}}; fi
+    overlay="$overlay/"{{TARGET_NAME}}
+    lock="$overlay.lock"
+    mkdir -p "$(dirname "$lock")"
+    if ! mkdir "$lock" 2>/dev/null; then
+      owner="$(cat "$lock/pid" 2>/dev/null || :)"
+      if [[ -z "$owner" ]] || kill -0 "$owner" 2>/dev/null; then
+        echo "Flutter run target is already running: $overlay" >&2
+        exit 1
+      fi
+      rm -f "$lock/pid"
+      rmdir "$lock" || exit 1
+      mkdir "$lock" || exit 1
+    fi
+    echo "$$" > "$lock/pid"
+    cleanup_overlay() {
+      if [[ -n "${overlay_refresher:-}" ]]; then
+        kill "$overlay_refresher" 2>/dev/null || :
+        wait "$overlay_refresher" 2>/dev/null || :
+      fi
+      rm -f "$lock/pid"
+      rmdir "$lock" 2>/dev/null || :
+    }
+    trap cleanup_overlay EXIT
+    echo "Flutter run overlay: $overlay" >&2
+    python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}}
+    python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}} "$$" &
+    overlay_refresher=$!
+    cd "$overlay"
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" {{DART_ARGS}} "$@")
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
         printf 'Flutter run: cwd=%s ' "$PWD" >&2
@@ -89,7 +126,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       wait "$reader" 2>/dev/null || :
       exit "${result:-0}"
     fi
-    exec "${cmd[@]}"
+    "${cmd[@]}"
     ;;
   pub_get_all)
     workspace="${BUILD_WORKSPACE_DIRECTORY:?run with bazel run}"

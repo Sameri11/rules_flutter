@@ -71,6 +71,11 @@ FlutterCoreInfo = provider(
         "workspace_path": "str: workspace member path, or empty for root semantics.",
     },
 )
+FlutterRunSourcesInfo = provider(
+    doc = "The source inputs used when running a Flutter application.",
+    fields = ["package", "entrypoint", "dart_defines", "generated"],
+)
+
 
 _PLATFORM_NEUTRAL_OUTPUTS = ["//command_line_option:platforms"]
 
@@ -226,6 +231,12 @@ def _flutter_core_impl(ctx):
             mode_free_assets = mode_free_assets[0],
             workspace_path = workspace_path,
         ),
+        FlutterRunSourcesInfo(
+            package = ctx.label.package,
+            entrypoint = ctx.attr.entrypoint,
+            dart_defines = ctx.attr.dart_defines,
+            generated = [f for f in ctx.files.srcs if not f.is_source],
+        ),
         ctx.attr.pubspec[FlutterPubspecInfo],
     ]
 
@@ -241,6 +252,8 @@ _flutter_core = rule(
         "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True, doc = "The pub hub's :lib, read by a flutter_debug_core's kernel."),
         "srcs": attr.label_list(allow_files = [".dart"], doc = "Dart sources for change detection in a flutter_debug_core's kernel."),
         "path_deps": attr.label_list(allow_files = True, doc = "Sources of path dependencies, as the kernels take them."),
+        "entrypoint": attr.string(mandatory = True),
+        "dart_defines": attr.string_dict(),
         "debug_registrant": attr.label(allow_single_file = [".dart"], doc = "The debug registrant, as dart_jit_kernel takes it."),
         "pubspec_lock": attr.label(allow_single_file = True, mandatory = True),
         "lock_project_dir": attr.label(allow_single_file = True, mandatory = True),
@@ -502,6 +515,8 @@ def flutter_core(
         pub_srcs = [pub_lib],
         srcs = srcs,
         path_deps = path_deps,
+        entrypoint = entrypoint,
+        dart_defines = dart_defines,
         debug_registrant = debug_registrant,
         registrant = registrant_label,
         registrant_updater = ":dart_registrant_update" if registrant_label else None,
