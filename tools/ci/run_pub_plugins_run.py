@@ -93,9 +93,9 @@ def wait_log(lines, text, start, timeout=180):
 
 
 def stop_app(process, lines, app):
-    process.stdin.write((json.dumps([{'id': '3', 'method': 'app.stop', 'params': {'appId': app}}]) + '\n').encode())
+    process.stdin.write((json.dumps([{'id': 'stop', 'method': 'app.stop', 'params': {'appId': app}}]) + '\n').encode())
     process.stdin.flush()
-    receive(lines, lambda item: item.get('id') == '3' or (
+    receive(lines, lambda item: item.get('id') == 'stop' or (
         item.get('event') == 'app.stop' and item.get('params', {}).get('appId') == app
     ))
     if process.wait(timeout=30):
@@ -119,7 +119,7 @@ if sys.argv[1:] == ['--selftest']:
         child.wait()
     for message in (
         '[{"event":"app.stop","params":{"appId":"test-app"}}]',
-        '[{"id":"3","result":true}]\n[{"event":"app.stop","params":{"appId":"test-app"}}]',
+        '[{"id":"stop","result":true}]\n[{"event":"app.stop","params":{"appId":"test-app"}}]',
     ):
         child = subprocess.Popen(
             [sys.executable, '-c', 'import sys; sys.stdin.readline(); print(sys.argv[1])', message],

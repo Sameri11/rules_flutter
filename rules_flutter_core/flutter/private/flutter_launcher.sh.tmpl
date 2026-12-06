@@ -105,6 +105,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
         break
       fi
     done
+    result=0
     if [[ "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
       fingerprint="$tools/{{FINGERPRINT}}"
       generated_checksum() {
@@ -149,9 +150,10 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       fi
       kill "$reader" 2>/dev/null || :
       wait "$reader" 2>/dev/null || :
-      exit "${result:-0}"
+    else
+      "${cmd[@]}" || result=$?
     fi
-    "${cmd[@]}"
+    exit "$result"
     ;;
   pub_get_all)
     workspace="${BUILD_WORKSPACE_DIRECTORY:?run with bazel run}"
