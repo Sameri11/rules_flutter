@@ -9,7 +9,10 @@ flutter_core(
     srcs = ["lib/main.dart"],
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
-    platforms = [FLUTTER_ANDROID, FLUTTER_FAKE_WITHOUT_RUN],
+    platforms = [
+        FLUTTER_ANDROID,
+        FLUTTER_FAKE_WITHOUT_RUN,
+    ],
     pub = "@workspace_pub",
 )
 

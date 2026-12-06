@@ -62,6 +62,7 @@ flutter_run(
 fake_deployable(
     name = "fake_workspace_deployable",
     core = "//pub_workspace/app:core",
+    host_core = True,
 )
 
 flutter_run(
@@ -72,6 +73,7 @@ flutter_run(
 fake_deployable(
     name = "fake_external_deployable",
     core = "@external_app//app:maven_alias_inputs_bundle",
+    host_core = True,
     tags = ["manual"],
 )
 

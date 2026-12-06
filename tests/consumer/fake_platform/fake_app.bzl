@@ -12,6 +12,16 @@ _fake_platform_transition = transition(
     outputs = ["//command_line_option:platforms"],
 )
 
+def _fake_deployable_transition_impl(_settings, attr):
+    platform = Label("@platforms//host:host") if attr.host_core else Label("//fake_platform:fake_target")
+    return {"//command_line_option:platforms": [platform]}
+
+_fake_deployable_transition = transition(
+    implementation = _fake_deployable_transition_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
 def _fake_deployable_impl(ctx):
     artifact = ctx.actions.declare_file(ctx.label.name + ".fake")
     ctx.actions.write(artifact, "fake application")
@@ -26,7 +36,8 @@ def _fake_deployable_impl(ctx):
 fake_deployable = rule(
     implementation = _fake_deployable_impl,
     attrs = {
-        "core": attr.label(cfg = _fake_platform_transition),
+        "core": attr.label(cfg = _fake_deployable_transition),
+        "host_core": attr.bool(default = False),
         "fingerprint": attr.bool(default = True),
     },
 )
