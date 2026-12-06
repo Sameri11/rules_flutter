@@ -96,8 +96,6 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}} "$$" &
     overlay_refresher=$!
     cd "$overlay"
-    # Under the kernel's scheme and root, an edited source outside lib/ keeps the
-    # URI the kernel gave it, so hot reload replaces it rather than adding a copy.
     cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}} "$@")
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then

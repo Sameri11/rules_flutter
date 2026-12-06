@@ -76,8 +76,6 @@ def _run_impl(ctx):
             "{{OVERLAY_ARGS}}": shell.quote(json.encode(generated)),
             "{{TARGET_NAME}}": shell.quote(ctx.label.name),
             "{{RUN_PACKAGE}}": shell.quote(ctx.label.package),
-            # The kernel names a source outside lib/ by its execroot path, so the
-            # overlay sits at that path under Flutter's file system root.
             "{{SOURCE_PATH}}": shell.quote(execroot_path(sources.pubspec).rpartition("/")[0]),
             "{{DART_ARGS}}": " ".join([shell.quote(arg) for arg in dart_args]),
         },

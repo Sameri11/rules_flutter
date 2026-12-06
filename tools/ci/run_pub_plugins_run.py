@@ -45,21 +45,51 @@ def events(line):
     return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
 
+def record(lines, timeout):
+    line = lines.read(timeout)
+    if line:
+        text = line.decode(errors='replace')
+        lines.history.append(text)
+        print(text, end='', flush=True)
+    return line
+
+
 def receive(lines, predicate, timeout=180):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        line = lines.read(min(1, end - time.monotonic()))
+        line = record(lines, min(1, end - time.monotonic()))
         if line is None:
             continue
         if not line:
             break
-        text = line.decode(errors='replace')
-        lines.history.append(text)
-        print(text, end='', flush=True)
         for item in events(line):
             if predicate(item):
                 return item
     raise RuntimeError('Flutter machine event missing')
+
+
+def logged(line, text):
+    return text in line or any(
+        item.get('event') == 'app.log' and text in item.get('params', {}).get('log', '') for item in events(line)
+    )
+
+
+def wait_log(lines, text, start, timeout=180):
+    """Waits for text in any line received since history index start.
+
+    Device output arrives either as raw lines or as app.log events, and either
+    side of the request's result.
+    """
+    end = time.monotonic() + timeout
+    index = start
+    while True:
+        while index < len(lines.history):
+            if logged(lines.history[index], text):
+                return
+            index += 1
+        remaining = end - time.monotonic()
+        if remaining <= 0 or record(lines, min(1, remaining)) == b'':
+            raise RuntimeError('Flutter log missing: ' + text)
 
 
 def stop_app(process, lines, app):
@@ -101,6 +131,33 @@ if sys.argv[1:] == ['--selftest']:
             if child.poll() is None:
                 child.kill()
                 child.wait()
+    # Restart output before and after the result, raw and as an app.log event.
+    child = subprocess.Popen(
+        [sys.executable, '-c', 'import sys, time\n'
+         'for line in sys.argv[1:]:\n'
+         '    print(line, flush=True)\n'
+         '    time.sleep(0.3)\n'
+         'time.sleep(5)\n',
+         'I/flutter ( 1): RUN_PROOF early',
+         '[{"id":"4","result":{"code":0}}]',
+         'I/flutter ( 1): RUN_PROOF late',
+         '[{"event":"app.log","params":{"appId":"a","log":"RUN_PROOF event"}}]'],
+        stdout=subprocess.PIPE,
+    )
+    try:
+        lines = Lines(child.stdout)
+        receive(lines, lambda item: item.get('id') == '4', 5)
+        for text in ('RUN_PROOF early', 'RUN_PROOF late', 'RUN_PROOF event'):
+            wait_log(lines, text, 0, 5)
+        try:
+            wait_log(lines, 'RUN_PROOF missing', 0, 0.5)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError('missing log text was reported present')
+    finally:
+        child.kill()
+        child.wait()
     print('PASS buffered line reader')
     sys.exit(0)
 
@@ -148,12 +205,6 @@ def request(i, method, params):
     p.stdin.flush()
     return receive_run(lambda item: item.get('id') == str(i))
 
-def wait_log(text, start):
-    if any(text in line for line in run_lines.history[start:]):
-        return
-    receive_run(lambda item: item.get('event') == 'app.log' and text in item.get('params', {}).get('log', ''))
-
-
 source = ROOT / 'run/run_entry.dart'
 generated_input = ROOT / 'run_generated.txt'
 original_source = source.read_text()
@@ -165,12 +216,12 @@ def restart(i, app, full, expected):
     if result.get('result', {}).get('code') != 0:
         raise RuntimeError(result)
     for text in expected:
-        wait_log(text, start)
+        wait_log(run_lines, text, start)
 
 try:
     app = receive_run(lambda item: item.get('event') == 'app.started', timeout=900)['params']['appId']
-    wait_log('RUN_PROOF entry define=define-value', 0)
-    wait_log('RUN_PROOF source-initial generated', 0)
+    wait_log(run_lines, 'RUN_PROOF entry define=define-value', 0)
+    wait_log(run_lines, 'RUN_PROOF source-initial generated', 0)
     source.write_text(original_source.replace('source-initial', 'source-edited'))
     restart(1, app, False, ['RUN_PROOF source-edited generated'])
     new_source.write_text("const String runNew = 'new-file';\n")

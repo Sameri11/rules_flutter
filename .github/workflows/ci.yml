@@ -271,7 +271,7 @@ jobs:
         run: |
           set -euo pipefail
           bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:fake_app //mixed_platform:fake_debug_app //mixed_platform:android_app_mixed_debug //mixed_platform:android_app
-          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:android_run_value //mixed_platform:fake_run_value //mixed_platform:fake_core_without_run
+          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:android_run_value //mixed_platform:fake_run_value //mixed_platform:fake_core_without_run
           if bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_core_without_run_target >"$RUNNER_TEMP/missing-run-info.log" 2>&1; then
             cat "$RUNNER_TEMP/missing-run-info.log"
             exit 1
@@ -304,7 +304,6 @@ jobs:
           fi
           base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
           files() { bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} "$1" --output=files 2>/dev/null; }
-          # Flutter's file system root plus a kernel source's execroot path is the overlay's copy of that source.
           root="$base/rules_flutter_run/mixed_platform/fake_run"
           overlay="$root/mixed_platform"
           grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-scheme=org-dartlang-root --filesystem-root=$root " | grep -F -- '--debug'
