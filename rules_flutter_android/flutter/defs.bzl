@@ -5,6 +5,7 @@ load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flu
 load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", "FlutterRunSourcesInfo", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
+load("//flutter/private:android.bzl", "android_assets_platform_transition")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app")
 load("//flutter/private:plugin_deps_guards.bzl", _flutter_plugin_deps_guards = "flutter_plugin_deps_guards")
 load("//flutter/private:recipe.bzl", _flutter_native_contribution = "flutter_native_contribution")
@@ -122,13 +123,15 @@ def _deployable_impl(ctx):
         arguments = [ctx.file._fingerprint_tool.path, apk.path, fingerprint.path],
         mnemonic = "FlutterReinstallFingerprint",
     )
-    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint, run_sources = ctx.attr.core[FlutterRunSourcesInfo])]
+    (core,) = ctx.attr.core
+    run_sources = core[FlutterRunSourcesInfo] if FlutterRunSourcesInfo in core else None
+    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint, run_sources = run_sources)]
 
 flutter_android_deployable = rule(
     implementation = _deployable_impl,
     attrs = {
         "app": attr.label(mandatory = True, providers = [ApkInfo]),
-        "core": attr.label(mandatory = True, providers = [FlutterRunSourcesInfo]),
+        "core": attr.label(mandatory = True, cfg = android_assets_platform_transition),
         "_fingerprint_tool": attr.label(default = Label("//flutter:reinstall_fingerprint.dart"), allow_single_file = True),
     },
     toolchains = ["@rules_flutter_core//flutter:toolchain_type"],

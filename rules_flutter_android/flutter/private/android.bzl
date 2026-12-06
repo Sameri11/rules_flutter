@@ -13,7 +13,7 @@ def _android_assets_platform_transition_impl(settings, _attr):
     platforms = android_platforms[:1] if android_platforms else [_ANDROID_DEFAULT_PLATFORM]
     return {"//command_line_option:platforms": platforms}
 
-_android_assets_platform_transition = transition(
+android_assets_platform_transition = transition(
     implementation = _android_assets_platform_transition_impl,
     inputs = ["//command_line_option:android_platforms"],
     outputs = ["//command_line_option:platforms"],
@@ -39,7 +39,7 @@ _inputs_bundle = rule(
     implementation = _inputs_bundle_impl,
     doc = "The core's flutter_assets tree, copied under this target's name.",
     attrs = {
-        "core": attr.label(mandatory = True, providers = [FlutterArtifactInfo], cfg = _android_assets_platform_transition),
+        "core": attr.label(mandatory = True, providers = [FlutterArtifactInfo], cfg = android_assets_platform_transition),
     },
 )
 

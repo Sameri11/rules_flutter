@@ -43,6 +43,8 @@ try:
             break
         if directory == workspace:
             raise FileNotFoundError("package configuration")
+    if not (config_path.parent / "package_graph.json").is_file():
+        raise FileNotFoundError("package graph")
     assert any(item.get("name") == name for item in config["packages"])
 except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     print("Package configuration is missing or does not include the app. Run: bazel run @rules_flutter_core//flutter -- pub get", file=sys.stderr)
@@ -62,9 +64,16 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
         echo "Flutter run target is already running: $overlay" >&2
         exit 1
       fi
-      rm -f "$lock/pid"
-      rmdir "$lock" || exit 1
-      mkdir "$lock" || exit 1
+      stale="$lock.stale.$$"
+      if ! mv "$lock" "$stale" 2>/dev/null; then
+        echo "Flutter run target is already running: $overlay" >&2
+        exit 1
+      fi
+      rm -rf "$stale"
+      if ! mkdir "$lock" 2>/dev/null; then
+        echo "Flutter run target is already running: $overlay" >&2
+        exit 1
+      fi
     fi
     echo "$$" > "$lock/pid"
     cleanup_overlay() {

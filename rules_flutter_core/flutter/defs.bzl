@@ -19,8 +19,7 @@ def flutter_platform(
     """Describes target slices and the transitions used to build their artifacts.
 
     `slices_rule` returns split outputs keyed by `str(platform_label)`.
-    `neutral_files_rule` applies a 1:1 configuration transition to its source
-    and forwards `FlutterRunSourcesInfo` when present.
+    `neutral_files_rule` applies a 1:1 configuration transition to its source.
     `native_build_env` supplies the environment for native asset hooks.
     """
     if not target_platforms:

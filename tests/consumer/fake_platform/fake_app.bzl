@@ -3,10 +3,20 @@
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo")
 load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", "FlutterRunSourcesInfo")
 
+def _fake_platform_transition_impl(_settings, _attr):
+    return {"//command_line_option:platforms": [Label("//fake_platform:fake_target")]}
+
+_fake_platform_transition = transition(
+    implementation = _fake_platform_transition_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
 def _fake_deployable_impl(ctx):
     artifact = ctx.actions.declare_file(ctx.label.name + ".fake")
     ctx.actions.write(artifact, "fake application")
-    sources = ctx.attr.core[FlutterRunSourcesInfo] if ctx.attr.core else None
+    core = ctx.attr.core[0] if ctx.attr.core else None
+    sources = core[FlutterRunSourcesInfo] if core and FlutterRunSourcesInfo in core else None
     if ctx.attr.fingerprint:
         fingerprint = ctx.actions.declare_file(ctx.label.name + ".fingerprint")
         ctx.actions.write(fingerprint, "fake native application")
@@ -16,18 +26,24 @@ def _fake_deployable_impl(ctx):
 fake_deployable = rule(
     implementation = _fake_deployable_impl,
     attrs = {
-        "core": attr.label(providers = [FlutterRunSourcesInfo]),
+        "core": attr.label(cfg = _fake_platform_transition),
         "fingerprint": attr.bool(default = True),
     },
 )
 
-def _fake_platform_transition_impl(_settings, _attr):
-    return {"//command_line_option:platforms": [Label("//fake_platform:fake_target")]}
+def _check_run_value_impl(ctx):
+    info = ctx.attr.app[FlutterDeployInfo].run_sources
+    value = info.dart_defines.get("RUN_VALUE")
+    if value != ctx.attr.expected:
+        fail("{}: expected run value {}, got {}".format(ctx.label, ctx.attr.expected, value))
+    return []
 
-_fake_platform_transition = transition(
-    implementation = _fake_platform_transition_impl,
-    inputs = [],
-    outputs = ["//command_line_option:platforms"],
+check_run_value = rule(
+    implementation = _check_run_value_impl,
+    attrs = {
+        "app": attr.label(mandatory = True, providers = [FlutterDeployInfo]),
+        "expected": attr.string(mandatory = True),
+    },
 )
 
 def _fake_app_impl(ctx):

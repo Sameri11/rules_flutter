@@ -204,7 +204,7 @@ def _flutter_core_impl(ctx):
             selected.debug,
             ctx.attr.registrant_updater,
         ))
-    return [
+    result = [
         DefaultInfo(files = depset(aot_files + [assets[0]])),
         OutputGroupInfo(
             flutter_assets = depset([assets[0]]),
@@ -229,9 +229,11 @@ def _flutter_core_impl(ctx):
             mode_free_assets = mode_free_assets[0],
             workspace_path = workspace_path,
         ),
-        ctx.attr.run_sources[FlutterRunSourcesInfo],
         ctx.attr.pubspec[FlutterPubspecInfo],
     ]
+    if FlutterRunSourcesInfo in ctx.attr.run_sources:
+        result.append(ctx.attr.run_sources[FlutterRunSourcesInfo])
+    return result
 
 _flutter_core = rule(
     implementation = _flutter_core_impl,
@@ -245,7 +247,7 @@ _flutter_core = rule(
         "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True, doc = "The pub hub's :lib, read by a flutter_debug_core's kernel."),
         "srcs": attr.label_list(allow_files = [".dart"], doc = "Dart sources for change detection in a flutter_debug_core's kernel."),
         "path_deps": attr.label_list(allow_files = True, doc = "Sources of path dependencies, as the kernels take them."),
-        "run_sources": attr.label(mandatory = True, providers = [FlutterRunSourcesInfo]),
+        "run_sources": attr.label(mandatory = True),
         "debug_registrant": attr.label(allow_single_file = [".dart"], doc = "The debug registrant, as dart_jit_kernel takes it."),
         "pubspec_lock": attr.label(allow_single_file = True, mandatory = True),
         "lock_project_dir": attr.label(allow_single_file = True, mandatory = True),

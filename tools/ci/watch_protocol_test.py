@@ -61,8 +61,9 @@ def run_case(target, missing=False):
 
         try:
             read_for(1)
-            if 'STDIN_NULL' not in output.decode().strip().splitlines():
-                raise AssertionError(f'Flutter stdin was not /dev/null: {output!r}')
+            lines = [line for line in output.decode().strip().splitlines() if not line.startswith('Flutter run overlay:')]
+            if lines != ['STDIN_NULL']:
+                raise AssertionError(f'Unexpected Flutter startup output: {output!r}')
             event('SUCCESS', [RESTART] if missing else [])
             (tools / 'reinstall_fingerprint').write_text('changed')
             event('FAILURE', [])

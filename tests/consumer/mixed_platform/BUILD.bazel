@@ -2,13 +2,36 @@ load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_and
 load("@rules_flutter_core//flutter:composition.bzl", "flutter_debug_core")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run")
 load("//fake_platform:defs.bzl", "FLUTTER_FAKE")
-load("//fake_platform:fake_app.bzl", "fake_deployable", "flutter_fake_app")
+load("//fake_platform:fake_app.bzl", "check_run_value", "fake_deployable", "flutter_fake_app")
 
 package(default_visibility = ["//visibility:public"])
 
 fake_deployable(
     name = "fake_deployable",
     core = ":core",
+)
+
+check_run_value(
+    name = "fake_run_value",
+    app = ":fake_deployable",
+    expected = "fake-value",
+)
+
+check_run_value(
+    name = "android_run_value",
+    app = ":android_app_deployable",
+    expected = "mixed-value",
+)
+
+fake_deployable(
+    name = "fake_core_without_run",
+    core = "//pub_workspace/app2:core",
+)
+
+flutter_run(
+    name = "fake_core_without_run_target",
+    app = ":fake_core_without_run",
+    tags = ["manual"],
 )
 
 fake_deployable(name = "fake_missing_core")
@@ -63,6 +86,7 @@ flutter_core(
     srcs = glob(["lib/**/*.dart"]) + [":lib/run_generated.dart"],
     dart_defines = select({
         "@platforms//os:android": {"RUN_VALUE": "android"},
+        "//fake_platform:fake_os_value": {"RUN_VALUE": "fake-value"},
         "//conditions:default": {"RUN_VALUE": "mixed-value"},
     }),
     entrypoint = "lib/run_entry.dart",
