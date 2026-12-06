@@ -75,7 +75,7 @@ def logged(line, text):
 
 
 def wait_log(lines, text, start, timeout=180):
-    """Waits for text in any line received since history index start.
+    """Returns the history index of the first line since start that contains text.
 
     Device output arrives either as raw lines or as app.log events, and either
     side of the request's result.
@@ -85,7 +85,7 @@ def wait_log(lines, text, start, timeout=180):
     while True:
         while index < len(lines.history):
             if logged(lines.history[index], text):
-                return
+                return index
             index += 1
         remaining = end - time.monotonic()
         if remaining <= 0 or record(lines, min(1, remaining)) == b'':
@@ -131,7 +131,6 @@ if sys.argv[1:] == ['--selftest']:
             if child.poll() is None:
                 child.kill()
                 child.wait()
-    # Restart output before and after the result, raw and as an app.log event.
     child = subprocess.Popen(
         [sys.executable, '-c', 'import sys, time\n'
          'for line in sys.argv[1:]:\n'
@@ -147,14 +146,16 @@ if sys.argv[1:] == ['--selftest']:
     try:
         lines = Lines(child.stdout)
         receive(lines, lambda item: item.get('id') == '4', 5)
+        start = 0
         for text in ('RUN_PROOF early', 'RUN_PROOF late', 'RUN_PROOF event'):
-            wait_log(lines, text, 0, 5)
-        try:
-            wait_log(lines, 'RUN_PROOF missing', 0, 0.5)
-        except RuntimeError:
-            pass
-        else:
-            raise AssertionError('missing log text was reported present')
+            start = wait_log(lines, text, start, 5) + 1
+        late = lines.history.index('I/flutter ( 1): RUN_PROOF late\n')
+        for text, start in (('RUN_PROOF missing', 0), ('RUN_PROOF early', late + 1)):
+            try:
+                wait_log(lines, text, start, 0.5)
+            except RuntimeError:
+                continue
+            raise AssertionError(f'{text} was reported present from line {start}')
     finally:
         child.kill()
         child.wait()
@@ -216,12 +217,12 @@ def restart(i, app, full, expected):
     if result.get('result', {}).get('code') != 0:
         raise RuntimeError(result)
     for text in expected:
-        wait_log(run_lines, text, start)
+        start = wait_log(run_lines, text, start) + 1
 
 try:
     app = receive_run(lambda item: item.get('event') == 'app.started', timeout=900)['params']['appId']
-    wait_log(run_lines, 'RUN_PROOF entry define=define-value', 0)
-    wait_log(run_lines, 'RUN_PROOF source-initial generated', 0)
+    start = wait_log(run_lines, 'RUN_PROOF entry define=define-value', 0) + 1
+    wait_log(run_lines, 'RUN_PROOF source-initial generated', start)
     source.write_text(original_source.replace('source-initial', 'source-edited'))
     restart(1, app, False, ['RUN_PROOF source-edited generated'])
     new_source.write_text("const String runNew = 'new-file';\n")
