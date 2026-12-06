@@ -303,29 +303,33 @@ jobs:
             exit 1
           fi
           base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
-          overlay="$base/rules_flutter_run/mixed_platform/fake_run"
-          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- '--debug'
+          files() { bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} "$1" --output=files 2>/dev/null; }
+          # Flutter's file system root plus a kernel source's execroot path is the overlay's copy of that source.
+          root="$base/rules_flutter_run/mixed_platform/fake_run"
+          overlay="$root/mixed_platform"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-scheme=org-dartlang-root --filesystem-root=$root " | grep -F -- '--debug'
           grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=fake-value'
+          test "$root/$(files //mixed_platform:lib/run_entry.dart)" -ef mixed_platform/lib/run_entry.dart
           test -L "$overlay/lib/run_generated.dart"
           grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          mkdir "$overlay.lock"
-          printf '%s\n' 99999999 > "$overlay.lock/pid"
-          mkdir "$overlay.lock.takeover"
+          mkdir "$root.lock"
+          printf '%s\n' 99999999 > "$root.lock/pid"
+          mkdir "$root.lock.takeover"
           if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
             cat "$output"
             exit 1
           fi
-          grep -F "Flutter run target is already running or has a stale takeover mutex: $overlay.lock.takeover" "$output"
-          test "$(cat "$overlay.lock/pid")" = 99999999
-          rmdir "$overlay.lock.takeover"
+          grep -F "Flutter run target is already running or has a stale takeover mutex: $root.lock.takeover" "$output"
+          test "$(cat "$root.lock/pid")" = 99999999
+          rmdir "$root.lock.takeover"
           if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
             cat "$output"
             exit 1
           fi
           grep -F "Flutter run overlay: $overlay" "$output"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          test ! -e "$overlay.lock"
+          test ! -e "$root.lock"
           if bazel run --nolegacy_external_runfiles -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
             cat "$output"
             exit 1
@@ -357,7 +361,9 @@ jobs:
             cat "$output"
             exit 1
           fi
-          grep -F "Flutter run: cwd=$base/rules_flutter_run/mixed_platform/fake_workspace_run " "$output" | grep -F -- '--debug'
+          root="$base/rules_flutter_run/mixed_platform/fake_workspace_run"
+          grep -F "Flutter run: cwd=$root/pub_workspace/app " "$output" | grep -F -- "--filesystem-root=$root " | grep -F -- '--debug'
+          test "$root/$(files //pub_workspace/app:lib/main.dart)" -ef pub_workspace/app/lib/main.dart
           grep -F -- "--use-application-binary=" "$output" | grep -F "fake_workspace_deployable.fake"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
           mkdir -p external_app/app/.dart_tool
@@ -367,11 +373,14 @@ jobs:
             cat "$output"
             exit 1
           fi
-          overlay="$base/rules_flutter_run/mixed_platform/fake_external_run"
-          grep -F "Flutter run: cwd=$overlay " "$output"
+          root="$base/rules_flutter_run/mixed_platform/fake_external_run"
+          entry="$(files '@external_app//app:lib/alternate$release.dart')"
+          overlay="$root/${entry%/lib/*}"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-root=$root "
           grep -F -- '--dart-define=RUN_VALUE=neutral' "$output"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
           test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
+          test "$root/$entry" -ef 'external_app/app/lib/alternate$release.dart'
       # Composed app: the APK check fails the build on a planted mismatch.
       - name: Consumer composed app release APK check
         working-directory: tests/consumer

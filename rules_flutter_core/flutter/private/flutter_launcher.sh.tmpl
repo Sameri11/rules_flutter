@@ -53,10 +53,12 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       */execroot/*) output_base="${launcher_real%/execroot/*}" ;;
       *) echo "Cannot derive Bazel output base from launcher: $launcher_real" >&2; exit 1 ;;
     esac
-    overlay="$output_base/rules_flutter_run"
-    if [[ -n {{RUN_PACKAGE}} ]]; then overlay="$overlay/"{{RUN_PACKAGE}}; fi
-    overlay="$overlay/"{{TARGET_NAME}}
-    lock="$overlay.lock"
+    root="$output_base/rules_flutter_run"
+    if [[ -n {{RUN_PACKAGE}} ]]; then root="$root/"{{RUN_PACKAGE}}; fi
+    root="$root/"{{TARGET_NAME}}
+    overlay="$root"
+    if [[ -n {{SOURCE_PATH}} ]]; then overlay="$root/"{{SOURCE_PATH}}; fi
+    lock="$root.lock"
     mkdir -p "$(dirname "$lock")"
     if ! mkdir "$lock" 2>/dev/null; then
       takeover="$lock.takeover"
@@ -94,7 +96,9 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}} "$$" &
     overlay_refresher=$!
     cd "$overlay"
-    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" {{DART_ARGS}} "$@")
+    # Under the kernel's scheme and root, an edited source outside lib/ keeps the
+    # URI the kernel gave it, so hot reload replaces it rather than adding a copy.
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}} "$@")
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
         printf 'Flutter run: cwd=%s ' "$PWD" >&2
