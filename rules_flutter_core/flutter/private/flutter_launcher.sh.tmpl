@@ -61,7 +61,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     if ! mkdir "$lock" 2>/dev/null; then
       takeover="$lock.takeover"
       if ! mkdir "$takeover" 2>/dev/null; then
-        echo "Flutter run target is already running: $overlay" >&2
+        echo "Flutter run target is already running or has a stale takeover mutex: $takeover" >&2
         exit 1
       fi
       owner="$(cat "$lock/pid" 2>/dev/null || :)"
@@ -72,8 +72,11 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       fi
       rm -f "$lock/pid"
       rmdir "$lock"
-      mkdir "$lock"
-      echo "$$" > "$lock/pid"
+      if ! mkdir "$lock" 2>/dev/null; then
+        rmdir "$takeover"
+        echo "Flutter run target is already running: $overlay" >&2
+        exit 1
+      fi
       rmdir "$takeover"
     fi
     echo "$$" > "$lock/pid"

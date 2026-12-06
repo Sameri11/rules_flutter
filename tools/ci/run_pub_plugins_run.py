@@ -174,7 +174,7 @@ try:
     source.write_text(original_source.replace('source-initial', 'source-edited'))
     restart(1, app, False, ['RUN_PROOF source-edited generated'])
     new_source.write_text("const String runNew = 'new-file';\n")
-    changed = ("import '../lib/run_new.dart';\n" + original_source).replace(
+    changed = ("import 'package:pub_plugins/run_new.dart';\n" + original_source).replace(
         'source-initial $runGenerated', 'source-new $runGenerated $runNew')
     source.write_text(changed)
     time.sleep(1)

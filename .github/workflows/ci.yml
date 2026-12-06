@@ -316,7 +316,7 @@ jobs:
             cat "$output"
             exit 1
           fi
-          grep -F 'Flutter run target is already running:' "$output"
+          grep -F "Flutter run target is already running or has a stale takeover mutex: $overlay.lock.takeover" "$output"
           test "$(cat "$overlay.lock/pid")" = 99999999
           rmdir "$overlay.lock.takeover"
           if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then

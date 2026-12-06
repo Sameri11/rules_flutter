@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../lib/main.dart' as app;
-import '../lib/run_generated.dart';
+import 'package:pub_plugins/main.dart' as app;
+import 'package:pub_plugins/run_generated.dart';
 
 void main() {
   debugPrint('RUN_PROOF entry define=${const String.fromEnvironment('RUN_PROOF_DEFINE')}');
