@@ -6,7 +6,6 @@ load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "fl
 
 package(default_visibility = ["//visibility:public"])
 
-
 flutter_run(
     name = "run_android",
     app = "//android/app:demo_app_deployable",

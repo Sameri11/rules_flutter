@@ -16,6 +16,7 @@ class Lines:
     def __init__(self, stream):
         self.stream = stream
         self.buffer = bytearray()
+        self.history = []
 
     def read(self, timeout):
         end = time.monotonic() + timeout
@@ -52,7 +53,9 @@ def receive(lines, predicate, timeout=180):
             continue
         if not line:
             break
-        print(line.decode(errors='replace'), end='', flush=True)
+        text = line.decode(errors='replace')
+        lines.history.append(text)
+        print(text, end='', flush=True)
         for item in events(line):
             if predicate(item):
                 return item
@@ -130,6 +133,9 @@ def inventory():
     return sorted(rows)
 
 before = inventory()
+new_source = ROOT / 'lib/run_new.dart'
+if new_source.exists():
+    raise RuntimeError(f'refusing to overwrite {new_source}')
 args = [BAZEL, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run_android', '--', '--machine', '-d', 'emulator-5554']
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 run_lines = Lines(p.stdout)
@@ -142,14 +148,49 @@ def request(i, method, params):
     p.stdin.flush()
     return receive_run(lambda item: item.get('id') == str(i))
 
+def wait_log(text, start):
+    if any(text in line for line in run_lines.history[start:]):
+        return
+    receive_run(lambda item: item.get('event') == 'app.log' and text in item.get('params', {}).get('log', ''))
+
+
+source = ROOT / 'lib/main.dart'
+generated_input = ROOT / 'run_generated.txt'
+original_source = source.read_text()
+original_generated = generated_input.read_text()
+
+def restart(i, app, full, expected):
+    start = len(run_lines.history)
+    result = request(i, 'app.restart', {'appId': app, 'fullRestart': full})
+    if result.get('result', {}).get('code') != 0:
+        raise RuntimeError(result)
+    for text in expected:
+        wait_log(text, start)
+
 try:
     app = receive_run(lambda item: item.get('event') == 'app.started', timeout=900)['params']['appId']
-    for i, full in ((1, False), (2, True)):
-        result = request(i, 'app.restart', {'appId': app, 'fullRestart': full})
-        if result.get('result', {}).get('code') != 0:
-            raise RuntimeError(result)
+    wait_log('RUN_PROOF entry define=define-value', 0)
+    wait_log('RUN_PROOF source-initial generated', 0)
+    source.write_text(original_source.replace('source-initial', 'source-edited'))
+    restart(1, app, False, ['RUN_PROOF source-edited generated'])
+    new_source.write_text("const String runNew = 'new-file';\n")
+    changed = ("import 'run_new.dart';\n" + original_source).replace(
+        'source-initial $runGenerated', 'source-new $runGenerated $runNew')
+    source.write_text(changed)
+    time.sleep(1)
+    restart(2, app, False, ['RUN_PROOF source-new generated new-file'])
+    generated_input.write_text("const String runGenerated = 'generated-rebuilt';\n")
+    subprocess.run([BAZEL, 'build', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug', lock, '//:run_android'], check=True)
+    restart(3, app, False, ['RUN_PROOF source-new generated-rebuilt new-file'])
+    restart(4, app, True, [
+        'RUN_PROOF entry define=define-value',
+        'RUN_PROOF source-new generated-rebuilt new-file',
+    ])
     stop_app(p, run_lines, app)
 finally:
+    source.write_text(original_source)
+    generated_input.write_text(original_generated)
+    new_source.unlink(missing_ok=True)
     if p.poll() is None:
         p.kill()
         p.wait()

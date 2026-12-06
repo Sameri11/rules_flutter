@@ -285,25 +285,74 @@ jobs:
           fi
           grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
           printf '%s\n' '{"configVersion":2,"packages":[{"name":"mixed_platform","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > mixed_platform/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["mixed_platform"],"packages":[]}' > mixed_platform/.dart_tool/package_graph.json
           output="$RUNNER_TEMP/fake-run.log"
           if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
             cat "$output"
             exit 1
           fi
-          grep -F "Flutter run: cwd=$PWD/mixed_platform " "$output" | grep -F -- '--debug'
+          base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
+          overlay="$base/rules_flutter_run/mixed_platform/fake_run"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- '--debug'
+          grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=mixed-value'
+          test -L "$overlay/lib/run_generated.dart"
           grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          mkdir "$overlay.lock"
+          printf '%s\n' 99999999 > "$overlay.lock/pid"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test ! -e "$overlay.lock"
+          if bazel run --nolegacy_external_runfiles -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_missing_core_run >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'fake_missing_core' "$output" | grep -F '<app>_deployable'
+          collision=mixed_platform/lib/run_generated.dart
+          test ! -e "$collision"
+          trap 'rm -f "$collision"' EXIT
+          printf '%s\n' 'const runGenerated = "collision";' > "$collision"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'Generated file collides with source: lib/run_generated.dart' "$output"
+          rm "$collision"
+          trap - EXIT
           bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run //mixed_platform:fake_unknown_run
           python3 ../../tools/ci/watch_protocol_test.py
           mkdir -p pub_workspace/.dart_tool
           printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["workspace_app"],"packages":[]}' > pub_workspace/.dart_tool/package_graph.json
           if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
             cat "$output"
             exit 1
           fi
-          grep -F "Flutter run: cwd=$PWD/pub_workspace/app " "$output" | grep -F -- '--debug'
-          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
+          grep -F "Flutter run: cwd=$base/rules_flutter_run/mixed_platform/fake_workspace_run " "$output" | grep -F -- '--debug'
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_workspace_deployable.fake"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          mkdir -p external_app/app/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"external_app","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > external_app/app/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["external_app"],"packages":[]}' > external_app/app/.dart_tool/package_graph.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_external_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          overlay="$base/rules_flutter_run/mixed_platform/fake_external_run"
+          grep -F "Flutter run: cwd=$overlay " "$output"
+          grep -F -- '--dart-define=RUN_VALUE=neutral' "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
       # Composed app: the APK check fails the build on a planted mismatch.
       - name: Consumer composed app release APK check
         working-directory: tests/consumer

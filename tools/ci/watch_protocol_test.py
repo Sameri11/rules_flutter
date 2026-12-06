@@ -12,12 +12,14 @@ from pathlib import Path
 
 NATIVE = 'native change built: stop the watcher (Ctrl-C) and run it again to reinstall'
 RESTART = 'configuration changed: stop the watcher (Ctrl-C) and run it again to restart'
+GENERATED = 'generated Dart rebuilt: press r to reload'
 
 
 def run_case(target, missing=False):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        launcher = root / 'launcher.sh'
+        launcher = root / 'execroot/_main/launcher.sh'
+        launcher.parent.mkdir(parents=True)
         shutil.copyfile(Path('bazel-bin/mixed_platform') / (target + '.sh'), launcher)
         launcher.chmod(0o755)
         tools = root / 'runfiles/_main/flutter_run'
@@ -26,6 +28,10 @@ def run_case(target, missing=False):
         (root / 'sdk-two').write_text('{}')
         (tools / 'sdk_version.json').symlink_to(root / 'sdk-one')
         (tools / 'reinstall_fingerprint').write_text('initial')
+        (tools / 'generated').mkdir()
+        (tools / 'generated/0').write_text('generated')
+        shutil.copyfile('../../rules_flutter_core/flutter/private/run_overlay.py', tools / 'run_overlay.py')
+        (tools / 'pubspec.yaml').symlink_to(Path.cwd() / 'mixed_platform/pubspec.yaml')
         dart = tools / 'dart'
         dart.write_text('#!/bin/sh\nif [ /dev/null -ef /dev/stdin ]; then echo STDIN_NULL; else echo STDIN_WRONG; fi\nif [ -e /dev/fd/3 ]; then echo FD3_OPEN; fi\nwhile :; do sleep 1; done\n')
         dart.chmod(0o755)
@@ -55,13 +61,15 @@ def run_case(target, missing=False):
 
         try:
             read_for(1)
-            if output.decode().strip().splitlines() != ['STDIN_NULL']:
+            if 'STDIN_NULL' not in output.decode().strip().splitlines():
                 raise AssertionError(f'Flutter stdin was not /dev/null: {output!r}')
             event('SUCCESS', [RESTART] if missing else [])
             (tools / 'reinstall_fingerprint').write_text('changed')
             event('FAILURE', [])
             event('SUCCESS', [RESTART] if missing else [NATIVE])
             event('SUCCESS', [RESTART] if missing else [])
+            (tools / 'generated/0').write_text('generated changed')
+            event('SUCCESS', [RESTART] if missing else [GENERATED])
             (root / 'sdk-one').write_text('{"version": "changed"}')
             event('SUCCESS', [RESTART])
             (tools / 'sdk_version.json').unlink()

@@ -5,7 +5,6 @@ load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integrati
 
 package(default_visibility = ["//visibility:public"])
 
-
 flutter_run(
     name = "run_android",
     app = "//android/app:pub_plugins_deployable",
@@ -15,11 +14,21 @@ flutter_plugin_deps_guards(plugins = "@flutter_plugins")
 
 flutter_core(
     name = "app",
+    srcs = glob(["lib/**/*.dart"]) + [":lib/run_generated.dart"],
     assets = [],
+    dart_defines = {"RUN_PROOF_DEFINE": "define-value"},
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
+    entrypoint = "lib/run_entry.dart",
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
+)
+
+genrule(
+    name = "run_generated",
+    srcs = ["run_generated.txt"],
+    outs = ["lib/run_generated.dart"],
+    cmd = "cp $(location run_generated.txt) $@",
 )
 
 flutter_integration_test(
