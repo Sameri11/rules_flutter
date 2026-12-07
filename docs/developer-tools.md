@@ -19,7 +19,7 @@ The wrapper supports these Flutter commands:
 
 The plain wrapper rejects `run`; use the run target below. It also rejects
 `drive`, `install`, and `widget-preview`; use host Flutter for those.
-The wrapper no longer supports `attach` (a breaking change): the source tree
+The wrapper does not support `attach` because the source tree
 lacks Bazel-generated Dart and the BUILD's Dart defines.
 
 ## Run an app
