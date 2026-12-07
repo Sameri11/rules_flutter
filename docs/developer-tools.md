@@ -25,25 +25,38 @@ other commands.
 
 ## Run an app
 
-In the package containing `pubspec.yaml`, declare a deployable and run target:
+In the package containing `pubspec.yaml`, declare a run target for the
+deployable emitted by `flutter_android_app`:
+
+```starlark
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_run")
+
+flutter_run(name = "run_android", app = "//android/app:app_deployable")
+```
+
+For a hand-written Android binary, declare the deployable explicitly:
 
 ```starlark
 load("@rules_flutter_android//flutter:defs.bzl", "flutter_android_deployable")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_run")
 
-flutter_android_deployable(name = "android_deployable", app = "//android/app:app")
-flutter_run(name = "run_android", app = ":android_deployable")
+flutter_android_deployable(name = "app_deployable", app = ":app", core = "//:core")
 ```
 
-Another platform adds its own deployable and `run_<platform>` target beside these.
+Another platform adds its own deployable and `run_<platform>` target.
 
 Run `bazel run @rules_flutter_core//flutter -- pub get` in that package first.
 Then run `bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug
 //:run_android -- -d <device-id>`. Additional flags after `--` go to Flutter. Debug
-supports hot reload and restart; release uses `-c opt` and release mode. The
-target's package is the source directory by default; set `source_dir` to a
-workspace-relative directory to override it. Set `args` for default Flutter
-flags.
+supports hot reload and restart; release uses `-c opt` and release mode. Set
+`args` for default Flutter flags.
+
+In debug mode, the run target compiles from a source overlay under the Bazel
+output base so its entrypoint, defines and generated Dart match the debug
+kernel. Only the debug kernel and `flutter_run` compile generated Dart; release
+AOT, integration tests and `flutter_test` do not yet.
+Flutter's built-in `FLUTTER_*` defines are populated during run but remain empty
+in the Bazel kernel. The launcher prints the overlay path; `bazel clean --expunge` or
+deleting that directory resets it.
 
 The APK must include the device's native ABI. Under ABI translation, such as an
 `arm64-v8a` APK on an `x86_64` emulator, `flutter run` can wait indefinitely for
@@ -73,6 +86,7 @@ watcher.
 | Change | Watch status |
 |---|---|
 | Dart source, an asset, or a pure-Dart package | No status; use Flutter's reload or restart as needed. |
+| Generated Dart rebuilt | `generated Dart rebuilt: press r to reload` |
 | A plugin added or removed, plugin native code, Android code, manifest, resources, or a native library | `native change built: stop the watcher (Ctrl-C) and run it again to reinstall` |
 | SDK or run configuration | `configuration changed: stop the watcher (Ctrl-C) and run it again to restart` |
 
@@ -101,9 +115,10 @@ Platform rulesets contribute cache checks with `flutter.cache_entry(directories
 = [...], stamps = [...])` on the core extension. Directory paths are relative
 to `bin/cache` and `{host}` expands to the engine host directory. Each stamp
 contains the pinned engine revision. Deployable rules return the public core
-`FlutterDeployInfo(artifact = <File>)`; `flutter_run` uses that file as the
-prebuilt application. Platforms can also supply `reinstall_fingerprint = <File>`
-to distinguish changes that require reinstalling from source-only edits.
+`FlutterDeployInfo(artifact = <File>, run_sources = <FlutterRunSourcesInfo>)`;
+`flutter_run` uses these for the prebuilt application and its source inputs.
+Platforms can also supply `reinstall_fingerprint = <File>` to distinguish
+changes that require reinstalling from source-only edits.
 
 To attach to an app started outside the wrapper, such as a Bazel-built APK
 installed with `adb install`, supply the VM-service URL announced by the device:

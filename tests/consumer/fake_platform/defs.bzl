@@ -1,6 +1,6 @@
 """Public descriptor for the second consumer-test platform."""
 
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_platform")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo", "flutter_platform")
 
 def _fake_files_transition_impl(_settings, _attr):
     return {"//command_line_option:platforms": [Label("//fake_platform:fake_target")]}
@@ -32,12 +32,25 @@ def _fake_neutral_files_impl(ctx):
             arguments = [src.path, out.path],
             command = 'cp "$1" "$2"',
         )
-    return [DefaultInfo(files = depset([out]))]
+    result = [DefaultInfo(files = depset([out]))]
+    (target,) = ctx.attr.src
+    if not ctx.attr.drop_run_sources and FlutterRunSourcesInfo in target:
+        result.append(target[FlutterRunSourcesInfo])
+    return result
 
 _fake_neutral_files = rule(
     implementation = _fake_neutral_files_impl,
     attrs = {
         "src": attr.label(mandatory = True, allow_files = True, cfg = _fake_files_transition),
+        "drop_run_sources": attr.bool(default = False),
+    },
+)
+
+_fake_files_without_run_sources = rule(
+    implementation = _fake_neutral_files_impl,
+    attrs = {
+        "src": attr.label(mandatory = True, allow_files = True, cfg = _fake_files_transition),
+        "drop_run_sources": attr.bool(default = True),
     },
 )
 
@@ -46,4 +59,11 @@ FLUTTER_FAKE = flutter_platform(
     target_platforms = [Label("//fake_platform:fake_target")],
     constraint = Label("//fake_platform:fake_os_value"),
     neutral_files_rule = _fake_neutral_files,
+)
+
+FLUTTER_FAKE_WITHOUT_RUN = flutter_platform(
+    name = "fake",
+    target_platforms = [Label("//fake_platform:fake_target")],
+    constraint = Label("//fake_platform:fake_os_value"),
+    neutral_files_rule = _fake_files_without_run_sources,
 )

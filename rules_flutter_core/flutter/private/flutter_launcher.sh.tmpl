@@ -3,6 +3,7 @@ set -euo pipefail
 mode="{{MODE}}"
 runfiles_dir="${RUNFILES_DIR:-$0.runfiles}"
 tools="$runfiles_dir/_main/{{TOOLS_DIR}}"
+tools="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$tools")"
 sdk_marker="$tools/sdk_version.json"
 dart="$tools/dart"
 snapshot="$tools/flutter_tools.snapshot"
@@ -25,13 +26,15 @@ flutter_tools() {
 
 case "$mode" in
   run)
-    cd "${BUILD_WORKSPACE_DIRECTORY:?}"/'{{SOURCE_DIR}}'
+    launcher_real="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+    source="$(python3 -c 'import os, sys; print(os.path.dirname(os.path.realpath(sys.argv[1])))' "$tools/pubspec.yaml")"
+    RULES_FLUTTER_SOURCE_WORKSPACE="$(python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); n = int(sys.argv[2]); print(p.parents[n - 1] if n else p)' "$source" '{{SOURCE_DEPTH}}')"
+    export RULES_FLUTTER_SOURCE_WORKSPACE
+    cd "$source"
     python3 -c 'import json, os, pathlib, re, sys
 p = pathlib.Path.cwd().resolve()
-workspace = pathlib.Path(os.environ["BUILD_WORKSPACE_DIRECTORY"]).resolve()
+workspace = pathlib.Path(os.environ["RULES_FLUTTER_SOURCE_WORKSPACE"])
 try:
-    if p != workspace and workspace not in p.parents:
-        raise ValueError("source directory is outside the workspace")
     name = re.search(r"(?m)^name:\s*[\x27\x22]?([^\s\x27\x22#]+)", (p / "pubspec.yaml").read_text()).group(1)
     for directory in (p, *p.parents):
         config_path = directory / ".dart_tool/package_config.json"
@@ -40,11 +43,60 @@ try:
             break
         if directory == workspace:
             raise FileNotFoundError("package configuration")
+    if not (config_path.parent / "package_graph.json").is_file():
+        raise FileNotFoundError("package graph")
     assert any(item.get("name") == name for item in config["packages"])
 except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     print("Package configuration is missing or does not include the app. Run: bazel run @rules_flutter_core//flutter -- pub get", file=sys.stderr)
     sys.exit(1)'
-    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "$@")
+    case "$launcher_real" in
+      */execroot/*) output_base="${launcher_real%/execroot/*}" ;;
+      *) echo "Cannot derive Bazel output base from launcher: $launcher_real" >&2; exit 1 ;;
+    esac
+    root="$output_base/rules_flutter_run"
+    if [[ -n {{RUN_PACKAGE}} ]]; then root="$root/"{{RUN_PACKAGE}}; fi
+    root="$root/"{{TARGET_NAME}}
+    overlay="$root"
+    if [[ -n {{SOURCE_PATH}} ]]; then overlay="$root/"{{SOURCE_PATH}}; fi
+    lock="$root.lock"
+    mkdir -p "$(dirname "$lock")"
+    if ! mkdir "$lock" 2>/dev/null; then
+      takeover="$lock.takeover"
+      if ! mkdir "$takeover" 2>/dev/null; then
+        echo "Flutter run target is already running or has a stale takeover mutex: $takeover" >&2
+        exit 1
+      fi
+      owner="$(cat "$lock/pid" 2>/dev/null || :)"
+      if [[ -z "$owner" ]] || kill -0 "$owner" 2>/dev/null; then
+        rmdir "$takeover"
+        echo "Flutter run target is already running: $overlay" >&2
+        exit 1
+      fi
+      rm -f "$lock/pid"
+      rmdir "$lock"
+      if ! mkdir "$lock" 2>/dev/null; then
+        rmdir "$takeover"
+        echo "Flutter run target is already running: $overlay" >&2
+        exit 1
+      fi
+      rmdir "$takeover"
+    fi
+    echo "$$" > "$lock/pid"
+    cleanup_overlay() {
+      if [[ -n "${overlay_refresher:-}" ]]; then
+        kill "$overlay_refresher" 2>/dev/null || :
+        wait "$overlay_refresher" 2>/dev/null || :
+      fi
+      rm -f "$lock/pid"
+      rmdir "$lock" 2>/dev/null || :
+    }
+    trap cleanup_overlay EXIT
+    echo "Flutter run overlay: $overlay" >&2
+    python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}}
+    python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}} "$$" &
+    overlay_refresher=$!
+    cd "$overlay"
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}} "$@")
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
         printf 'Flutter run: cwd=%s ' "$PWD" >&2
@@ -53,25 +105,36 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
         break
       fi
     done
+    result=0
     if [[ "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
       fingerprint="$tools/{{FINGERPRINT}}"
-      launcher_state="$(cksum "$0" "$sdk_marker"; printf '%s\n' "$sdk_version")"
+      generated_checksum() {
+        for file in "$tools"/generated/*; do
+          if [[ -e "$file" ]]; then cksum "$file"; fi
+        done
+      }
+      launcher_state="$(cksum "$launcher_real" "$sdk_marker"; printf '%s\n' "$sdk_version")"
+      generated_state="$(generated_checksum)"
       native_state=""
       if [[ -n "{{FINGERPRINT}}" ]]; then native_state="$(cksum "$fingerprint")"; fi
       exec 3<&0
       (
         while IFS= read -r line; do
           if [[ "$line" == "IBAZEL_BUILD_COMPLETED SUCCESS" ]]; then
-            next_launcher="$(cksum "$0" "$sdk_marker"; python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
+            next_launcher="$(cksum "$launcher_real" "$sdk_marker"; python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$sdk_marker")"
+            next_generated="$(generated_checksum)"
             next_native=""
             if [[ -n "{{FINGERPRINT}}" ]]; then next_native="$(cksum "$fingerprint")"; fi
             if [[ "$next_launcher" != "$launcher_state" || -z "{{FINGERPRINT}}" ]]; then
               echo "configuration changed: stop the watcher (Ctrl-C) and run it again to restart"
             elif [[ "$next_native" != "$native_state" ]]; then
               echo "native change built: stop the watcher (Ctrl-C) and run it again to reinstall"
+            elif [[ "$next_generated" != "$generated_state" ]]; then
+              echo "generated Dart rebuilt: press r to reload"
             fi
             launcher_state="$next_launcher"
             native_state="$next_native"
+            generated_state="$next_generated"
           fi
         done
       ) <&3 &
@@ -87,9 +150,10 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       fi
       kill "$reader" 2>/dev/null || :
       wait "$reader" 2>/dev/null || :
-      exit "${result:-0}"
+    else
+      "${cmd[@]}" || result=$?
     fi
-    exec "${cmd[@]}"
+    exit "$result"
     ;;
   pub_get_all)
     workspace="${BUILD_WORKSPACE_DIRECTORY:?run with bazel run}"

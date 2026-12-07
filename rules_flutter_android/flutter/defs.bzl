@@ -2,9 +2,10 @@
 
 load("@rules_android//providers:providers.bzl", "ApkInfo")
 load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flutter_assets")
-load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", "FlutterRunSourcesInfo", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
+load("//flutter/private:android.bzl", "android_assets_platform_transition")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app")
 load("//flutter/private:plugin_deps_guards.bzl", _flutter_plugin_deps_guards = "flutter_plugin_deps_guards")
 load("//flutter/private:recipe.bzl", _flutter_native_contribution = "flutter_native_contribution")
@@ -90,8 +91,26 @@ def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BU
     _core_flutter_assets(name = name, native_build_env = native_build_env, **kwargs)
 
 def flutter_android_app(name, **kwargs):
-    """Declares an Android app, wiring its debug artifacts to FLUTTER_ANDROID."""
+    """Declares an Android app and its `<name>_deployable` run target.
+
+    Args:
+      name: the app target name.
+      **kwargs: arguments forwarded to the Android app.
+    """
     _flutter_android_app(name = name, debug_platforms = [FLUTTER_ANDROID], **kwargs)
+    core = kwargs.get("core")
+    if core == None:
+        inputs = native.package_relative_label(kwargs["inputs"])
+        core = inputs.same_package_label(inputs.name + "_bundle")
+    flutter_android_deployable(
+        name = name + "_deployable",
+        app = ":" + name,
+        core = core,
+        visibility = kwargs.get("visibility"),
+        tags = kwargs.get("tags") or [],
+        testonly = kwargs.get("testonly", False),
+        target_compatible_with = kwargs.get("target_compatible_with", []),
+    )
 
 def _deployable_impl(ctx):
     apk = ctx.attr.app[ApkInfo].signed_apk
@@ -104,12 +123,15 @@ def _deployable_impl(ctx):
         arguments = [ctx.file._fingerprint_tool.path, apk.path, fingerprint.path],
         mnemonic = "FlutterReinstallFingerprint",
     )
-    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint)]
+    (core,) = ctx.attr.core
+    run_sources = core[FlutterRunSourcesInfo] if FlutterRunSourcesInfo in core else None
+    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint, run_sources = run_sources)]
 
 flutter_android_deployable = rule(
     implementation = _deployable_impl,
     attrs = {
         "app": attr.label(mandatory = True, providers = [ApkInfo]),
+        "core": attr.label(mandatory = True, cfg = android_assets_platform_transition),
         "_fingerprint_tool": attr.label(default = Label("//flutter:reinstall_fingerprint.dart"), allow_single_file = True),
     },
     toolchains = ["@rules_flutter_core//flutter:toolchain_type"],

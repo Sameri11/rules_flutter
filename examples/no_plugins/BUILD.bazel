@@ -1,18 +1,13 @@
 # Dart targets for a plugin-free app.
 
-load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_deployable")
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
-flutter_android_deployable(
-    name = "android_deployable",
-    app = "//android/app:no_plugins",
-)
-
 flutter_run(
     name = "run_android",
-    app = ":android_deployable",
+    app = "//android/app:no_plugins_deployable",
 )
 
 flutter_core(

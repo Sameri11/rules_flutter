@@ -1,21 +1,7 @@
 """A consumer-side app rule that checks the public core artifact contract."""
 
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo")
-load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo")
-
-def _fake_deployable_impl(ctx):
-    artifact = ctx.actions.declare_file(ctx.label.name + ".fake")
-    ctx.actions.write(artifact, "fake application")
-    if ctx.attr.fingerprint:
-        fingerprint = ctx.actions.declare_file(ctx.label.name + ".fingerprint")
-        ctx.actions.write(fingerprint, "fake native application")
-        return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact, reinstall_fingerprint = fingerprint)]
-    return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact)]
-
-fake_deployable = rule(
-    implementation = _fake_deployable_impl,
-    attrs = {"fingerprint": attr.bool(default = True)},
-)
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", "FlutterRunSourcesInfo")
 
 def _fake_platform_transition_impl(_settings, _attr):
     return {"//command_line_option:platforms": [Label("//fake_platform:fake_target")]}
@@ -24,6 +10,51 @@ _fake_platform_transition = transition(
     implementation = _fake_platform_transition_impl,
     inputs = [],
     outputs = ["//command_line_option:platforms"],
+)
+
+def _fake_deployable_transition_impl(_settings, attr):
+    platform = Label("@platforms//host:host") if attr.host_core else Label("//fake_platform:fake_target")
+    return {"//command_line_option:platforms": [platform]}
+
+_fake_deployable_transition = transition(
+    implementation = _fake_deployable_transition_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
+def _fake_deployable_impl(ctx):
+    artifact = ctx.actions.declare_file(ctx.label.name + ".fake")
+    ctx.actions.write(artifact, "fake application")
+    core = ctx.attr.core[0] if ctx.attr.core else None
+    sources = core[FlutterRunSourcesInfo] if core and FlutterRunSourcesInfo in core else None
+    if ctx.attr.fingerprint:
+        fingerprint = ctx.actions.declare_file(ctx.label.name + ".fingerprint")
+        ctx.actions.write(fingerprint, "fake native application")
+        return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact, reinstall_fingerprint = fingerprint, run_sources = sources)]
+    return [DefaultInfo(files = depset([artifact])), FlutterDeployInfo(artifact = artifact, run_sources = sources)]
+
+fake_deployable = rule(
+    implementation = _fake_deployable_impl,
+    attrs = {
+        "core": attr.label(cfg = _fake_deployable_transition),
+        "host_core": attr.bool(default = False),
+        "fingerprint": attr.bool(default = True),
+    },
+)
+
+def _check_run_value_impl(ctx):
+    info = ctx.attr.app[FlutterDeployInfo].run_sources
+    value = info.dart_defines.get("RUN_VALUE")
+    if value != ctx.attr.expected:
+        fail("{}: expected run value {}, got {}".format(ctx.label, ctx.attr.expected, value))
+    return []
+
+check_run_value = rule(
+    implementation = _check_run_value_impl,
+    attrs = {
+        "app": attr.label(mandatory = True, providers = [FlutterDeployInfo]),
+        "expected": attr.string(mandatory = True),
+    },
 )
 
 def _fake_app_impl(ctx):

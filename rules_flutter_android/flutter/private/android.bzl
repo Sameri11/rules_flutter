@@ -1,6 +1,7 @@
 """Android manifest and asset-path helpers used by composed app targets."""
 
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterPubspecInfo")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
 
@@ -12,7 +13,7 @@ def _android_assets_platform_transition_impl(settings, _attr):
     platforms = android_platforms[:1] if android_platforms else [_ANDROID_DEFAULT_PLATFORM]
     return {"//command_line_option:platforms": platforms}
 
-_android_assets_platform_transition = transition(
+android_assets_platform_transition = transition(
     implementation = _android_assets_platform_transition_impl,
     inputs = ["//command_line_option:android_platforms"],
     outputs = ["//command_line_option:platforms"],
@@ -29,13 +30,16 @@ def _inputs_bundle_impl(ctx):
         mnemonic = "FlutterAssetCopy",
         progress_message = "Copying the Flutter assets of %{label}",
     )
-    return [DefaultInfo(files = depset([out]))]
+    result = [DefaultInfo(files = depset([out]))]
+    if FlutterRunSourcesInfo in core:
+        result.append(core[FlutterRunSourcesInfo])
+    return result
 
 _inputs_bundle = rule(
     implementation = _inputs_bundle_impl,
     doc = "The core's flutter_assets tree, copied under this target's name.",
     attrs = {
-        "core": attr.label(mandatory = True, providers = [FlutterArtifactInfo], cfg = _android_assets_platform_transition),
+        "core": attr.label(mandatory = True, providers = [FlutterArtifactInfo], cfg = android_assets_platform_transition),
     },
 )
 

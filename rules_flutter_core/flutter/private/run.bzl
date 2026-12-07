@@ -1,12 +1,14 @@
 """Deployment metadata and a runnable Flutter application."""
 
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load(":rules.bzl", "execroot_path")
 
 visibility(["//flutter"])
 
 FlutterDeployInfo = provider(
     doc = "A prebuilt application that Flutter can run.",
-    fields = ["artifact", "reinstall_fingerprint"],
+    fields = ["artifact", "reinstall_fingerprint", "run_sources"],
 )
 
 def _foreground_impl(ctx):
@@ -44,7 +46,22 @@ def _run_impl(ctx):
     mode = ctx.attr._mode[BuildSettingInfo].value
     sdk = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
     launcher = ctx.actions.declare_file(ctx.label.name + ".sh")
-    source_dir = (ctx.attr.source_dir or ctx.label.package).replace("'", "'\\''")
+    sources = getattr(info, "run_sources", None)
+    if sources == None:
+        fail("{} does not provide core run information; use the platform's <app>_deployable target with its core".format(ctx.attr.app.label))
+    generated = []
+    generated_files = {}
+    prefix = sources.package + "/" if sources.package else ""
+    for i, f in enumerate(sources.generated):
+        path = f.short_path
+        if path.startswith("../"):
+            path = "/".join(path.split("/")[2:])
+        if not path.startswith(prefix):
+            fail("generated source {} is outside package {}".format(path, sources.package))
+        key = "generated/{}".format(i)
+        generated.append([path[len(prefix):], key])
+        generated_files["flutter_run/" + key] = f
+    dart_args = ["-t", sources.entrypoint] + ["--dart-define={}={}".format(k, v) for k, v in sorted(sources.dart_defines.items())]
     fingerprint = getattr(info, "reinstall_fingerprint", None)
     ctx.actions.expand_template(
         template = ctx.file._template,
@@ -52,10 +69,15 @@ def _run_impl(ctx):
         substitutions = {
             "{{MODE}}": "run",
             "{{TOOLS_DIR}}": "flutter_run",
-            "{{SOURCE_DIR}}": source_dir,
+            "{{SOURCE_DEPTH}}": str(len(sources.package.split("/")) if sources.package else 0),
             "{{RUN_MODE}}": mode,
             "{{ARTIFACT}}": info.artifact.basename,
             "{{FINGERPRINT}}": "reinstall_fingerprint" if fingerprint else "",
+            "{{OVERLAY_ARGS}}": shell.quote(json.encode(generated)),
+            "{{TARGET_NAME}}": shell.quote(ctx.label.name),
+            "{{RUN_PACKAGE}}": shell.quote(ctx.label.package),
+            "{{SOURCE_PATH}}": shell.quote(execroot_path(sources.pubspec).rpartition("/")[0]),
+            "{{DART_ARGS}}": " ".join([shell.quote(arg) for arg in dart_args]),
         },
         is_executable = True,
     )
@@ -66,7 +88,10 @@ def _run_impl(ctx):
         "flutter_run/flutter_tools_package_config.json": sdk.tools_package_config,
         "flutter_run/foreground.dill": ctx.file._foreground,
         "flutter_run/" + info.artifact.basename: info.artifact,
+        "flutter_run/run_overlay.py": ctx.file._overlay,
+        "flutter_run/pubspec.yaml": sources.pubspec,
     }
+    files.update(generated_files)
     if fingerprint:
         files["flutter_run/reinstall_fingerprint"] = fingerprint
     return [DefaultInfo(executable = launcher, runfiles = ctx.runfiles(symlinks = files))]
@@ -78,7 +103,7 @@ flutter_run_rule = rule(
         "_mode": attr.label(default = Label("//flutter:mode"), providers = [BuildSettingInfo]),
         "_foreground": attr.label(default = Label("//flutter/private:run_foreground"), allow_single_file = True),
         "_template": attr.label(default = Label("//flutter/private:flutter_launcher.sh.tmpl"), allow_single_file = True),
-        "source_dir": attr.string(),
+        "_overlay": attr.label(default = Label("//flutter/private:run_overlay.py"), allow_single_file = True),
     },
     executable = True,
     toolchains = ["//flutter/private:flutter_toolchain_type"],

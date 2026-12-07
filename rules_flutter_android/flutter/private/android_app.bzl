@@ -263,7 +263,7 @@ def flutter_android_app(
     )
 
 def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_manifest, pubspec, manifest_values, resource_files, app_deps, app_extra_deps, debug_manifest_deps, app_kwargs, tags, native_label, debug_platforms):
-    reserved = ["debug", "inputs", "manifest", "debug_manifest", "maven_repo_check", "check_test"]
+    reserved = ["debug", "deployable", "inputs", "manifest", "debug_manifest", "maven_repo_check", "check_test"]
     keys = sorted(test_apps.keys())
     generated_suffixes = ["_core", "_manifest", "_check_test", "_assets", "_core_kernel", "_core_bundle"]
     for platform in debug_platforms or []:

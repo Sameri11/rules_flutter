@@ -1,19 +1,14 @@
 # Dart targets for the flat demo app. The core owns the standard Flutter package
 # layout, and its outputs are composed into Android targets in android/app.
 
-load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_deployable", "flutter_plugin_deps_guards")
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_plugin_deps_guards")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "flutter_test", "flutter_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
-flutter_android_deployable(
-    name = "android_deployable",
-    app = "//android/app:demo_app",
-)
-
 flutter_run(
     name = "run_android",
-    app = ":android_deployable",
+    app = "//android/app:demo_app_deployable",
 )
 
 flutter_plugin_deps_guards(plugins = "@flutter_plugins")

@@ -4,7 +4,7 @@ load("//flutter/private:core.bzl", _default_platform_neutral_files = "platform_n
 load("//flutter/private:flutter_test.bzl", _flutter_test = "flutter_test", _flutter_test_suite = "flutter_test_suite")
 load("//flutter/private:integration_test.bzl", _flutter_integration_test = "flutter_integration_test")
 load("//flutter/private:pubspec.bzl", _flutter_pubspec = "flutter_pubspec")
-load("//flutter/private:rules.bzl", _flutter_default_target_slices = "flutter_target_slices", _flutter_package = "flutter_package", _flutter_target_slices_rule = "flutter_target_slices_rule")
+load("//flutter/private:rules.bzl", _FlutterRunSourcesInfo = "FlutterRunSourcesInfo", _flutter_default_target_slices = "flutter_target_slices", _flutter_package = "flutter_package", _flutter_target_slices_rule = "flutter_target_slices_rule")
 load("//flutter/private:run.bzl", _FlutterDeployInfo = "FlutterDeployInfo", _flutter_run = "flutter_run", _flutter_run_rule = "flutter_run_rule")
 
 flutter_core = _flutter_core
@@ -42,5 +42,6 @@ flutter_test_suite = _flutter_test_suite
 flutter_integration_test = _flutter_integration_test
 flutter_pubspec = _flutter_pubspec
 FlutterDeployInfo = _FlutterDeployInfo
+FlutterRunSourcesInfo = _FlutterRunSourcesInfo
 flutter_run = _flutter_run
 flutter_run_rule = _flutter_run_rule

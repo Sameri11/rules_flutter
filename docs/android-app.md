@@ -44,6 +44,9 @@ file is the concrete configuration: it defines `flutter_android_inputs`, passes
 that target as `inputs` to the app rule, and has the native activity depend on
 `:no_plugins_inputs`.
 
+The app rule also declares `<name>_deployable`, which can be passed to a
+`flutter_run` target in the Flutter package.
+
 An app with no pub plugins can set `plugins = None` on `flutter_android_inputs`.
 For plugin resolution and package-specific Android wiring, see
 [Plugins](plugins.md). Consumers own their Maven dependency installation; do
