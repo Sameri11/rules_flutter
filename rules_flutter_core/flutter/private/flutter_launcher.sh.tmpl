@@ -203,6 +203,10 @@ case "$command" in
     echo "flutter run needs a Bazel-built application; declare a flutter_run target and use bazel run on it." >&2
     exit 2
     ;;
+  attach)
+    echo "flutter attach is not supported: the source tree lacks Bazel-generated Dart and the BUILD's Dart defines." >&2
+    exit 2
+    ;;
   drive|install|widget-preview)
     echo "flutter $command can download device or web artifacts into the provisioned SDK. Use host Flutter for this command for now." >&2
     exit 2

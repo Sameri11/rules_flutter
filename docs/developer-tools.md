@@ -15,13 +15,12 @@ The wrapper supports these Flutter commands:
 
 - `flutter analyze`, `flutter devices`, and `flutter gen-l10n`;
 - `flutter pub get`, `flutter pub upgrade`, `flutter pub outdated`,
-  `flutter pub add`, `flutter pub remove`, and `flutter pub deps`;
-- `flutter attach --debug-url=<device-vm-service-url>` to an app already
-  running on a device.
+  `flutter pub add`, `flutter pub remove`, and `flutter pub deps`.
 
-The plain wrapper rejects `run`, `drive`, `install`, and `widget-preview`. Use
-the run target below for a Bazel-built application; use host Flutter for the
-other commands.
+The plain wrapper rejects `run`; use the run target below. It also rejects
+`drive`, `install`, and `widget-preview`; use host Flutter for those.
+The wrapper does not support `attach` because the source tree
+lacks Bazel-generated Dart and the BUILD's Dart defines.
 
 ## Run an app
 
@@ -52,8 +51,7 @@ supports hot reload and restart; release uses `-c opt` and release mode. Set
 
 In debug mode, the run target compiles from a source overlay under the Bazel
 output base so its entrypoint, defines and generated Dart match the debug
-kernel. Only the debug kernel and `flutter_run` compile generated Dart; release
-AOT, integration tests and `flutter_test` do not yet.
+kernel.
 Flutter's built-in `FLUTTER_*` defines are populated during run but remain empty
 in the Bazel kernel. The launcher prints the overlay path; `bazel clean --expunge` or
 deleting that directory resets it.
@@ -119,16 +117,6 @@ contains the pinned engine revision. Deployable rules return the public core
 `flutter_run` uses these for the prebuilt application and its source inputs.
 Platforms can also supply `reinstall_fingerprint = <File>` to distinguish
 changes that require reinstalling from source-only edits.
-
-To attach to an app started outside the wrapper, such as a Bazel-built APK
-installed with `adb install`, supply the VM-service URL announced by the device:
-
-```sh
-bazel run @rules_flutter_core//flutter -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<auth-code>/
-```
-
-Use the **device VM-service port** from the announced URL, not a host port
-created by manually forwarding the service; Flutter performs its own forwarding.
 
 The Dart wrapper also supports `dart analyze`, `dart format`, `dart devtools`,
 `dart pub get`, `dart pub upgrade`, `dart pub outdated`, `dart pub add`,

@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:rive_common/rive_text.dart';
 import 'package:rive_native/rive_native.dart' as rive_native;
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/sqlite3.dart' hide Row;
 import 'package:mylib/mylib.dart';
+import 'gen_info.dart';
 
 void main() {
   runApp(const MyApp());
@@ -39,6 +40,13 @@ class MyApp extends StatelessWidget {
       home: MyHomePage(title: greeting()),
     );
   }
+}
+
+class GeneratedGreeting extends StatelessWidget {
+  const GeneratedGreeting({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Text(generatedGreeting);
 }
 
 class MyHomePage extends StatefulWidget {
@@ -207,7 +215,7 @@ class _MyHomePageState extends State<MyHomePage> {
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         // Here we take the value from the MyHomePage object that was created by
         // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: Row(children: [Text(widget.title), const GeneratedGreeting()]),
       ),
       body: Center(
         // Center is a layout widget. It takes a single child and positions it

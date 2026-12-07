@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise the run target and attach on the active emulator."""
+"""Exercise the run target on the active emulator."""
 import hashlib
 import json
 import os
 from pathlib import Path
-import pty
-import re
 import select
-import signal
 import sys
 import subprocess
 import time
@@ -247,65 +244,5 @@ finally:
         p.kill()
         p.wait()
 
-adb = ['adb', '-s', 'emulator-5554']
-subprocess.run(adb + ['shell', 'am', 'force-stop', 'com.example.pub_plugins'], check=True)
-reader = subprocess.Popen(adb + ['logcat', '-T', '1', '-v', 'brief'], stdout=subprocess.PIPE)
-log_lines = Lines(reader.stdout)
-try:
-    subprocess.run(adb + ['shell', 'am', 'start', '-n', 'com.example.pub_plugins/.MainActivity'], check=True)
-    end = time.monotonic() + 60
-    url = None
-    while time.monotonic() < end:
-        line = log_lines.read(min(1, end - time.monotonic()))
-        if line is None:
-            continue
-        if not line:
-            break
-        match = re.search(rb'(http://127\.0\.0\.1:\d+/[A-Za-z0-9_=-]+/)', line)
-        if match and b'Dart VM service' in line:
-            url = match.group(1).decode()
-            break
-    if not url:
-        raise RuntimeError('device VM service URL missing')
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execvp(BAZEL, [BAZEL, 'run', lock, '@rules_flutter_core//flutter', '--', 'attach', '--debug-url=' + url, '-d', 'emulator-5554'])
-    output = b''
-    end = time.monotonic() + 120
-    attached = False
-    while time.monotonic() < end:
-        if select.select([fd], [], [], 1)[0]:
-            try:
-                data = os.read(fd, 65536)
-            except OSError:
-                break
-            if not data:
-                break
-            print(data.decode(errors='replace'), end='', flush=True)
-            output += data
-            if b'q Quit' in output:
-                attached = True
-                os.write(fd, b'q')
-                break
-    end = time.monotonic() + 30
-    status = None
-    while attached and time.monotonic() < end:
-        finished, status = os.waitpid(pid, os.WNOHANG)
-        if finished:
-            break
-        if select.select([fd], [], [], 1)[0]:
-            try:
-                print(os.read(fd, 65536).decode(errors='replace'), end='', flush=True)
-            except OSError:
-                pass
-    else:
-        os.kill(pid, signal.SIGTERM)
-        _, status = os.waitpid(pid, 0)
-        raise RuntimeError('attach did not exit')
-    if not attached or status:
-        raise RuntimeError('attach failed')
-finally:
-    reader.terminate()
-    reader.wait()
 if inventory() != before:
-    raise RuntimeError('Flutter SDK changed during run or attach')
+    raise RuntimeError('Flutter SDK changed during run')

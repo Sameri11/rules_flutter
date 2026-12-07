@@ -246,7 +246,7 @@ class Checker:
                 added[_string(node.args[0])] = node.args[1:]
         if not (added.get("--packages") and _contains_attr(added["--packages"][0], ["ctx", "file", "package_config"])):
             self.fail("C", "_dart_aot_kernel_impl must pass ctx.file.package_config to --packages")
-        if "--filesystem-root" not in added or "--filesystem-scheme" not in added:
+        if not _contains_string(function, "--filesystem-root") or "--filesystem-scheme" not in added:
             self.fail("C", "_dart_aot_kernel_impl must load the package config through --filesystem-root/--filesystem-scheme")
 
         action = _action_call(function, "run_shell")
