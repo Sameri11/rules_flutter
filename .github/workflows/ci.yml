@@ -323,7 +323,7 @@ jobs:
             cat "$output"
             exit 1
           fi
-          grep -F ' attach --project-root=' "$output" | grep -F -- '-d rules-flutter-nonexistent-device' | grep -F -- '--debug-url=http://127.0.0.1:1234/'
+          grep -F ' attach --project-root=' "$output" | grep -F -- '-d rules-flutter-nonexistent-device' | grep -F -- '--device-timeout 30' | grep -F -- '--debug-url=http://127.0.0.1:1234/'
           if grep -E -- '--no-pub|--use-application-binary=| attach --debug ' "$output"; then exit 1; fi
           bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- --help >"$output" 2>&1 || { cat "$output"; exit 1; }
           grep -F 'Run your Flutter app on an attached device.' "$output"
