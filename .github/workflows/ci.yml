@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [prototype/cache-key-stability]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -40,6 +40,7 @@ env:
 
 jobs:
   lint:
+    if: ${{ false }}
     name: Starlark format and lint
     runs-on: ubuntu-latest
     steps:
@@ -97,6 +98,7 @@ jobs:
           python3 tools/ci/committed_lock_guard.py
 
   stock-flutter:
+    if: ${{ false }}
     name: Stock Flutter oracles
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -119,6 +121,7 @@ jobs:
         run: python3 tests/registrant_parity/capture.py --check
 
   core:
+    if: ${{ false }}
     name: Core module and consumers
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -429,6 +432,7 @@ jobs:
 
 
   android:
+    if: ${{ false }}
     name: Android module and registrant parity
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -465,34 +469,19 @@ jobs:
           path: rules_flutter_android/MODULE.bazel.lock
 
   example:
-    name: Example — ${{ matrix.os }} — ${{ matrix.example.description }}
+    name: Example — ${{ matrix.os }} — ${{ matrix.example.description }} — replica ${{ matrix.replica }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       # Report every independent example failure.
       fail-fast: false
       matrix:
-        os:
-          - macos-15
-          - ubuntu-latest
+        os: [ubuntu-latest]
+        replica: [1, 2]
         example:
-          - name: demo_app
-            directory: examples/demo_app
-            description: demo app (3 ABIs, recipes, CMake, path deps)
-          # Same module in debug mode: gates the debug kernel/APK bytes.
-          - name: demo_app_debug
-            directory: examples/demo_app
-            description: demo app, debug mode
-            mode: debug
-          - name: no_plugins
-            directory: examples/no_plugins
-            description: no plugins at all
           - name: pub_plugins
             directory: examples/pub_plugins
             description: pub plugins with a native half
-          - name: local_plugin
-            directory: examples/local_plugin
-            description: monorepo layout with a local path plugin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -500,12 +489,42 @@ jobs:
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-sha256: ${{ matrix.os == 'macos-15' && env.BAZELISK_SHA256_DARWIN_ARM64 || env.BAZELISK_SHA256_LINUX_AMD64 }}
-          # demo_app and pub_plugins share the module's remote cache (write
-          # on pull_request).
-          cache-mode: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && env.BAZEL_CACHE_MODE || '' }}
-          cache-host: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && secrets.BAZEL_CACHE_HOST || '' }}
-          cache-project-id: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && secrets.BAZEL_CACHE_PROJECT_ID || '' }}
-          cache-token: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && secrets.BAZEL_CACHE_TOKEN_RW || '' }}
+          cache-mode: ''
+          cache-host: ''
+          cache-project-id: ''
+          cache-token: ''
+      - name: Capture execution logs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/execlog" "$RUNNER_TEMP/bazel-wrapper"
+          printf 'build --disk_cache=%s/disk-cache\n' "$RUNNER_TEMP" >> "$HOME/.bazelrc"
+          cat > "$RUNNER_TEMP/bazel-wrapper/bazel" <<'WRAPPER'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          command="${1:-}"
+          if [[ "$command" != build && "$command" != test ]]; then
+            exec "$RUNNER_TEMP/bazel" "$@"
+          fi
+          shift
+          exec 9>"$RUNNER_TEMP/execlog/lock"
+          flock 9
+          seq=$(cat "$RUNNER_TEMP/execlog/sequence" 2>/dev/null || echo 0)
+          seq=$((seq + 1))
+          echo "$seq" > "$RUNNER_TEMP/execlog/sequence"
+          flock -u 9
+          log="$RUNNER_TEMP/execlog/$(printf '%03d' "$seq")-$command.json"
+          explicit=""
+          for arg in "$@"; do
+            case "$arg" in --execution_log_json_file=*) explicit="${arg#*=}" ;; esac
+          done
+          "$RUNNER_TEMP/bazel" "$command" "--execution_log_json_file=$log" "$@"
+          status=$?
+          if [[ -n "$explicit" && -f "$explicit" ]]; then cp "$explicit" "$log"; fi
+          exit "$status"
+          WRAPPER
+          chmod +x "$RUNNER_TEMP/bazel-wrapper/bazel"
+          echo "$RUNNER_TEMP/bazel-wrapper" >> "$GITHUB_PATH"
 
       - name: APK inventory rejects an unlisted app
         if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
@@ -592,7 +611,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: example-apk-artifacts-${{ matrix.os }}-${{ matrix.example.name }}
+          name: example-apk-artifacts-${{ matrix.os }}-${{ matrix.example.name }}-${{ matrix.replica }}
           path: _ci_hashes/
           if-no-files-found: warn
 
@@ -602,7 +621,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: kernel-digests-${{ matrix.os }}-${{ matrix.example.name }}
+          name: kernel-digests-${{ matrix.os }}-${{ matrix.example.name }}-${{ matrix.replica }}
           path: ${{ matrix.example.directory }}/kernel-digests-*.txt
           if-no-files-found: warn
       - name: Upload bootstrap module lock
@@ -618,15 +637,28 @@ jobs:
           python3 tools/ci/cache_stats.py \
             bazel_example_test_${{ matrix.example.name }}.log \
             bazel_example_hash_${{ matrix.example.name }}.log
+      - name: Compress execution logs
+        if: always()
+        run: |
+          if [[ -d "$RUNNER_TEMP/execlog" ]]; then
+            find "$RUNNER_TEMP/execlog" -name '*.json' -exec gzip {} +
+          fi
+      - name: Upload execution logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: execlog-${{ github.run_attempt }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/execlog/*.json.gz
+          if-no-files-found: warn
 
   # Manual-only: builds and runs the pub_plugins smoke integration test on a
   # KVM-accelerated emulator. Never runs on push or pull_request, so ordinary
   # CI never needs a device.
   pub_plugins_device_test:
+    if: ${{ false }}
     name: pub_plugins integration test — emulator
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.event_name == 'workflow_dispatch' && inputs.run-device-tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -678,6 +710,7 @@ jobs:
 
   # Focused conformance lane also checks helper-edit invalidation with caches disabled.
   conformance:
+    if: ${{ false }}
     name: Test driver conformance — ubuntu-latest
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -709,7 +742,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: example
     # Run coverage after matrix failures, then propagate their result below.
-    if: always()
+    if: ${{ false }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
