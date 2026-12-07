@@ -23,6 +23,7 @@ fi
 flutter_tools() {
   "$dart" --packages="$package_config" "$snapshot" --no-version-check "$@"
 }
+
 case "$mode" in
   run)
     launcher_real="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$0")"
@@ -95,25 +96,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}} "$$" &
     overlay_refresher=$!
     cd "$overlay"
-    subcommand=run
-    for arg in "$@"; do
-      if [[ "$arg" == attach ]]; then subcommand=attach; break; fi
-    done
-    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check)
-    if [[ "$subcommand" == attach ]]; then
-      cmd+=(attach)
-    else
-      cmd+=(run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}")
-    fi
-    cmd+=("--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}})
-    removed_attach=0
-    for arg in "$@"; do
-      if [[ "$subcommand" == attach && "$arg" == attach && "$removed_attach" == 0 ]]; then
-        removed_attach=1
-      else
-        cmd+=("$arg")
-      fi
-    done
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}} "$@")
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
         printf 'Flutter run: cwd=%s ' "$PWD" >&2
@@ -123,7 +106,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       fi
     done
     result=0
-    if [[ "$subcommand" == run && "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
+    if [[ "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
       fingerprint="$tools/{{FINGERPRINT}}"
       generated_checksum() {
         for file in "$tools"/generated/*; do
@@ -187,24 +170,29 @@ esac
 
 if [[ -n "${BUILD_WORKING_DIRECTORY:-}" ]]; then cd "$BUILD_WORKING_DIRECTORY"; fi
 command=""
-skip=0
-after_separator=0
-for arg in "$@"; do
-  if ((skip)); then
-    skip=0
-  elif ((after_separator)); then
-    command="$arg"
-    break
-  else
-    case "$arg" in
-      --) after_separator=1 ;;
-      --device-id|--wrap-column|--packages|--debug-logs-dir|--local-engine|--local-engine-host|--local-engine-src-path|--local-web-sdk) skip=1 ;;
-      -*)
-        if [[ "$arg" =~ ^-[vh]*d$ ]]; then skip=1; fi
-        ;;
-      *) command="$arg"; break ;;
-    esac
-  fi
+args=("$@")
+index=0
+while ((index < ${#args[@]})); do
+  arg="${args[$index]}"
+  case "$arg" in
+    --)
+      index=$((index + 1))
+      if ((index < ${#args[@]})); then command="${args[$index]}"; fi
+      break
+      ;;
+    --device-id|--wrap-column|--packages|--debug-logs-dir|--local-engine|--local-engine-host|--local-engine-src-path|--local-web-sdk)
+      index=$((index + 2))
+      continue
+      ;;
+    -*)
+      if [[ "$arg" =~ ^-[vh]*d$ ]]; then
+        index=$((index + 2))
+        continue
+      fi
+      ;;
+  esac
+  if [[ "$arg" != -* ]]; then command="$arg"; break; fi
+  index=$((index + 1))
 done
 case "$command" in
   upgrade|downgrade|channel|precache|update-packages|build|assemble)
@@ -216,7 +204,7 @@ case "$command" in
     exit 2
     ;;
   attach)
-    echo "flutter attach needs a flutter_run target; use bazel run //<flutter_run target> -- attach --debug-url=…." >&2
+    echo "flutter attach is not supported: the source tree lacks Bazel-generated Dart and the BUILD's Dart defines." >&2
     exit 2
     ;;
   drive|install|widget-preview)

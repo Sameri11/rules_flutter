@@ -12,7 +12,7 @@ class RunProof extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    debugPrint('RUN_PROOF source-initial $runGenerated define=${const String.fromEnvironment('RUN_PROOF_DEFINE')}');
+    debugPrint('RUN_PROOF source-initial $runGenerated');
     return const app.MyApp();
   }
 }

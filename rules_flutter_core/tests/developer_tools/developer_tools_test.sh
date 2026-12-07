@@ -122,7 +122,7 @@ output="$TEST_TMPDIR/attach.out"
 status=0
 "$flutter" attach --debug-url=http://127.0.0.1:1234/ >"$output" 2>&1 || status=$?
 test "$status" -eq 2
-grep -F 'bazel run //<flutter_run target> -- attach --debug-url=' "$output" >/dev/null
+grep -F "flutter attach is not supported: the source tree lacks Bazel-generated Dart and the BUILD's Dart defines." "$output" >/dev/null
 output="$TEST_TMPDIR/test.out"
 if "$flutter" test >"$output" 2>&1; then
   echo "flutter test unexpectedly succeeded" >&2

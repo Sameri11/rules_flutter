@@ -59,18 +59,6 @@ flutter_run(
     tags = None,
 )
 
-flutter_run(
-    name = "fake_run_with_args",
-    app = ":fake_deployable",
-    args = [
-        "-d",
-        "rules-flutter-nonexistent-device",
-        "--device-timeout",
-        "30",
-    ],
-    tags = ["manual"],
-)
-
 fake_deployable(
     name = "fake_workspace_deployable",
     core = "//pub_workspace/app:core",
