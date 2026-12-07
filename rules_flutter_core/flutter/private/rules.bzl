@@ -208,7 +208,7 @@ def _is_generated_dart(f):
     return not f.is_source and f.path.endswith(".dart")
 
 def _filesystem_roots(srcs, entrypoint):
-    """Derive roots from inputs so each compile sees exactly its declared generated files."""
+    """Add an output root only for a configuration holding a generated Dart input."""
     return ["."] + sorted({f.root.path: True for f in srcs + [entrypoint] if _is_generated_dart(f)}.keys())
 
 def _sdk_root_for(platform_files, mode):
@@ -531,7 +531,6 @@ def jit_kernel_action(ctx, dill, pkg, entrypoint, dart_defines, hint, mnemonic, 
         args.add("--split-output-by-packages")
         args.add("--no-embed-source-text")
 
-    # Resolve source and generated files through their respective roots.
     args.add_all(_filesystem_roots(pkg.srcs, entrypoint), before_each = "--filesystem-root")
     args.add("--filesystem-scheme", "org-dartlang-root")
     args.add("--packages", "org-dartlang-root:///" + pkg.package_config.path)

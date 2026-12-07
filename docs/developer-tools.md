@@ -15,7 +15,7 @@ The wrapper supports these Flutter commands:
 
 - `flutter analyze`, `flutter devices`, and `flutter gen-l10n`;
 - `flutter pub get`, `flutter pub upgrade`, `flutter pub outdated`,
-  `flutter pub add`, `flutter pub remove`, and `flutter pub deps`;
+  `flutter pub add`, `flutter pub remove`, and `flutter pub deps`.
 
 The plain wrapper rejects `run` and `attach`; use the run target below. It also
 rejects `drive`, `install`, and `widget-preview`; use host Flutter for those.
@@ -120,8 +120,10 @@ To attach to an app started separately, such as a Bazel-built APK installed
 with `adb install`, use its run target and the VM-service URL from the device:
 
 ```sh
-bazel run //:run_android -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<auth-code>/
+bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug //:run_android -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<auth-code>/
 ```
+
+The run target's mode must match the installed app.
 
 Use the **device VM-service port** from the announced URL, not a host port
 created by manually forwarding the service; Flutter performs its own forwarding.

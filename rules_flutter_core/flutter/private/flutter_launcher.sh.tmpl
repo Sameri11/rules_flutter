@@ -23,6 +23,30 @@ fi
 flutter_tools() {
   "$dart" --packages="$package_config" "$snapshot" --no-version-check "$@"
 }
+command=""
+command_index=-1
+index=0
+skip=0
+after_separator=0
+for arg in "$@"; do
+  if ((skip)); then
+    skip=0
+  elif ((after_separator)); then
+    command="$arg"
+    command_index=$index
+    break
+  else
+    case "$arg" in
+      --) after_separator=1 ;;
+      --device-id|--wrap-column|--packages|--debug-logs-dir|--local-engine|--local-engine-host|--local-engine-src-path|--local-web-sdk) skip=1 ;;
+      -*)
+        if [[ "$arg" =~ ^-[vh]*d$ ]]; then skip=1; fi
+        ;;
+      *) command="$arg"; command_index=$index; break ;;
+    esac
+  fi
+  index=$((index + 1))
+done
 
 case "$mode" in
   run)
@@ -97,13 +121,19 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     overlay_refresher=$!
     cd "$overlay"
     subcommand=run
-    command_args=("--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}")
-    if [[ "${1:-}" == attach ]]; then
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check)
+    if [[ "$command" == attach ]]; then
       subcommand=attach
-      command_args=()
-      shift
+      cmd+=(attach)
+    else
+      cmd+=(run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}")
     fi
-    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check "$subcommand" "${command_args[@]}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}} "$@")
+    cmd+=("--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}})
+    index=0
+    for arg in "$@"; do
+      if [[ "$subcommand" != attach ]] || ((index != command_index)); then cmd+=("$arg"); fi
+      index=$((index + 1))
+    done
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
         printf 'Flutter run: cwd=%s ' "$PWD" >&2
@@ -176,31 +206,6 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
 esac
 
 if [[ -n "${BUILD_WORKING_DIRECTORY:-}" ]]; then cd "$BUILD_WORKING_DIRECTORY"; fi
-command=""
-args=("$@")
-index=0
-while ((index < ${#args[@]})); do
-  arg="${args[$index]}"
-  case "$arg" in
-    --)
-      index=$((index + 1))
-      if ((index < ${#args[@]})); then command="${args[$index]}"; fi
-      break
-      ;;
-    --device-id|--wrap-column|--packages|--debug-logs-dir|--local-engine|--local-engine-host|--local-engine-src-path|--local-web-sdk)
-      index=$((index + 2))
-      continue
-      ;;
-    -*)
-      if [[ "$arg" =~ ^-[vh]*d$ ]]; then
-        index=$((index + 2))
-        continue
-      fi
-      ;;
-  esac
-  if [[ "$arg" != -* ]]; then command="$arg"; break; fi
-  index=$((index + 1))
-done
 case "$command" in
   upgrade|downgrade|channel|precache|update-packages|build|assemble)
     echo "flutter $command is unavailable for the Bazel-provisioned SDK; select a version with flutter.sdk(version = …) in MODULE.bazel or use bazel build." >&2
