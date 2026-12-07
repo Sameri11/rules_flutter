@@ -5,6 +5,7 @@ import 'package:rive_common/rive_text.dart';
 import 'package:rive_native/rive_native.dart' as rive_native;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:mylib/mylib.dart';
+import 'gen_info.dart';
 
 void main() {
   runApp(const MyApp());
@@ -36,7 +37,7 @@ class MyApp extends StatelessWidget {
         // tested with just a hot reload.
         colorScheme: .fromSeed(seedColor: Colors.deepPurple),
       ),
-      home: MyHomePage(title: greeting()),
+      home: MyHomePage(title: '${greeting()} $generatedGreeting'),
     );
   }
 }

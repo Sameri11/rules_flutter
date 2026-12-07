@@ -204,6 +204,9 @@ def _dart_define_flags(defines):
     """
     return ["-D{}={}".format(name, defines[name]) for name in sorted(defines)]
 
+def _filesystem_roots(srcs, entrypoint):
+    return ["."] + sorted({f.root.path: True for f in srcs + [entrypoint] if not f.is_source and f.path.endswith(".dart")}.keys())
+
 def _sdk_root_for(platform_files, mode):
     """Directory holding platform_strong.dill, for a patched-SDK filegroup.
 
@@ -297,7 +300,7 @@ def _dart_aot_kernel_impl(ctx):
     # loaded through the virtual filesystem scheme rooted at the execroot. Source
     # URIs in the kernel are then `org-dartlang-root:///...`, never absolute host
     # paths, and nothing outside the action's declared inputs is readable.
-    args.add("--filesystem-root", ".")
+    args.add_all(_filesystem_roots(ctx.files.srcs, ctx.file.entrypoint), before_each = "--filesystem-root")
     args.add("--filesystem-scheme", "org-dartlang-root")
     args.add("--packages", "org-dartlang-root:///" + ctx.file.package_config.path)
 
@@ -524,11 +527,8 @@ def jit_kernel_action(ctx, dill, pkg, entrypoint, dart_defines, hint, mnemonic, 
         args.add("--split-output-by-packages")
         args.add("--no-embed-source-text")
 
-    # Two virtual roots, so that generated and source files resolve the same
-    # way: sources from the execroot, generated files from bin_dir. The package
-    # config is the pub hub's, read in place as dart_aot_kernel reads it.
-    args.add("--filesystem-root", ".")
-    args.add("--filesystem-root", ctx.bin_dir.path)
+    # Resolve source and generated files through their respective roots.
+    args.add_all(_filesystem_roots(pkg.srcs, entrypoint), before_each = "--filesystem-root")
     args.add("--filesystem-scheme", "org-dartlang-root")
     args.add("--packages", "org-dartlang-root:///" + pkg.package_config.path)
 
@@ -721,8 +721,7 @@ def _test_kernel_driver_action(ctx, dill, pkg, entrypoint, dart_defines, driver,
     args.add_all(_DEBUG_KERNEL_FLAGS)
     args.add_all(_dart_define_flags(dart_defines))
     args.add("--import-dill", pkg.import_dill)
-    args.add("--filesystem-root", ".")
-    args.add("--filesystem-root", ctx.bin_dir.path)
+    args.add_all(_filesystem_roots(pkg.srcs, entrypoint), before_each = "--filesystem-root")
     args.add("--filesystem-scheme", "org-dartlang-root")
     args.add("--packages", "org-dartlang-root:///" + pkg.package_config.path)
     args.add("--entry-scheme", scheme)
@@ -924,8 +923,7 @@ def _dart_test_deps_impl(ctx):
     args.add("--target", "flutter")
     args.add("--no-print-incremental-dependencies")
     args.add_all(_DEBUG_KERNEL_FLAGS)
-    args.add("--filesystem-root", ".")
-    args.add("--filesystem-root", ctx.bin_dir.path)
+    args.add_all(_filesystem_roots([], entry), before_each = "--filesystem-root")
     args.add("--filesystem-scheme", "org-dartlang-root")
     args.add("--packages", "org-dartlang-root:///" + ctx.file.package_config.path)
 
@@ -1229,8 +1227,7 @@ def _lib_tier(ctx, pubspec):
     args.add("--import-dill", ctx.file.test_deps)
     args.add("--split-output-by-packages")
     args.add("--no-embed-source-text")
-    args.add("--filesystem-root", ".")
-    args.add("--filesystem-root", ctx.bin_dir.path)
+    args.add_all(_filesystem_roots(ctx.files.srcs, entry), before_each = "--filesystem-root")
     args.add("--filesystem-scheme", "org-dartlang-root")
     args.add("--packages", "org-dartlang-root:///" + ctx.file.package_config.path)
 

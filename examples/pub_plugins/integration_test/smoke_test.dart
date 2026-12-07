@@ -10,6 +10,7 @@ void main() {
 
   testWidgets('pumps the app root and calls the Android plugin', (tester) async {
     await tester.pumpWidget(const MyApp());
+    expect(find.text('generated'), findsOneWidget);
     final temporaryDirectory = await getTemporaryDirectory();
     expect(temporaryDirectory.path, isNotEmpty);
 
