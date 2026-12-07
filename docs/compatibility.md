@@ -10,6 +10,7 @@ This project is a community-maintained Android-only development preview, not aff
 | Split APKs by architecture | `--split-per-abi` | Implemented | Select ABI set through `--android_platforms`; one APK label per app/mode variant. See [Android builds](android-builds.md#abi-configuration-and-switching). |
 | Android App Bundles (AAB) | `flutter build appbundle` | Not implemented | APKs only. |
 | Dart defines | `--dart-define`, `--dart-define-from-file` | Partial | `flutter_core(dart_defines = {...})`, `flutter_debug_core(dart_defines = {...})` and `flutter_test(dart_defines = {...})`; no `--dart-define-from-file`. |
+| Generated Dart | `build_runner`, `gen-l10n` outputs in `lib/` | Implemented | List the generating rule's `.dart` outputs in `flutter_core(srcs = ...)`; compiled in every mode and by `flutter_run`. |
 | Android plugins and native packages | Standard Flutter/Gradle workflow | Partial | Common Java/Kotlin and CMake plugins work; custom build logic and native assets need recipes. See [Plugins](plugins.md). |
 | Release signing | Gradle signing configuration | Not implemented | Sign the unsigned output outside the build. |
 | Product flavors | `--flavor` | Not implemented | Declare separate Bazel targets instead. |

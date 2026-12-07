@@ -102,7 +102,16 @@ def stop_app(process, lines, app):
         raise RuntimeError('run failed')
 
 
+def attach_args(bazel, lock, url):
+    return [bazel, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug',
+            lock, '//:run_android', '--', 'attach', '--debug-url=' + url, '-d', 'emulator-5554']
+
+
 if sys.argv[1:] == ['--selftest']:
+    assert attach_args('bazel', '--lockfile_mode=error', 'http://device/') == [
+        'bazel', 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug',
+        '--lockfile_mode=error', '//:run_android', '--', 'attach',
+        '--debug-url=http://device/', '-d', 'emulator-5554']
     child = subprocess.Popen(
         [sys.executable, '-c', 'import sys,time; sys.stdout.write("first\\nsecond\\n"); sys.stdout.flush(); time.sleep(5)'],
         stdout=subprocess.PIPE,
@@ -251,6 +260,7 @@ adb = ['adb', '-s', 'emulator-5554']
 subprocess.run(adb + ['shell', 'am', 'force-stop', 'com.example.pub_plugins'], check=True)
 reader = subprocess.Popen(adb + ['logcat', '-T', '1', '-v', 'brief'], stdout=subprocess.PIPE)
 log_lines = Lines(reader.stdout)
+pid = 0
 try:
     subprocess.run(adb + ['shell', 'am', 'start', '-n', 'com.example.pub_plugins/.MainActivity'], check=True)
     end = time.monotonic() + 60
@@ -269,7 +279,7 @@ try:
         raise RuntimeError('device VM service URL missing')
     pid, fd = pty.fork()
     if pid == 0:
-        os.execvp(BAZEL, [BAZEL, 'run', lock, '@rules_flutter_core//flutter', '--', 'attach', '--debug-url=' + url, '-d', 'emulator-5554'])
+        os.execvp(BAZEL, attach_args(BAZEL, lock, url))
     output = b''
     end = time.monotonic() + 120
     attached = False
@@ -285,6 +295,11 @@ try:
             output += data
             if b'q Quit' in output:
                 attached = True
+                for key, name in ((b'r', 'source-attach-reload'), (b'R', 'source-attach-restart')):
+                    source.write_text(original_source.replace('source-initial', name))
+                    time.sleep(1)
+                    os.write(fd, key)
+                    wait_log(log_lines, f'RUN_PROOF {name} generated define=define-value', 0)
                 os.write(fd, b'q')
                 break
     end = time.monotonic() + 30
@@ -292,6 +307,7 @@ try:
     while attached and time.monotonic() < end:
         finished, status = os.waitpid(pid, os.WNOHANG)
         if finished:
+            pid = 0
             break
         if select.select([fd], [], [], 1)[0]:
             try:
@@ -301,10 +317,15 @@ try:
     else:
         os.kill(pid, signal.SIGTERM)
         _, status = os.waitpid(pid, 0)
+        pid = 0
         raise RuntimeError('attach did not exit')
     if not attached or status:
         raise RuntimeError('attach failed')
 finally:
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        os.waitpid(pid, 0)
+    source.write_text(original_source)
     reader.terminate()
     reader.wait()
 if inventory() != before:
