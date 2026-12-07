@@ -96,7 +96,14 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
     python3 "$tools/run_overlay.py" "$source" "$overlay" "$tools" {{OVERLAY_ARGS}} "$$" &
     overlay_refresher=$!
     cd "$overlay"
-    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check run "--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}} "$@")
+    subcommand=run
+    command_args=("--{{RUN_MODE}}" --no-pub "--use-application-binary=$tools/{{ARTIFACT}}")
+    if [[ "${1:-}" == attach ]]; then
+      subcommand=attach
+      command_args=()
+      shift
+    fi
+    cmd=("$dart" "--packages=$package_config" "$snapshot" --no-version-check "$subcommand" "${command_args[@]}" "--project-root=$overlay" "--packages=$overlay/.dart_tool/package_config.json" --filesystem-scheme=org-dartlang-root "--filesystem-root=$root" {{DART_ARGS}} "$@")
     for arg in "$@"; do
       if [[ "$arg" == "-v" || "$arg" == "--verbose" ]]; then
         printf 'Flutter run: cwd=%s ' "$PWD" >&2
@@ -106,7 +113,7 @@ except (OSError, ValueError, KeyError, AttributeError, AssertionError):
       fi
     done
     result=0
-    if [[ "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
+    if [[ "$subcommand" == run && "${IBAZEL_NOTIFY_CHANGES:-}" == y ]]; then
       fingerprint="$tools/{{FINGERPRINT}}"
       generated_checksum() {
         for file in "$tools"/generated/*; do
@@ -201,6 +208,10 @@ case "$command" in
     ;;
   run)
     echo "flutter run needs a Bazel-built application; declare a flutter_run target and use bazel run on it." >&2
+    exit 2
+    ;;
+  attach)
+    echo "flutter attach needs a flutter_run target; use bazel run //<flutter_run target> -- attach --debug-url=…." >&2
     exit 2
     ;;
   drive|install|widget-preview)

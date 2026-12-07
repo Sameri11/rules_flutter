@@ -16,12 +16,9 @@ The wrapper supports these Flutter commands:
 - `flutter analyze`, `flutter devices`, and `flutter gen-l10n`;
 - `flutter pub get`, `flutter pub upgrade`, `flutter pub outdated`,
   `flutter pub add`, `flutter pub remove`, and `flutter pub deps`;
-- `flutter attach --debug-url=<device-vm-service-url>` to an app already
-  running on a device.
 
-The plain wrapper rejects `run`, `drive`, `install`, and `widget-preview`. Use
-the run target below for a Bazel-built application; use host Flutter for the
-other commands.
+The plain wrapper rejects `run` and `attach`; use the run target below. It also
+rejects `drive`, `install`, and `widget-preview`; use host Flutter for those.
 
 ## Run an app
 
@@ -119,15 +116,17 @@ contains the pinned engine revision. Deployable rules return the public core
 Platforms can also supply `reinstall_fingerprint = <File>` to distinguish
 changes that require reinstalling from source-only edits.
 
-To attach to an app started outside the wrapper, such as a Bazel-built APK
-installed with `adb install`, supply the VM-service URL announced by the device:
+To attach to an app started separately, such as a Bazel-built APK installed
+with `adb install`, use its run target and the VM-service URL from the device:
 
 ```sh
-bazel run @rules_flutter_core//flutter -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<auth-code>/
+bazel run //:run_android -- attach -d <id> --debug-url=http://127.0.0.1:<device-port>/<auth-code>/
 ```
 
 Use the **device VM-service port** from the announced URL, not a host port
 created by manually forwarding the service; Flutter performs its own forwarding.
+The plain Flutter wrapper no longer supports `attach`. The run target supplies
+the same source overlay, entrypoint and defines used for running the app.
 
 The Dart wrapper also supports `dart analyze`, `dart format`, `dart devtools`,
 `dart pub get`, `dart pub upgrade`, `dart pub outdated`, `dart pub add`,

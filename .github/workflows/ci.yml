@@ -312,6 +312,13 @@ jobs:
           test -L "$overlay/lib/run_generated.dart"
           grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- attach -v --debug-url=http://127.0.0.1:1234/ -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- " attach --project-root=$overlay --packages=$overlay/.dart_tool/package_config.json --filesystem-scheme=org-dartlang-root --filesystem-root=$root "
+          grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=fake-value' | grep -F -- '--debug-url=http://127.0.0.1:1234/'
+          if grep -E -- '--no-pub|--use-application-binary=| attach --debug ' "$output"; then exit 1; fi
           bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- --help >"$output" 2>&1 || { cat "$output"; exit 1; }
           grep -F 'Run your Flutter app on an attached device.' "$output"
           if grep -F 'Available commands:' "$output"; then exit 1; fi

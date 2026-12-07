@@ -102,7 +102,16 @@ def stop_app(process, lines, app):
         raise RuntimeError('run failed')
 
 
+def attach_args(bazel, lock, url):
+    return [bazel, 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug',
+            lock, '//:run_android', '--', 'attach', '--debug-url=' + url, '-d', 'emulator-5554']
+
+
 if sys.argv[1:] == ['--selftest']:
+    assert attach_args('bazel', '--lockfile_mode=error', 'http://device/') == [
+        'bazel', 'run', '-c', 'fastbuild', '--@rules_flutter_core//flutter:mode=debug',
+        '--lockfile_mode=error', '//:run_android', '--', 'attach',
+        '--debug-url=http://device/', '-d', 'emulator-5554']
     child = subprocess.Popen(
         [sys.executable, '-c', 'import sys,time; sys.stdout.write("first\\nsecond\\n"); sys.stdout.flush(); time.sleep(5)'],
         stdout=subprocess.PIPE,
@@ -269,10 +278,12 @@ try:
         raise RuntimeError('device VM service URL missing')
     pid, fd = pty.fork()
     if pid == 0:
-        os.execvp(BAZEL, [BAZEL, 'run', lock, '@rules_flutter_core//flutter', '--', 'attach', '--debug-url=' + url, '-d', 'emulator-5554'])
+        os.execvp(BAZEL, attach_args(BAZEL, lock, url))
     output = b''
     end = time.monotonic() + 120
-    attached = False
+    phase = 0
+    proofs = (b'q Quit', b'RUN_PROOF source-initial generated define=define-value',
+              b'RUN_PROOF source-initial generated define=define-value')
     while time.monotonic() < end:
         if select.select([fd], [], [], 1)[0]:
             try:
@@ -283,13 +294,17 @@ try:
                 break
             print(data.decode(errors='replace'), end='', flush=True)
             output += data
-            if b'q Quit' in output:
-                attached = True
-                os.write(fd, b'q')
-                break
+            if proofs[phase] in output:
+                if phase < 2:
+                    os.write(fd, (b'r', b'R')[phase])
+                    phase += 1
+                    output = b''
+                else:
+                    os.write(fd, b'q')
+                    break
     end = time.monotonic() + 30
     status = None
-    while attached and time.monotonic() < end:
+    while phase == 2 and time.monotonic() < end:
         finished, status = os.waitpid(pid, os.WNOHANG)
         if finished:
             break
@@ -302,7 +317,7 @@ try:
         os.kill(pid, signal.SIGTERM)
         _, status = os.waitpid(pid, 0)
         raise RuntimeError('attach did not exit')
-    if not attached or status:
+    if phase != 2 or status:
         raise RuntimeError('attach failed')
 finally:
     reader.terminate()
