@@ -260,6 +260,7 @@ adb = ['adb', '-s', 'emulator-5554']
 subprocess.run(adb + ['shell', 'am', 'force-stop', 'com.example.pub_plugins'], check=True)
 reader = subprocess.Popen(adb + ['logcat', '-T', '1', '-v', 'brief'], stdout=subprocess.PIPE)
 log_lines = Lines(reader.stdout)
+pid = 0
 try:
     subprocess.run(adb + ['shell', 'am', 'start', '-n', 'com.example.pub_plugins/.MainActivity'], check=True)
     end = time.monotonic() + 60
@@ -281,9 +282,7 @@ try:
         os.execvp(BAZEL, attach_args(BAZEL, lock, url))
     output = b''
     end = time.monotonic() + 120
-    phase = 0
-    proofs = (b'q Quit', b'RUN_PROOF source-attach-reload generated define=define-value',
-              b'RUN_PROOF source-attach-restart generated define=define-value')
+    attached = False
     while time.monotonic() < end:
         if select.select([fd], [], [], 1)[0]:
             try:
@@ -294,22 +293,21 @@ try:
                 break
             print(data.decode(errors='replace'), end='', flush=True)
             output += data
-            if proofs[phase] in output:
-                if phase < 2:
-                    source.write_text(original_source.replace(
-                        'source-initial', ('source-attach-reload', 'source-attach-restart')[phase]))
+            if b'q Quit' in output:
+                attached = True
+                for key, name in ((b'r', 'source-attach-reload'), (b'R', 'source-attach-restart')):
+                    source.write_text(original_source.replace('source-initial', name))
                     time.sleep(1)
-                    os.write(fd, (b'r', b'R')[phase])
-                    phase += 1
-                    output = b''
-                else:
-                    os.write(fd, b'q')
-                    break
+                    os.write(fd, key)
+                    wait_log(log_lines, f'RUN_PROOF {name} generated define=define-value', 0)
+                os.write(fd, b'q')
+                break
     end = time.monotonic() + 30
     status = None
-    while phase == 2 and time.monotonic() < end:
+    while attached and time.monotonic() < end:
         finished, status = os.waitpid(pid, os.WNOHANG)
         if finished:
+            pid = 0
             break
         if select.select([fd], [], [], 1)[0]:
             try:
@@ -319,10 +317,14 @@ try:
     else:
         os.kill(pid, signal.SIGTERM)
         _, status = os.waitpid(pid, 0)
+        pid = 0
         raise RuntimeError('attach did not exit')
-    if phase != 2 or status:
+    if not attached or status:
         raise RuntimeError('attach failed')
 finally:
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        os.waitpid(pid, 0)
     source.write_text(original_source)
     reader.terminate()
     reader.wait()
