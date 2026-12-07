@@ -282,8 +282,8 @@ try:
     output = b''
     end = time.monotonic() + 120
     phase = 0
-    proofs = (b'q Quit', b'RUN_PROOF source-initial generated define=define-value',
-              b'RUN_PROOF source-initial generated define=define-value')
+    proofs = (b'q Quit', b'RUN_PROOF source-attach-reload generated define=define-value',
+              b'RUN_PROOF source-attach-restart generated define=define-value')
     while time.monotonic() < end:
         if select.select([fd], [], [], 1)[0]:
             try:
@@ -296,6 +296,9 @@ try:
             output += data
             if proofs[phase] in output:
                 if phase < 2:
+                    source.write_text(original_source.replace(
+                        'source-initial', ('source-attach-reload', 'source-attach-restart')[phase]))
+                    time.sleep(1)
                     os.write(fd, (b'r', b'R')[phase])
                     phase += 1
                     output = b''
@@ -320,6 +323,7 @@ try:
     if phase != 2 or status:
         raise RuntimeError('attach failed')
 finally:
+    source.write_text(original_source)
     reader.terminate()
     reader.wait()
 if inventory() != before:
