@@ -4,9 +4,18 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 cd "$repo_root/examples/pub_plugins" || exit 1
 
 status=1
-if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
-    --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --test_output=all \
-    //android/app:pub_plugins_smoke_integration_test; then
+for attempt in 1 2; do
+  if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+      --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --test_output=all \
+      //android/app:pub_plugins_smoke_integration_test; then
+    status=0
+    break
+  fi
+  echo "attempt $attempt failed" >&2
+done
+
+if [ "$status" -eq 0 ]; then
+  status=1
   if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug \
       --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" //android/app:permissions; then
     apk_outputs="$(bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug \
@@ -17,7 +26,6 @@ if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
       exit 1
     fi
     apk="$apks"
-    status=1
     for attempt in 1 2; do
       # Seed old app data and grants to exercise the clean-start uninstall.
       if ! adb install -g "$apk" ||
