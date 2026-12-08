@@ -76,8 +76,7 @@ Future<void> _run(List<String> args, DateTime started) async {
       }),
   ];
   try {
-    await _install(session, apk);
-    _check(await session.shell(['pm', 'clear', package]), 'pm clear');
+    await _install(session, apk, options['grant-permissions'] != 'false');
     await _writeSettings(session, runId);
     _check(await session.adb(['logcat', '-c']), 'logcat clear');
     await session.startLogcat();
@@ -147,14 +146,13 @@ final class _DeviceSession {
   }
 }
 
-Future<void> _install(_DeviceSession session, String apk) async {
-  var install = await session.adb(['install', '-r', '-g', apk]);
-  if ('${install.stdout}${install.stderr}'.contains('INSTALL_FAILED_UPDATE_INCOMPATIBLE')) {
-    stderr.writeln('Existing APK has a different signature; uninstalling before retry.');
-    await session.adb(['uninstall', session.package]);
-    install = await session.adb(['install', '-r', '-g', apk]);
+Future<void> _install(_DeviceSession session, String apk, bool grantPermissions) async {
+  final packages = await session.shell(['pm', 'list', 'packages', session.package]);
+  _check(packages, 'pm list packages');
+  if ((packages.stdout as String).split('\n').map((line) => line.trim()).contains('package:${session.package}')) {
+    _check(await session.adb(['uninstall', session.package]), 'adb uninstall');
   }
-  _check(install, 'adb install');
+  _check(await session.adb(['install', if (grantPermissions) '-g', apk]), 'adb install');
 }
 
 Future<void> _writeSettings(_DeviceSession session, String runId) async {

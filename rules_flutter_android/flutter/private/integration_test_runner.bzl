@@ -30,10 +30,11 @@ def _runner_impl(ctx):
         'ADB="$ROOT/%s"' % _runfile(ctx, ctx.executable._adb),
         'APK="$ROOT/%s"' % _runfile(ctx, apk_files[0]),
         'RUN_ID="$(printf %s%s%s "$$" "$RANDOM" "$RANDOM" | cut -c1-24)"',
-        'exec "$DART" run "$ROOT/%s" --adb "$ADB" --apk "$APK" --package %s --activity %s --run-id "$RUN_ID"' % (
+        'exec "$DART" run "$ROOT/%s" --adb "$ADB" --apk "$APK" --package %s --activity %s --run-id "$RUN_ID" --grant-permissions %s' % (
             _runfile(ctx, ctx.file._kernel),
             _shell_quote(ctx.attr.package),
             _shell_quote(ctx.attr.activity),
+            "true" if ctx.attr.grant_permissions else "false",
         ),
     ]
     ctx.actions.write(launcher, "\n".join(lines) + "\n", is_executable = True)
@@ -49,6 +50,7 @@ flutter_android_integration_test = rule(
         "integration_test": attr.label(mandatory = True, providers = [FlutterIntegrationTestInfo]),
         "package": attr.string(mandatory = True),
         "activity": attr.string(mandatory = True),
+        "grant_permissions": attr.bool(default = True, doc = "Grant all requested runtime permissions before the test."),
         "_kernel": attr.label(default = Label("//flutter/private:integration_test_runner_kernel"), allow_single_file = True),
         "_adb": attr.label(default = Label("@androidsdk//:platform-tools/adb"), allow_single_file = True, executable = True, cfg = "exec"),
     },

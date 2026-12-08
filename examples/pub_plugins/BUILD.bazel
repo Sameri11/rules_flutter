@@ -41,6 +41,13 @@ flutter_integration_test(
     platforms = [FLUTTER_ANDROID],
 )
 
+flutter_integration_test(
+    name = "permissions_integration",
+    src = "//integration_test:permissions_test.dart",
+    app = ":app",
+    platforms = [FLUTTER_ANDROID],
+)
+
 flutter_test_suite(
     name = "tests",
     package = "//:app_test_package",
