@@ -7,7 +7,9 @@ status=1
 for attempt in 1 2; do
   if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
       --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --test_output=all \
-      //android/app:pub_plugins_smoke_integration_test; then
+      //android/app:pub_plugins_smoke_integration_test \
+      //android/app:permissions_permissions_granted_test \
+      //android/app:permissions_permissions_ungranted_test; then
     status=0
     break
   fi
