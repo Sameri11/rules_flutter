@@ -4,17 +4,34 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 cd "$repo_root/examples/pub_plugins" || exit 1
 
 status=1
-for attempt in 1 2; do
-  if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
-      --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --test_output=all \
-      //android/app:pub_plugins_smoke_integration_test \
-      //android/app:permissions_permissions_granted_test \
-      //android/app:permissions_permissions_ungranted_test; then
-    status=0
-    break
+if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+    --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --test_output=all \
+    //android/app:pub_plugins_smoke_integration_test; then
+  if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+      --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" //android/app:permissions; then
+    apk="$(bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+      --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --output=files //android/app:permissions)"
+    status=1
+    for attempt in 1 2; do
+      # Seed old app data and grants to exercise the clean-start uninstall.
+      if ! adb install -g "$apk" ||
+          ! adb shell run-as com.example.pub_plugins sh -c \
+            'printf "stale data" > files/previous-run'; then
+        echo "failed to seed permission fixture" >&2
+        break
+      fi
+      if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+          --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --cache_test_results=no --test_output=all \
+          //android/app:permissions_permissions_ungranted_test &&
+          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+            --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --cache_test_results=no --test_output=all \
+            //android/app:permissions_permissions_granted_test; then
+        break
+      fi
+      echo "attempt $attempt failed" >&2
+    done
   fi
-  echo "attempt $attempt failed" >&2
-done
+fi
 
 if [ "$status" -eq 0 ]; then
   python3 "$repo_root/tools/ci/run_pub_plugins_run.py" || status=$?
