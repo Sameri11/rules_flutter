@@ -26,6 +26,7 @@ if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
           bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
             --lockfile_mode="${BAZEL_LOCKFILE_MODE:-error}" --cache_test_results=no --test_output=all \
             //android/app:permissions_permissions_granted_test; then
+        status=0
         break
       fi
       echo "attempt $attempt failed" >&2
