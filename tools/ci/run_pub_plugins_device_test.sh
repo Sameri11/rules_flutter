@@ -22,8 +22,8 @@ if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
       # Seed old app data and grants to exercise the clean-start uninstall.
       if ! adb install -g "$apk" ||
           ! adb shell run-as com.example.pub_plugins sh -c \
-            'printf "stale data" > files/previous-run'; then
-        echo "failed to seed permission fixture (APK must support run-as)" >&2
+            'mkdir -p app_flutter && printf "stale data" > app_flutter/previous-run'; then
+        echo "failed to seed permission fixture" >&2
         break
       fi
       if bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
