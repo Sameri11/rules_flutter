@@ -3,11 +3,11 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load(":sdk_layout.bzl", "sdk_layout", "sdk_package_roots")
 
-visibility(["//flutter", "//flutter:__subpackages__"])
+visibility(["//flutter"])
 
 def _layout_is_deterministic_impl(ctx):
     env = unittest.begin(ctx)
-    sorted_layout = sdk_layout(
+    layout = sdk_layout(
         ["packages", "README.md", "bin", "LICENSE"],
         ["flutter", "ztool", "cache", "atool"],
         ["flutter_tools", "z_package", "a_package"],
@@ -25,7 +25,7 @@ def _layout_is_deterministic_impl(ctx):
         ["ios-usb", "ios-usb-release"],
         ["stamp-z", "stamp-a"],
     )
-    asserts.equals(env, sorted_layout, shuffled_layout)
+    asserts.equals(env, layout, shuffled_layout)
     asserts.equals(env, [
         {"destination": "framework", "source": "framework_source"},
         {"destination": "LICENSE", "source": "framework_source/LICENSE"},
@@ -36,7 +36,7 @@ def _layout_is_deterministic_impl(ctx):
         {"destination": "packages/z_package", "source": "framework_source/packages/z_package"},
         {"destination": "packages/flutter_tools/atool", "source": "framework_source/packages/flutter_tools/atool"},
         {"destination": "packages/flutter_tools/ztool", "source": "framework_source/packages/flutter_tools/ztool"},
-    ], sorted_layout[:9])
+    ], layout[:9])
     asserts.equals(env, ["packages/a_package", "packages/z_package"], sdk_package_roots(["z_package", "a_package"]))
     return unittest.end(env)
 

@@ -1,6 +1,6 @@
 """Builds the ordered symlink layout for a provisioned Flutter SDK."""
 
-visibility(["//flutter", "//flutter:__subpackages__"])
+visibility(["//flutter"])
 
 def sdk_layout(framework_names, bin_names, package_names, flutter_tools_names, engine_host_dir, ios_usb_names, cache_stamps):
     """Returns the SDK symlink entries in deterministic directory order.
