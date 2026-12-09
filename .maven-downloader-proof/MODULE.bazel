@@ -1,0 +1,8 @@
+module(name = "downloader_proof")
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+http_file(
+    name = "repo1_guava",
+    urls = ["https://repo1.maven.org/maven2/com/google/guava/guava/33.0.0-jre/guava-33.0.0-jre.jar"],
+    sha256 = "f4d85c3e4d411694337cb873abea09b242b664bb013320be6105327c45991537",
+    downloaded_file_path = "guava.jar",
+)
