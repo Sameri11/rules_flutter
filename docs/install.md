@@ -141,10 +141,13 @@ lock_file = "//:bazel_worker_maven_install.json",
 REPIN=1 bazel run @bazel_worker_maven//:pin
 ```
 
-Repeat with each hub's repository name and lock file. Review and commit the
-generated files; RJE fails when a pin is stale. A lock belongs on the root
-module's tag: adding a non-dev lock to a dependency module can affect its
-consumers.
+Repeat with each hub's repository name and lock file. Before the first pin,
+create an empty file at each `lock_file` path (for example, run
+`touch bazel_worker_maven_install.json` for the label above).
+
+Review and commit the generated files; RJE fails when a pin is stale. A lock
+belongs on the root module's tag: adding a non-dev lock to a dependency module
+can affect its consumers.
 
 An optional downloader rewrite can also redirect Bazel HTTP downloads from
 Maven Central's `repo1` host. Add this to a downloader config file:

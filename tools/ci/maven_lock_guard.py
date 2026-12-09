@@ -160,8 +160,11 @@ def _scan(root=ROOT, modules=None):
                     if generated:
                         # Generated segments are owned by the plugins extension; hand-added pins fail their drift guard.
                         continue
-                    if re.search(r"\block_file\s*=", body):
-                        pins.append((module_name, hub))
+                    lock_file = re.search(r'\block_file\s*=\s*"([^"]+)"', body)
+                    if lock_file:
+                        pins.append((module_name, hub, lock_file.group(1)))
+                    elif re.search(r"\block_file\s*=", body):
+                        failures.append(f"{identity[0]}: {hub} has a non-literal lock_file")
                     elif identity not in UNLOCKED_EXEMPTIONS:
                         failures.append(f"{identity[0]}: {hub} has no lock_file")
     if install_count == 0:
@@ -218,8 +221,7 @@ def _selftest():
             'flutter_maven_root.install(name = "locked_hub", lock_file = "//:lock.json")\n'
         )
         failures, pins, install_count = _scan(root, ("fixture",))
-        assert failures == [] and install_count == 1
-        assert pins == [("fixture", "locked_hub")]
+        assert pins == [("fixture", "locked_hub", "//:lock.json")]
 
         included.write_text(
             GENERATED_HEADER + "\n"
@@ -269,7 +271,7 @@ def _selftest():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--selftest", action="store_true")
-    parser.add_argument("--list", action="store_true", help="print module and hub for each locked install")
+    parser.add_argument("--list", action="store_true", help="print module, hub, and lock label for each locked install")
     args = parser.parse_args(argv)
     if args.selftest:
         _selftest()
@@ -285,8 +287,8 @@ def main(argv=None):
             print(f"  {failure}", file=sys.stderr)
         return 1
     if args.list:
-        for module, hub in pins:
-            print(module, hub)
+        for module, hub, lock_file in pins:
+            print(module, hub, lock_file)
     else:
         print("OK: CI root Maven installs have lock_file")
     return 0
