@@ -35,3 +35,24 @@ pub.lock(
 use_repo(pub, "pub")
 
 include("//android:config.MODULE.bazel")
+flutter_maven_root = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+flutter_maven_root.install(
+    name = "flutter_maven",
+    lock_file = "//:flutter_maven_install.json",
+    repositories = [
+        "https://maven.google.com",
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+worker_maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+worker_maven.install(
+    name = "bazel_worker_maven",
+    known_contributing_modules = ["bazel_worker_java"],
+    lock_file = "//:bazel_worker_maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(worker_maven, "bazel_worker_maven")
