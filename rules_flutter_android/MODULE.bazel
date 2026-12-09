@@ -89,6 +89,7 @@ use_repo(
 # consumers ignore it, as they ignore core's own pin.
 flutter_dev = use_extension("@rules_flutter_core//flutter:extensions.bzl", "flutter", dev_dependency = True)
 flutter_dev.sdk(version = "3.50.1")
+
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
 
@@ -126,6 +127,7 @@ maven_dev.install(
     use_starlark_android_rules = True,
 )
 use_repo(maven_dev, "android_ide_common_30_1_3", "rules_android_maven")
+
 maven_dev.install(
     name = "bazel_worker_maven",
     known_contributing_modules = ["bazel_worker_java"],

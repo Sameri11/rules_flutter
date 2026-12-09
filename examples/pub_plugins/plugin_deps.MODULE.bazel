@@ -8,7 +8,6 @@
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "flutter_maven",
-    lock_file = "//:flutter_maven_install.json",
     artifacts = [
         "androidx.activity:activity:1.12.4",
         "androidx.annotation:annotation:1.10.0",
@@ -24,6 +23,7 @@ maven.install(
         "androidx.window:window-java:1.2.0",
         "com.getkeepsafe.relinker:relinker:1.4.5",
     ],
+    lock_file = "//:flutter_maven_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",
@@ -45,7 +45,6 @@ use_repo(maven, "flutter_maven_debug")
 # before this segment; it declares that install once, avoiding version skew.
 maven.install(
     name = "flutter_maven_debug",
-    lock_file = "//:flutter_maven_debug_install.json",
     artifacts = [
         "androidx.activity:activity:1.12.4",
         "androidx.annotation:annotation:1.10.0",
@@ -65,6 +64,7 @@ maven.install(
         "com.getkeepsafe.relinker:relinker:1.4.5",
         "com.google.guava:guava:28.1-android",
     ],
+    lock_file = "//:flutter_maven_debug_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",

@@ -35,6 +35,7 @@ maven.install(
     use_starlark_android_rules = True,
 )
 use_repo(maven, "android_ide_common_30_1_3", "rules_android_maven")
+
 worker_maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 worker_maven.install(
     name = "bazel_worker_maven",

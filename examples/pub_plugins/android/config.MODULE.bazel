@@ -22,8 +22,8 @@ maven.install(
 )
 maven.install(
     name = "android_ide_common_30_1_3",
-    lock_file = "//:android_ide_common_30_1_3_install.json",
     known_contributing_modules = ["rules_android"],
+    lock_file = "//:android_ide_common_30_1_3_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",
