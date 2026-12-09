@@ -39,7 +39,7 @@ def main():
             sys.exit("FAIL: public mismatch target unexpectedly configured: " + target)
         for repository in (
             "rules_jvm_external++maven+plugin_maven",
-            "rules_jvm_external++maven+flutter_maven",
+            "rules_jvm_external++maven+unpinned_flutter_maven",
         ):
             if repository not in result.stdout:
                 sys.exit(
