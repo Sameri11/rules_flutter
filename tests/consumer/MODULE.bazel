@@ -88,6 +88,7 @@ register_toolchains(
 hand_wired_maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 hand_wired_maven.install(
     name = "hand_wired_release",
+    lock_file = "//:hand_wired_release_install.json",
     artifacts = [
         "androidx.lifecycle:lifecycle-common:2.7.0",
         "androidx.lifecycle:lifecycle-common-java8:2.7.0",
@@ -113,6 +114,7 @@ hand_wired_maven.install(
 )
 hand_wired_maven.install(
     name = "hand_wired_debug",
+    lock_file = "//:hand_wired_debug_install.json",
     artifacts = [
         "androidx.lifecycle:lifecycle-common:2.7.0",
         "androidx.lifecycle:lifecycle-common-java8:2.7.0",

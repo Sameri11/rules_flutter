@@ -8,6 +8,7 @@
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "flutter_maven",
+    lock_file = "//:flutter_maven_install.json",
     artifacts = [
         "androidx.annotation:annotation:1.8.1",
         "androidx.core:core:1.13.1",

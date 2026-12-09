@@ -8,6 +8,7 @@
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "plugin_maven",
+    lock_file = "//:plugin_maven_install.json",
     artifacts = [
         "androidx.annotation:annotation:1.8.1",
         "androidx.annotation:annotation-experimental:1.4.0",

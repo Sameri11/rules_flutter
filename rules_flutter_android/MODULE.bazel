@@ -7,7 +7,7 @@ bazel_dep(name = "rules_shell", version = "0.6.1", dev_dependency = True)
 # The core module owns the Flutter SDK and the platform-neutral rules. This
 # module loads only its public surface. The root module's flutter.sdk tag picks
 # the SDK for both.
-bazel_dep(name = "sameri11_rules_flutter_core", repo_name = "rules_flutter_core")
+bazel_dep(name = "sameri11_rules_flutter_core", version = "0.1.0", repo_name = "rules_flutter_core")
 local_path_override(
     module_name = "sameri11_rules_flutter_core",
     path = "../rules_flutter_core",
@@ -89,18 +89,16 @@ use_repo(
 # consumers ignore it, as they ignore core's own pin.
 flutter_dev = use_extension("@rules_flutter_core//flutter:extensions.bzl", "flutter", dev_dependency = True)
 flutter_dev.sdk(version = "3.50.1")
-
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 bazel_dep(name = "platforms", version = "1.0.0")
 
 bazel_dep(name = "rules_jvm_external", version = "7.1", dev_dependency = True)
 
-# The registrant-only fixtures need a canonical Maven repository identity, but
-# never resolve its artifacts.
+# The registrant-only fixtures need this canonical Maven repository identity,
+# but have no artifacts to pin.
 maven_dev = use_extension("@rules_jvm_external//:extensions.bzl", "maven", dev_dependency = True)
 maven_dev.install(
     name = "parity_maven",
-    artifacts = [],
 )
 use_repo(maven_dev, "parity_maven")
 
