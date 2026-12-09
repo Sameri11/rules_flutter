@@ -221,7 +221,16 @@ def _selftest():
             'flutter_maven_root.install(name = "locked_hub", lock_file = "//:lock.json")\n'
         )
         failures, pins, install_count = _scan(root, ("fixture",))
+        assert failures == [] and install_count == 1
         assert pins == [("fixture", "locked_hub", "//:lock.json")]
+        included.write_text(
+            'flutter_maven_root = use_extension("@rules_jvm_external//:extensions.bzl", "maven")\n'
+            'flutter_maven_root.install(name = "dynamic_lock", lock_file = LOCK)\n'
+        )
+        failures, pins, install_count = _scan(root, ("fixture",))
+        assert failures == ["fixture/extra.MODULE.bazel: dynamic_lock has a non-literal lock_file"]
+        assert pins == []
+
 
         included.write_text(
             GENERATED_HEADER + "\n"
