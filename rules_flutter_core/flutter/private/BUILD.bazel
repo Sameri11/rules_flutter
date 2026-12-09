@@ -30,6 +30,7 @@ load(":hook_packages_test.bzl", "staged_hook_packages_test")
 load(":pub_lock_parser_test.bzl", "pub_lock_parser_test_suite")
 load(":rules.bzl", "flutter_target_slice")
 load(":run.bzl", "run_foreground_kernel")
+load(":sdk_layout_test.bzl", "sdk_layout_test_suite")
 load(":toolchain.bzl", "flutter_toolchain")
 
 package(default_visibility = ["//visibility:private"])
@@ -160,5 +161,7 @@ flutter_target_slice(
 
 # What the pub lock reader accepts and, as importantly, refuses.
 pub_lock_parser_test_suite(name = "pub_lock_parser_test")
+
+sdk_layout_test_suite(name = "sdk_layout_test")
 
 staged_hook_packages_test(name = "staged_hook_packages_test")

@@ -1,5 +1,7 @@
 """Assembles independently pinned SDK pieces into Flutter's cache layout."""
 
+load(":sdk_layout.bzl", "sdk_layout", "sdk_package_roots")
+
 visibility(["//flutter"])
 
 def _sdk_tree_impl(ctx):
@@ -28,62 +30,30 @@ def _sdk_tree_impl(ctx):
                 type = ctx.attr.archive_types[piece],
                 strip_prefix = ctx.attr.strip_prefixes[piece],
             )
-    layout = []
-
-    def add_layout(destination, source):
-        layout.append({"destination": destination, "source": source})
-
-    add_layout("framework", "framework_source")
     framework_names = [entry.basename for entry in ctx.path("pieces/framework_source").readdir()]
-    for name in framework_names:
-        if name != "bin" and name != "packages":
-            add_layout(name, "framework_source/" + name)
-    for entry in ctx.path("pieces/framework_source/bin").readdir():
-        if entry.basename not in ("cache", "flutter"):
-            add_layout("bin/" + entry.basename, "framework_source/bin/" + entry.basename)
-    for entry in ctx.path("pieces/framework_source/packages").readdir():
-        if entry.basename != "flutter_tools":
-            add_layout("packages/" + entry.basename, "framework_source/packages/" + entry.basename)
-    for entry in ctx.path("pieces/framework_source/packages/flutter_tools").readdir():
-        add_layout("packages/flutter_tools/" + entry.basename, "framework_source/packages/flutter_tools/" + entry.basename)
-    for destination, source in [
-        ("bin/cache/dart-sdk", "dart-sdk/dart-sdk"),
-        ("dart-sdk", "dart-sdk/dart-sdk"),
-        ("bin/cache/artifacts/engine/common/flutter_patched_sdk", "flutter_patched_sdk/flutter_patched_sdk"),
-        ("bin/cache/artifacts/engine/common/flutter_patched_sdk_product", "flutter_patched_sdk_product/flutter_patched_sdk_product"),
-        ("bin/cache/artifacts/engine/" + ctx.attr.engine_host_dir, "host_artifacts"),
-        ("bin/cache/pkg/sky_engine", "sky_engine/sky_engine"),
-        ("bin/cache/pkg/flutter_gpu", "flutter_gpu"),
-        ("bin/cache/artifacts/material_fonts", "material_fonts"),
-        ("bin/cache/engine_stamp.json", "engine_stamp.json"),
-        ("vm_isolate_snapshot.bin", "host_artifacts/vm_isolate_snapshot.bin"),
-        ("isolate_snapshot.bin", "host_artifacts/isolate_snapshot.bin"),
-        ("flutter_tester", "host_artifacts/flutter_tester"),
-        ("icudtl.dat", "host_artifacts/icudtl.dat"),
-        ("impellerc", "host_artifacts/impellerc"),
-        ("bin/cache/artifacts/gradle_wrapper", "gradle_wrapper"),
-    ]:
-        add_layout(destination, source)
-    for artifact in ctx.attr.ios_usb_names:
-        add_layout("bin/cache/artifacts/" + artifact, "ios_usb_" + artifact)
-        ctx.file("pieces/generated/" + artifact + ".stamp", ctx.attr.ios_usb_versions[artifact])
-        add_layout("bin/cache/" + artifact + ".stamp", "generated/" + artifact + ".stamp")
+    bin_names = [entry.basename for entry in ctx.path("pieces/framework_source/bin").readdir()]
+    package_names = [entry.basename for entry in ctx.path("pieces/framework_source/packages").readdir()]
+    flutter_tools_names = [entry.basename for entry in ctx.path("pieces/framework_source/packages/flutter_tools").readdir()]
     revision = ctx.attr.engine_revision
+    for artifact in ctx.attr.ios_usb_names:
+        ctx.file("pieces/generated/" + artifact + ".stamp", ctx.attr.ios_usb_versions[artifact])
     for name in ("engine.stamp", "engine_stamp.stamp", "flutter_sdk.stamp", "font-subset.stamp"):
         ctx.file("pieces/generated/" + name, revision + "\n" if name == "engine.stamp" else revision)
-        add_layout("bin/cache/" + name, "generated/" + name)
     for name in ctx.attr.cache_stamps:
         ctx.file("pieces/generated/cache_entries/" + name, revision + "\n")
-        add_layout("bin/cache/" + name, "generated/cache_entries/" + name)
-    for name, value in (("material_fonts.stamp", ctx.attr.material_fonts_version),):
-        ctx.file("pieces/generated/" + name, value)
-        add_layout("bin/cache/" + name, "generated/" + name)
+    ctx.file("pieces/generated/material_fonts.stamp", ctx.attr.material_fonts_version)
     ctx.file("pieces/generated/gradle_wrapper.stamp", ctx.attr.gradle_wrapper_version)
-    add_layout("bin/cache/gradle_wrapper.stamp", "generated/gradle_wrapper.stamp")
     ctx.file("pieces/generated/flutter", "#!/bin/sh\nFLUTTER_ROOT=\"$(cd \"$(dirname \"$0\")/..\" && pwd)\"\nexport FLUTTER_ROOT\nexec \"$FLUTTER_ROOT/framework/bin/flutter\" \"$@\"\n", executable = True)
-    add_layout("bin/flutter", "generated/flutter")
     ctx.file("pieces/generated/engine.realm", "\n")
-    add_layout("bin/cache/engine.realm", "generated/engine.realm")
+    layout = sdk_layout(
+        framework_names,
+        bin_names,
+        package_names,
+        flutter_tools_names,
+        ctx.attr.engine_host_dir,
+        ctx.attr.ios_usb_names,
+        ctx.attr.cache_stamps,
+    )
     ctx.file("sdk_layout.json", json.encode(layout) + "\n")
 
     dart = ctx.path("pieces/dart-sdk/dart-sdk")
@@ -127,7 +97,8 @@ def _sdk_tree_impl(ctx):
     ctx.file("bin/internal/gradle_wrapper.version", ctx.attr.gradle_wrapper_version + "\n")
 
     # Flutter package names are derived from the pinned source tree.
-    package_roots = ["packages/" + p.basename for p in ctx.path("framework/packages").readdir() if ctx.path("framework/packages/" + p.basename + "/pubspec.yaml").exists]
+    package_names = [p.basename for p in ctx.path("framework/packages").readdir() if ctx.path("framework/packages/" + p.basename + "/pubspec.yaml").exists]
+    package_roots = sdk_package_roots(package_names)
     package_roots.append("bin/cache/pkg/sky_engine")
     globs = [r + "/lib/**" for r in package_roots]
     globs += [r + "/pubspec.yaml" for r in package_roots]
