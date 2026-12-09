@@ -33,11 +33,11 @@ Map<String, String> _parseArgs(List<String> args) {
   final options = <String, String>{};
   for (var i = 0; i < args.length; i += 2) {
     if (i + 1 >= args.length || !args[i].startsWith('--')) {
-      _fail('usage: runner --adb PATH --apk PATH --package ID --activity NAME --run-id ID');
+      _fail('usage: runner --adb PATH --apk PATH --package ID --activity NAME --run-id ID --grant-permissions true|false');
     }
     options[args[i].substring(2)] = args[i + 1];
   }
-  for (final key in ['adb', 'apk', 'package', 'activity', 'run-id']) {
+  for (final key in ['adb', 'apk', 'package', 'activity', 'run-id', 'grant-permissions']) {
     if (!options.containsKey(key)) _fail('missing --$key');
   }
   return options;
@@ -50,6 +50,11 @@ Future<void> _run(List<String> args, DateTime started) async {
   final package = options['package']!;
   final activity = options['activity']!;
   final runId = options['run-id']!;
+  final grantPermissions = switch (options['grant-permissions']) {
+    'true' => true,
+    'false' => false,
+    final value => _fail('--grant-permissions must be true or false, got $value'),
+  };
   final timeout = int.tryParse(Platform.environment['TEST_TIMEOUT'] ?? '') ?? 120;
   final deadline = started.add(logic.runnerDeadline(Duration(seconds: timeout)));
 
@@ -76,8 +81,7 @@ Future<void> _run(List<String> args, DateTime started) async {
       }),
   ];
   try {
-    await _install(session, apk);
-    _check(await session.shell(['pm', 'clear', package]), 'pm clear');
+    await _install(session, apk, grantPermissions);
     await _writeSettings(session, runId);
     _check(await session.adb(['logcat', '-c']), 'logcat clear');
     await session.startLogcat();
@@ -147,14 +151,17 @@ final class _DeviceSession {
   }
 }
 
-Future<void> _install(_DeviceSession session, String apk) async {
-  var install = await session.adb(['install', '-r', '-g', apk]);
-  if ('${install.stdout}${install.stderr}'.contains('INSTALL_FAILED_UPDATE_INCOMPATIBLE')) {
-    stderr.writeln('Existing APK has a different signature; uninstalling before retry.');
-    await session.adb(['uninstall', session.package]);
-    install = await session.adb(['install', '-r', '-g', apk]);
-  }
-  _check(install, 'adb install');
+/// Installs from scratch so no app data or grants survive from an earlier run;
+/// `pm clear` would also revoke the grants of `install -g`.
+Future<void> _install(_DeviceSession session, String apk, bool grantPermissions) async {
+  final packages = await session.shell(['pm', 'list', 'packages', session.package]);
+  _check(packages, 'pm list packages');
+  // The filter matches substrings, so require the exact package line.
+  final installed = (packages.stdout as String)
+      .split('\n')
+      .any((line) => line.trim() == 'package:${session.package}');
+  if (installed) _check(await session.adb(['uninstall', session.package]), 'adb uninstall');
+  _check(await session.adb(['install', if (grantPermissions) '-g', apk]), 'adb install');
 }
 
 Future<void> _writeSettings(_DeviceSession session, String runId) async {

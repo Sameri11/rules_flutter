@@ -107,6 +107,10 @@ def flutter_android_app(
         as its adb runner. `shard_count` is refused.
       integration_test_defaults: loading-time attributes shared by the generated
         integration runner tests, overridden by each entry's attributes.
+        `grant_permissions` (default True) grants the runtime permissions the
+        manifest requests at install (`adb install -g`); special app-op
+        permissions are not covered. False leaves the post-install state, so
+        the app prompts, for testing permission flows.
       debug_platforms: descriptors used by generated debug cores.
       **kwargs: forwarded to android_binary, and tags and visibility also to
         `<name>_check_test`. `assets` and `assets_dir` are set by the macro and

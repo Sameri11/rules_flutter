@@ -22,6 +22,22 @@ flutter_android_app(
     deps = [":main_activity"],
 )
 
+# Requests CAMERA only for the permission integration tests, so the app's own
+# manifest stays unchanged. `manual` keeps it out of `//...`.
+flutter_android_app(
+    name = "permissions",
+    inputs = ":pub_plugins_inputs",
+    integration_tests = {
+        "//:permissions_granted": {},
+        "//:permissions_ungranted": {"grant_permissions": False},
+    },
+    manifest = "tests/permissions/AndroidManifest.xml",
+    manifest_values = {"applicationId": "com.example.pub_plugins"},
+    resource_files = [],
+    tags = ["manual"],
+    deps = [":main_activity"],
+)
+
 kt_android_library(
     name = "main_activity",
     srcs = ["src/main/kotlin/com/example/pub_plugins/MainActivity.kt"],

@@ -55,6 +55,9 @@ EXAMPLES = (
     ("pub_plugins", "examples/pub_plugins", "//android/app:pub_plugins",
      "release", "x86_64",
      DEMO_RELEASE_FLAGS + ("--android_platforms=@rules_android//:x86_64",)),
+    ("pub_plugins", "examples/pub_plugins", "//android/app:permissions",
+     "release", "x86_64",
+     DEMO_RELEASE_FLAGS + ("--android_platforms=@rules_android//:x86_64",)),
     ("local_plugin", "examples/local_plugin",
      "//packages/host_app/android/app:host_app", "release", "arm64-v8a",
      DEMO_RELEASE_FLAGS + ("--android_platforms=@rules_android//:arm64-v8a",)),
@@ -320,8 +323,8 @@ def recorded_rows(golden: Path) -> list[str]:
 def configured_row_keys() -> list[tuple[str, str, str, str]]:
     keys = [(example, target, mode, abi)
             for example, _, target, mode, abi, _ in EXAMPLES]
-    if len(keys) != 11:
-        sys.exit("FAIL: EXAMPLES must contain all 11 configured APK rows.")
+    if len(keys) != 12:
+        sys.exit("FAIL: EXAMPLES must contain all 12 configured APK rows.")
     if len(keys) != len(set(keys)):
         sys.exit("FAIL: EXAMPLES contains duplicate configured APK rows.")
     invalid = [
@@ -525,7 +528,7 @@ def selftest() -> int:
         raise AssertionError("a stale configured target passed")
 
     keys = configured_row_keys()
-    assert len(keys) == 11 and len(set(keys)) == 11, keys
+    assert len(keys) == 12 and len(set(keys)) == 12, keys
     assert_row_coverage(existing, keys, golden)
     try:
         assert_row_coverage(existing[:-1], keys, golden)

@@ -41,6 +41,24 @@ flutter_integration_test(
     platforms = [FLUTTER_ANDROID],
 )
 
+# One source checks both runner permission settings; each passes the grant
+# state it expects.
+flutter_integration_test(
+    name = "permissions_granted",
+    src = "//integration_test:permissions_test.dart",
+    app = ":app",
+    dart_defines = {"EXPECT_CAMERA_GRANTED": "true"},
+    platforms = [FLUTTER_ANDROID],
+)
+
+flutter_integration_test(
+    name = "permissions_ungranted",
+    src = "//integration_test:permissions_test.dart",
+    app = ":app",
+    dart_defines = {"EXPECT_CAMERA_GRANTED": "false"},
+    platforms = [FLUTTER_ANDROID],
+)
+
 flutter_test_suite(
     name = "tests",
     package = "//:app_test_package",
