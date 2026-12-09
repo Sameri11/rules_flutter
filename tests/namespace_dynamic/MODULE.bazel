@@ -23,6 +23,7 @@ maven.install(
         "https://maven-central.storage-download.googleapis.com/maven2",
         "https://repo1.maven.org/maven2",
     ],
+    use_starlark_android_rules = True,
 )
 maven.install(
     name = "android_ide_common_30_1_3",
@@ -33,6 +34,7 @@ maven.install(
         "https://maven-central.storage-download.googleapis.com/maven2",
         "https://repo1.maven.org/maven2",
     ],
+    use_starlark_android_rules = True,
 )
 use_repo(maven, "android_ide_common_30_1_3", "rules_android_maven")
 

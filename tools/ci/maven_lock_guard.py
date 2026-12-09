@@ -158,7 +158,7 @@ def _scan(root=ROOT, modules=None):
                     start = text.find(body)
                     generated = text.rfind(GENERATED_HEADER, 0, start) >= 0
                     if generated:
-                        # Pinned through the plugins extension; not yet supported.
+                        # Generated segments are owned by the plugins extension; hand-added pins fail their drift guard.
                         continue
                     if re.search(r"\block_file\s*=", body):
                         pins.append((module_name, hub))

@@ -130,8 +130,6 @@ maven.install(
 use_repo(maven, "rules_android_maven", "android_ide_common_30_1_3", "bazel_worker_maven")
 ```
 
-
-
 To use RJE's pinned mode, add a distinct `lock_file` label to each install and
 generate its lock from the root module:
 
