@@ -1,5 +1,4 @@
 common --enable_bzlmod
-build --downloader_config=../.bazelrc.android.downloader
 
 # This module is consumed as an external root, so it imports nothing from a
 # parent checkout: the ruleset modules arrive inside the archive.

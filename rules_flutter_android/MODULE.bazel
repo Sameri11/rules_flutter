@@ -7,7 +7,7 @@ bazel_dep(name = "rules_shell", version = "0.6.1", dev_dependency = True)
 # The core module owns the Flutter SDK and the platform-neutral rules. This
 # module loads only its public surface. The root module's flutter.sdk tag picks
 # the SDK for both.
-bazel_dep(name = "sameri11_rules_flutter_core", version = "0.1.0", repo_name = "rules_flutter_core")
+bazel_dep(name = "sameri11_rules_flutter_core", repo_name = "rules_flutter_core")
 local_path_override(
     module_name = "sameri11_rules_flutter_core",
     path = "../rules_flutter_core",

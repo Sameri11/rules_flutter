@@ -1,2 +1,1 @@
-# Rewrite Maven Central downloads to Google's Central mirror.
 rewrite repo1.maven.org/maven2/(.*) maven-central.storage-download.googleapis.com/maven2/$1

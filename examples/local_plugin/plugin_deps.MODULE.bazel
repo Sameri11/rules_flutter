@@ -22,7 +22,6 @@ maven.install(
         "androidx.window:window-java:1.2.0",
         "com.getkeepsafe.relinker:relinker:1.4.5",
     ],
-    lock_file = "//:flutter_maven_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",

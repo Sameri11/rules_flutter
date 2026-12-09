@@ -37,19 +37,8 @@ use_repo(pub, "pub")
 
 include("//android:config.MODULE.bazel")
 
-rules_jvm_external_maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
-rules_jvm_external_maven.install(
-    name = "rules_android_maven",
-    known_contributing_modules = ["rules_android"],
-    lock_file = "//:rules_android_maven_install.json",
-    repositories = [
-        "https://maven.google.com",
-        "https://maven-central.storage-download.googleapis.com/maven2",
-        "https://repo1.maven.org/maven2",
-    ],
-    use_starlark_android_rules = True,
-)
-rules_jvm_external_maven.install(
+worker_maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+worker_maven.install(
     name = "bazel_worker_maven",
     known_contributing_modules = ["bazel_worker_java"],
     lock_file = "//:bazel_worker_maven_install.json",
@@ -58,4 +47,4 @@ rules_jvm_external_maven.install(
         "https://repo1.maven.org/maven2",
     ],
 )
-use_repo(rules_jvm_external_maven, "bazel_worker_maven", "rules_android_maven")
+use_repo(worker_maven, "bazel_worker_maven")

@@ -44,11 +44,12 @@ maven.install(
     ],
     version_conflict_policy = "pinned",
 )
-use_repo(maven, "android_ide_common_30_1_3", "flutter_maven")
+use_repo(maven, "flutter_maven")
 
 # Try the Central mirror before Central for rules_android's own installs.
 maven.install(
     name = "rules_android_maven",
+    known_contributing_modules = ["rules_android"],
     lock_file = "//:rules_android_maven_install.json",
     repositories = [
         "https://maven.google.com",
@@ -68,3 +69,4 @@ maven.install(
     ],
     use_starlark_android_rules = True,
 )
+use_repo(maven, "android_ide_common_30_1_3", "rules_android_maven")
