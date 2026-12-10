@@ -1,5 +1,7 @@
 """Android-specific engine library selection."""
 
+visibility(["//flutter"])
+
 def _android_engine_libs_impl(ctx):
     return [DefaultInfo(files = depset([
         f
