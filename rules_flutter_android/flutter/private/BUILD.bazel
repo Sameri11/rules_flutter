@@ -34,6 +34,10 @@ exports_files(
     ],
     visibility = ["//visibility:public"],
 )
+exports_files(
+    ["engine_libs.bzl"],
+    visibility = ["//flutter:__pkg__"],
+)
 
 # Attribute defaults of rules defined under //flutter. Those rules are
 # instantiated in consumer packages, so //flutter:__subpackages__ is enough.

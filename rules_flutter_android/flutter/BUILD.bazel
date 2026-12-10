@@ -1,4 +1,5 @@
 load("//flutter:native_build_env.bzl", "native_build_env")
+load("//flutter/private:engine_libs.bzl", "android_engine_libs")
 load("//flutter/private:target_toolchains.bzl", "flutter_android_target_toolchains")
 
 package(default_visibility = ["//visibility:public"])
@@ -94,32 +95,32 @@ config_setting(
     visibility = ["//visibility:private"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_arm64_v8a_release",
     srcs = ["@flutter_android_engine_arm64_v8a_release//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_arm64_v8a_debug",
     srcs = ["@flutter_android_engine_arm64_v8a_debug//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_x86_64_release",
     srcs = ["@flutter_android_engine_x86_64_release//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_x86_64_debug",
     srcs = ["@flutter_android_engine_x86_64_debug//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_armeabi_v7a_release",
     srcs = ["@flutter_android_engine_armeabi_v7a_release//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_armeabi_v7a_debug",
     srcs = ["@flutter_android_engine_armeabi_v7a_debug//:files"],
 )
