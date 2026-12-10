@@ -18,12 +18,12 @@ filegroup(
 # The embedding belongs to this ruleset; consumers need not import the repos.
 filegroup(
     name = "embedding_jar_debug",
-    srcs = ["@flutter_embedding_debug//jar:file"],
+    srcs = ["@flutter_android_embedding_debug//:file"],
 )
 
 filegroup(
     name = "embedding_jar_release",
-    srcs = ["@flutter_embedding_release//jar:file"],
+    srcs = ["@flutter_android_embedding_release//:file"],
 )
 
 filegroup(
@@ -96,32 +96,32 @@ config_setting(
 
 filegroup(
     name = "engine_libs_arm64_v8a_release",
-    srcs = ["@flutter_engine_arm64_v8a_release//jar:libs"],
+    srcs = ["@flutter_android_engine_arm64_v8a_release//:shared_libraries"],
 )
 
 filegroup(
     name = "engine_libs_arm64_v8a_debug",
-    srcs = ["@flutter_engine_arm64_v8a_debug//jar:libs"],
+    srcs = ["@flutter_android_engine_arm64_v8a_debug//:shared_libraries"],
 )
 
 filegroup(
     name = "engine_libs_x86_64_release",
-    srcs = ["@flutter_engine_x86_64_release//jar:libs"],
+    srcs = ["@flutter_android_engine_x86_64_release//:shared_libraries"],
 )
 
 filegroup(
     name = "engine_libs_x86_64_debug",
-    srcs = ["@flutter_engine_x86_64_debug//jar:libs"],
+    srcs = ["@flutter_android_engine_x86_64_debug//:shared_libraries"],
 )
 
 filegroup(
     name = "engine_libs_armeabi_v7a_release",
-    srcs = ["@flutter_engine_armeabi_v7a_release//jar:libs"],
+    srcs = ["@flutter_android_engine_armeabi_v7a_release//:shared_libraries"],
 )
 
 filegroup(
     name = "engine_libs_armeabi_v7a_debug",
-    srcs = ["@flutter_engine_armeabi_v7a_debug//jar:libs"],
+    srcs = ["@flutter_android_engine_armeabi_v7a_debug//:shared_libraries"],
 )
 
 filegroup(

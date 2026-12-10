@@ -16,12 +16,20 @@ load(
     "kt_android_library",
 )
 
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 package(default_visibility = ["//visibility:private"])
 
 alias(
     name = "fake_platform_engine_artifacts",
     actual = "@consumer_fake_platform//:engine_artifact_files",
     visibility = ["//visibility:public"],
+)
+
+sh_test(
+    name = "engine_artifact_file_test",
+    srcs = ["engine_artifact_file_test.sh"],
+    args = ["$(locations @consumer_fake_platform//:small_file_artifact)"],
+    data = ["@consumer_fake_platform//:small_file_artifact"],
 )
 
 flutter_plugin_deps_guards(
