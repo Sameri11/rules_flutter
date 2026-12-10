@@ -321,7 +321,7 @@
     },
     "//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
-        "bzlTransitiveDigest": "/yxtQnWwaf9d5IlAj12Gq/wkCxh4kcSJj9hcWG5YhfE=",
+        "bzlTransitiveDigest": "ZJAUPsAzH5tf4j7OhNiwulzSlnG/Xs3ezZOm8Sc3NQ0=",
         "usagesDigest": "9owEpU8N8w2F4asd++mkiTNLiSzbTw8JI0PGfMv4MyM=",
         "recordedInputs": [
           "REPO_MAPPING:,parity_maven rules_jvm_external++maven+parity_maven",
@@ -462,7 +462,7 @@
     },
     "//flutter/private:target_toolchain_repo.bzl%flutter_android_toolchains": {
       "general": {
-        "bzlTransitiveDigest": "f+HQKYdhsTiGWN9fOTGWwI06Bit41vpC6T/on15xCrk=",
+        "bzlTransitiveDigest": "j1s7WPJmeaovpVcclr/rjup7nzSUzIaOvRvuHybNeVk=",
         "usagesDigest": "X0W+UJfnyCDYkAN+wssgobE3kRonFYUkhzx27KR7fCI=",
         "recordedInputs": [
           "REPO_MAPPING:,platforms platforms",
