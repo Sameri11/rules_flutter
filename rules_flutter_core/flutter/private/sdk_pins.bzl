@@ -331,6 +331,7 @@ def _create_engine_artifact_repos(tags, pins, sdk_tag, failure_message):
 
 def _artifact_file_name(tag):
     return (tag.path or tag.storage_path).split("/")[-1]
+
 def _host_key(module_ctx):
     os_name = module_ctx.os.name.lower()
     os_key = "macos" if os_name.startswith("mac") else "linux" if os_name.startswith("linux") else ""

@@ -52,4 +52,3 @@ engine_artifact_repo = repository_rule(
         "file_name": attr.string(),
     },
 )
-
