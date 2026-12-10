@@ -96,32 +96,32 @@ config_setting(
 
 filegroup(
     name = "engine_libs_arm64_v8a_release",
-    srcs = ["@flutter_android_engine_arm64_v8a_release//:shared_libraries"],
+    srcs = ["@flutter_android_engine_arm64_v8a_release//:files"],
 )
 
 filegroup(
     name = "engine_libs_arm64_v8a_debug",
-    srcs = ["@flutter_android_engine_arm64_v8a_debug//:shared_libraries"],
+    srcs = ["@flutter_android_engine_arm64_v8a_debug//:files"],
 )
 
 filegroup(
     name = "engine_libs_x86_64_release",
-    srcs = ["@flutter_android_engine_x86_64_release//:shared_libraries"],
+    srcs = ["@flutter_android_engine_x86_64_release//:files"],
 )
 
 filegroup(
     name = "engine_libs_x86_64_debug",
-    srcs = ["@flutter_android_engine_x86_64_debug//:shared_libraries"],
+    srcs = ["@flutter_android_engine_x86_64_debug//:files"],
 )
 
 filegroup(
     name = "engine_libs_armeabi_v7a_release",
-    srcs = ["@flutter_android_engine_armeabi_v7a_release//:shared_libraries"],
+    srcs = ["@flutter_android_engine_armeabi_v7a_release//:files"],
 )
 
 filegroup(
     name = "engine_libs_armeabi_v7a_debug",
-    srcs = ["@flutter_android_engine_armeabi_v7a_debug//:shared_libraries"],
+    srcs = ["@flutter_android_engine_armeabi_v7a_debug//:files"],
 )
 
 filegroup(

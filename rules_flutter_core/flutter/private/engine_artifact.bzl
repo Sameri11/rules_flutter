@@ -28,7 +28,6 @@ flutter_sdk_missing(
         )
         ctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
 filegroup(name = "files", srcs = glob(["**"], allow_empty = True))
-filegroup(name = "shared_libraries", srcs = glob(["lib/**/*.so"], allow_empty = True))
 exports_files(glob(["**"], allow_empty = True))
 """)
     else:

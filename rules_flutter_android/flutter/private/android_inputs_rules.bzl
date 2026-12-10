@@ -189,6 +189,8 @@ def _split_native_impl(ctx):
     # The engine is stripped here, as the engine jar was, so the APK carries
     # the same bytes the jar carried.
     for f in ctx.files.engine_libs:
+        if f.extension != "so":
+            continue
         stripped = ctx.actions.declare_file("{}/{}".format(ctx.label.name, f.basename))
         ctx.actions.run(
             executable = cc_toolchain.strip_executable,

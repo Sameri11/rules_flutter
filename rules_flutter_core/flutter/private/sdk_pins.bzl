@@ -315,7 +315,6 @@ def _create_engine_artifact_repos(tags, pins, sdk_tag, failure_message):
                 sha256 = "",
                 failure_message = failure_message,
                 extract = tag.extract,
-                file_name = _artifact_file_name(tag),
             )
         else:
             urls = sdk_tag.urls.get(name, [pin["url"]])
@@ -326,11 +325,9 @@ def _create_engine_artifact_repos(tags, pins, sdk_tag, failure_message):
                 urls = urls,
                 sha256 = sdk_tag.sha256.get(name, pin["sha256"]),
                 extract = tag.extract,
-                file_name = _artifact_file_name(tag),
+                file_name = pin["url"].split("/")[-1],
             )
 
-def _artifact_file_name(tag):
-    return (tag.path or tag.storage_path).split("/")[-1]
 
 def _host_key(module_ctx):
     os_name = module_ctx.os.name.lower()
