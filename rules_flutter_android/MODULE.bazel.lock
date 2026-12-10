@@ -460,67 +460,6 @@
         }
       }
     },
-    "//flutter/private:embedding_repo.bzl%flutter_android_embedding": {
-      "general": {
-        "bzlTransitiveDigest": "1rUycB7XyOhDdVVL+3WGQn0chQV5pDYB+oR++p5zzKA=",
-        "usagesDigest": "JpFePUNenAgojvGWTEykSWOR1tW+yKsbSwtNkwh8Zis=",
-        "recordedInputs": [
-          "REPO_MAPPING:,flutter_sdk sameri11_rules_flutter_core++flutter+flutter_sdk",
-          "REPO_MAPPING:,platforms platforms",
-          "REPO_MAPPING:,rules_flutter_core sameri11_rules_flutter_core+"
-        ],
-        "generatedRepoSpecs": {
-          "flutter_embedding_release": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_embedding_jar",
-            "attributes": {
-              "mode": "release"
-            }
-          },
-          "flutter_embedding_debug": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_embedding_jar",
-            "attributes": {
-              "mode": "debug"
-            }
-          },
-          "flutter_engine_arm64_v8a_release": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_android_engine_jar",
-            "attributes": {
-              "artifact": "arm64_v8a_release"
-            }
-          },
-          "flutter_engine_arm64_v8a_debug": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_android_engine_jar",
-            "attributes": {
-              "artifact": "arm64_v8a_debug"
-            }
-          },
-          "flutter_engine_x86_64_release": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_android_engine_jar",
-            "attributes": {
-              "artifact": "x86_64_release"
-            }
-          },
-          "flutter_engine_x86_64_debug": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_android_engine_jar",
-            "attributes": {
-              "artifact": "x86_64_debug"
-            }
-          },
-          "flutter_engine_armeabi_v7a_release": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_android_engine_jar",
-            "attributes": {
-              "artifact": "armeabi_v7a_release"
-            }
-          },
-          "flutter_engine_armeabi_v7a_debug": {
-            "repoRuleId": "@@//flutter/private:embedding_repo.bzl%flutter_android_engine_jar",
-            "attributes": {
-              "artifact": "armeabi_v7a_debug"
-            }
-          }
-        }
-      }
-    },
     "//flutter/private:target_toolchain_repo.bzl%flutter_android_toolchains": {
       "general": {
         "bzlTransitiveDigest": "f+HQKYdhsTiGWN9fOTGWwI06Bit41vpC6T/on15xCrk=",
@@ -1072,6 +1011,54 @@
             "path": "android-x64-release/darwin-x64.zip",
             "sha256": "551def834153dde8c1b7d8d10936e9ee45112b0e061835f8a79f59014187502d",
             "url": "https://storage.googleapis.com/flutter_infra_release/flutter/51379e6df48ea8ee7205623b90fe66491cad8df3/android-x64-release/darwin-x64.zip"
+          },
+          "flutter_android_embedding_debug": {
+            "extract": false,
+            "sha256": "1ef71782040c4abeee093c88fb0410414ac8fbf65a7e874f2c647c14f402dccd",
+            "storage_path": "download.flutter.io/io/flutter/flutter_embedding_debug/1.0.0-{engine_content_hash}/flutter_embedding_debug-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/flutter_embedding_debug/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/flutter_embedding_debug-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
+          },
+          "flutter_android_embedding_release": {
+            "extract": false,
+            "sha256": "80e643a0636f8e1fc7269cfc6ae573bdc8e3941251e72b4dce30d6dcd14d4c5b",
+            "storage_path": "download.flutter.io/io/flutter/flutter_embedding_release/1.0.0-{engine_content_hash}/flutter_embedding_release-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/flutter_embedding_release/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/flutter_embedding_release-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
+          },
+          "flutter_android_engine_arm64_v8a_debug": {
+            "extract": true,
+            "sha256": "a1bd1f28b951b2df75f19fea4f01e6c5d8a5a21a8a6ff8640cecfa8dadf431d3",
+            "storage_path": "download.flutter.io/io/flutter/arm64_v8a_debug/1.0.0-{engine_content_hash}/arm64_v8a_debug-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/arm64_v8a_debug/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/arm64_v8a_debug-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
+          },
+          "flutter_android_engine_arm64_v8a_release": {
+            "extract": true,
+            "sha256": "cc4a9cb646284cd2fd08c9eaf13839e7181d944cacc5743956e21c3696db90a6",
+            "storage_path": "download.flutter.io/io/flutter/arm64_v8a_release/1.0.0-{engine_content_hash}/arm64_v8a_release-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/arm64_v8a_release/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/arm64_v8a_release-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
+          },
+          "flutter_android_engine_armeabi_v7a_debug": {
+            "extract": true,
+            "sha256": "214879b9ec67ea59de205f34c0d9953c1830f7441068772ab347152d25f55c7c",
+            "storage_path": "download.flutter.io/io/flutter/armeabi_v7a_debug/1.0.0-{engine_content_hash}/armeabi_v7a_debug-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/armeabi_v7a_debug/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/armeabi_v7a_debug-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
+          },
+          "flutter_android_engine_armeabi_v7a_release": {
+            "extract": true,
+            "sha256": "bed5ccf603d8e6e1b24de41b6ad1b761fd91d34e63c7ef6d889be13dfcaa8d62",
+            "storage_path": "download.flutter.io/io/flutter/armeabi_v7a_release/1.0.0-{engine_content_hash}/armeabi_v7a_release-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/armeabi_v7a_release/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/armeabi_v7a_release-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
+          },
+          "flutter_android_engine_x86_64_debug": {
+            "extract": true,
+            "sha256": "8323843848b5ad3ff416940946b3c7d73299204760403c093e303382978a1ba0",
+            "storage_path": "download.flutter.io/io/flutter/x86_64_debug/1.0.0-{engine_content_hash}/x86_64_debug-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/x86_64_debug/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/x86_64_debug-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
+          },
+          "flutter_android_engine_x86_64_release": {
+            "extract": true,
+            "sha256": "47e4b5745f6aab2b6c004cbd2a5c74d49478ac7493489e5965a0783b713a40f9",
+            "storage_path": "download.flutter.io/io/flutter/x86_64_release/1.0.0-{engine_content_hash}/x86_64_release-1.0.0-{engine_content_hash}.jar",
+            "url": "https://storage.googleapis.com/download.flutter.io/io/flutter/x86_64_release/1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3/x86_64_release-1.0.0-51379e6df48ea8ee7205623b90fe66491cad8df3.jar"
           }
         },
         "engine_content_hash": "51379e6df48ea8ee7205623b90fe66491cad8df3",
