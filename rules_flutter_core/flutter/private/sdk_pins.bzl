@@ -258,16 +258,16 @@ def _engine_artifact_tags(module_ctx):
     tags = {}
     for module in module_ctx.modules:
         for tag in module.tags.engine_artifact:
-            if (
-                not tag.name or
-                not tag.path or
-                tag.path.startswith("/") or
-                ".." in tag.path.split("/")
-            ):
-                fail("flutter.engine_artifact requires a name and a relative path without `..` segments.")
+            if not tag.name:
+                fail("flutter.engine_artifact requires a name.")
+            if bool(tag.path) == bool(tag.storage_path):
+                fail("flutter.engine_artifact requires exactly one of `path` or `storage_path`.")
+            path = tag.path or tag.storage_path
+            if path.startswith("/") or ".." in path.split("/"):
+                fail("flutter.engine_artifact requires a relative path without `..` segments.")
             previous = tags.get(tag.name)
-            if previous and previous.path != tag.path:
-                fail("Conflicting flutter.engine_artifact declarations for name `{}`: `{}` and `{}`.".format(tag.name, previous.path, tag.path))
+            if previous and (previous.path != tag.path or previous.storage_path != tag.storage_path or previous.extract != tag.extract):
+                fail("Conflicting flutter.engine_artifact declarations for name `{}`.".format(tag.name))
             tags[tag.name] = tag
     return tags
 
@@ -277,10 +277,15 @@ def _pin_engine_artifacts(ctx, tags, engine_hash, base_url, existing):
     pending = {}
     uses = {}
     for name, tag in tags.items():
-        url = "{}/flutter/{}/{}".format(_STORAGE, engine_hash, tag.path)
+        path = tag.path or tag.storage_path.replace("{engine_content_hash}", engine_hash)
+        url = "{}/flutter/{}/{}".format(_STORAGE, engine_hash, tag.path) if tag.path else "{}/{}".format(_STORAGE_ROOT, path)
         old_pin = old.get(name, {})
-        sha = old_pin.get("sha256", "") if type(old_pin) == "dict" and old_pin.get("url") == url and old_pin.get("path") == tag.path else ""
-        pins[name] = {"path": tag.path, "url": url, "sha256": sha}
+        if tag.path:
+            sha = old_pin.get("sha256", "") if type(old_pin) == "dict" and old_pin.get("url") == url and old_pin.get("path") == tag.path else ""
+            pins[name] = {"path": tag.path, "url": url, "sha256": sha}
+        else:
+            sha = old_pin.get("sha256", "") if type(old_pin) == "dict" and old_pin.get("url") == url and old_pin.get("storage_path") == tag.storage_path and old_pin.get("extract") == tag.extract else ""
+            pins[name] = {"storage_path": tag.storage_path, "extract": tag.extract, "url": url, "sha256": sha}
         if not sha:
             fetch_url = _mirror_url(url, base_url)
             if fetch_url not in pending:
@@ -301,7 +306,7 @@ def _pin_engine_artifacts(ctx, tags, engine_hash, base_url, existing):
     return pins
 
 def _create_engine_artifact_repos(tags, pins, sdk_tag, failure_message):
-    for name in tags:
+    for name, tag in tags.items():
         pin = pins.get(name)
         if failure_message:
             engine_artifact_repo(
@@ -309,6 +314,7 @@ def _create_engine_artifact_repos(tags, pins, sdk_tag, failure_message):
                 urls = [],
                 sha256 = "",
                 failure_message = failure_message,
+                extract = tag.extract,
             )
         else:
             urls = sdk_tag.urls.get(name, [pin["url"]])
@@ -318,6 +324,8 @@ def _create_engine_artifact_repos(tags, pins, sdk_tag, failure_message):
                 name = name,
                 urls = urls,
                 sha256 = sdk_tag.sha256.get(name, pin["sha256"]),
+                extract = tag.extract,
+                file_name = pin["url"].split("/")[-1],
             )
 
 def _host_key(module_ctx):
@@ -438,7 +446,7 @@ def _flutter_extension_impl(module_ctx):
     return module_ctx.extension_metadata(reproducible = True, facts = {tag.version: pins})
 
 _sdk_tag = tag_class(
-    doc = "Provisions a stable Flutter SDK at version 3.47.0 or newer. `sha256` and `urls` override per-piece pins; `base_url` mirrors Flutter storage URLs. Valid keys are SDK piece names and declared engine artifact names.",
+    doc = "Provisions a stable Flutter SDK at version 3.47.0 or newer. `sha256` and `urls` override SDK-piece and declared engine-artifact pins by name; `base_url` mirrors Flutter storage URLs for both.",
     attrs = {
         "version": attr.string(mandatory = True),
         "sha256": attr.string_dict(doc = "Optional SHA-256 overrides keyed by SDK piece or engine artifact name."),
@@ -449,10 +457,12 @@ _sdk_tag = tag_class(
 )
 
 _engine_artifact_tag = tag_class(
-    doc = "Declares an engine archive repository for a platform ruleset. The path is relative to the engine storage directory for the pinned engine hash.",
+    doc = "Declares a pinned engine artifact repository. Use exactly one of `path` (relative to the engine storage directory) or `storage_path` (relative to Flutter storage with `{engine_content_hash}` substitution). `extract = False` downloads one file exposed as `:file`. `flutter.sdk` overrides apply by artifact name, and `base_url` mirrors storage URLs.",
     attrs = {
         "name": attr.string(mandatory = True, doc = "Repository name imported by the declaring ruleset."),
-        "path": attr.string(mandatory = True, doc = "Archive path relative to the pinned engine hash's storage directory."),
+        "path": attr.string(doc = "Archive path relative to the pinned engine hash's storage directory; mutually exclusive with `storage_path`."),
+        "storage_path": attr.string(doc = "File or archive path relative to Flutter storage; `{engine_content_hash}` is substituted. Mutually exclusive with `path`."),
+        "extract": attr.bool(default = True, doc = "Extract the artifact as an archive, or expose one downloaded file as `:file`."),
     },
 )
 

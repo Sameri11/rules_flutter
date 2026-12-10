@@ -3,3 +3,9 @@ alias(
     actual = "@consumer_fake_engine_artifact//:files",
     visibility = ["//visibility:public"],
 )
+
+alias(
+    name = "small_file_artifact",
+    actual = "@consumer_fake_platform_small_file//:file",
+    visibility = ["//visibility:public"],
+)

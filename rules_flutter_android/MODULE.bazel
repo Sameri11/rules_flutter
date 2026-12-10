@@ -60,17 +60,50 @@ use_repo(
     "flutter_sdk",
 )
 
-flutter_android_embedding = use_extension("//flutter/private:embedding_repo.bzl", "flutter_android_embedding")
+flutter.engine_artifact(
+    name = "flutter_android_embedding_debug",
+    extract = False,
+    storage_path = "download.flutter.io/io/flutter/flutter_embedding_debug/1.0.0-{engine_content_hash}/flutter_embedding_debug-1.0.0-{engine_content_hash}.jar",
+)
+flutter.engine_artifact(
+    name = "flutter_android_embedding_release",
+    extract = False,
+    storage_path = "download.flutter.io/io/flutter/flutter_embedding_release/1.0.0-{engine_content_hash}/flutter_embedding_release-1.0.0-{engine_content_hash}.jar",
+)
+flutter.engine_artifact(
+    name = "flutter_android_engine_arm64_v8a_debug",
+    storage_path = "download.flutter.io/io/flutter/arm64_v8a_debug/1.0.0-{engine_content_hash}/arm64_v8a_debug-1.0.0-{engine_content_hash}.jar",
+)
+flutter.engine_artifact(
+    name = "flutter_android_engine_arm64_v8a_release",
+    storage_path = "download.flutter.io/io/flutter/arm64_v8a_release/1.0.0-{engine_content_hash}/arm64_v8a_release-1.0.0-{engine_content_hash}.jar",
+)
+flutter.engine_artifact(
+    name = "flutter_android_engine_armeabi_v7a_debug",
+    storage_path = "download.flutter.io/io/flutter/armeabi_v7a_debug/1.0.0-{engine_content_hash}/armeabi_v7a_debug-1.0.0-{engine_content_hash}.jar",
+)
+flutter.engine_artifact(
+    name = "flutter_android_engine_armeabi_v7a_release",
+    storage_path = "download.flutter.io/io/flutter/armeabi_v7a_release/1.0.0-{engine_content_hash}/armeabi_v7a_release-1.0.0-{engine_content_hash}.jar",
+)
+flutter.engine_artifact(
+    name = "flutter_android_engine_x86_64_debug",
+    storage_path = "download.flutter.io/io/flutter/x86_64_debug/1.0.0-{engine_content_hash}/x86_64_debug-1.0.0-{engine_content_hash}.jar",
+)
+flutter.engine_artifact(
+    name = "flutter_android_engine_x86_64_release",
+    storage_path = "download.flutter.io/io/flutter/x86_64_release/1.0.0-{engine_content_hash}/x86_64_release-1.0.0-{engine_content_hash}.jar",
+)
 use_repo(
-    flutter_android_embedding,
-    "flutter_embedding_debug",
-    "flutter_embedding_release",
-    "flutter_engine_arm64_v8a_debug",
-    "flutter_engine_arm64_v8a_release",
-    "flutter_engine_armeabi_v7a_debug",
-    "flutter_engine_armeabi_v7a_release",
-    "flutter_engine_x86_64_debug",
-    "flutter_engine_x86_64_release",
+    flutter,
+    "flutter_android_embedding_debug",
+    "flutter_android_embedding_release",
+    "flutter_android_engine_arm64_v8a_debug",
+    "flutter_android_engine_arm64_v8a_release",
+    "flutter_android_engine_armeabi_v7a_debug",
+    "flutter_android_engine_armeabi_v7a_release",
+    "flutter_android_engine_x86_64_debug",
+    "flutter_android_engine_x86_64_release",
 )
 
 flutter_android_toolchains = use_extension("//flutter/private:target_toolchain_repo.bzl", "flutter_android_toolchains")

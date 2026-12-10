@@ -15,6 +15,7 @@ load(
     "@rules_kotlin//kotlin:android.bzl",
     "kt_android_library",
 )
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -22,6 +23,40 @@ alias(
     name = "fake_platform_engine_artifacts",
     actual = "@consumer_fake_platform//:engine_artifact_files",
     visibility = ["//visibility:public"],
+)
+
+sh_test(
+    name = "engine_artifact_file_test",
+    srcs = ["engine_artifact_file_test.sh"],
+    args = ["$(locations @consumer_fake_platform//:small_file_artifact)"],
+    data = ["@consumer_fake_platform//:small_file_artifact"],
+)
+
+sh_test(
+    name = "android_engine_libs_only_so_test",
+    srcs = ["android_engine_libs_only_so_test.sh"],
+    args = [
+        "--arm64-v8a-release",
+        "$(locations @rules_flutter_android//flutter:engine_libs_arm64_v8a_release)",
+        "--arm64-v8a-debug",
+        "$(locations @rules_flutter_android//flutter:engine_libs_arm64_v8a_debug)",
+        "--x86_64-release",
+        "$(locations @rules_flutter_android//flutter:engine_libs_x86_64_release)",
+        "--x86_64-debug",
+        "$(locations @rules_flutter_android//flutter:engine_libs_x86_64_debug)",
+        "--armeabi-v7a-release",
+        "$(locations @rules_flutter_android//flutter:engine_libs_armeabi_v7a_release)",
+        "--armeabi-v7a-debug",
+        "$(locations @rules_flutter_android//flutter:engine_libs_armeabi_v7a_debug)",
+    ],
+    data = [
+        "@rules_flutter_android//flutter:engine_libs_arm64_v8a_debug",
+        "@rules_flutter_android//flutter:engine_libs_arm64_v8a_release",
+        "@rules_flutter_android//flutter:engine_libs_armeabi_v7a_debug",
+        "@rules_flutter_android//flutter:engine_libs_armeabi_v7a_release",
+        "@rules_flutter_android//flutter:engine_libs_x86_64_debug",
+        "@rules_flutter_android//flutter:engine_libs_x86_64_release",
+    ],
 )
 
 flutter_plugin_deps_guards(

@@ -15,3 +15,10 @@ flutter.engine_artifact(
     path = "android-arm64-release/darwin-x64.zip",
 )
 use_repo(flutter, "consumer_fake_engine_artifact")
+
+flutter.engine_artifact(
+    name = "consumer_fake_platform_small_file",
+    extract = False,
+    storage_path = "download.flutter.io/io/flutter/flutter_embedding_debug/1.0.0-{engine_content_hash}/flutter_embedding_debug-1.0.0-{engine_content_hash}.pom",
+)
+use_repo(flutter, "consumer_fake_platform_small_file")

@@ -1,4 +1,5 @@
 load("//flutter:native_build_env.bzl", "native_build_env")
+load("//flutter/private:engine_libs.bzl", "android_engine_libs")
 load("//flutter/private:target_toolchains.bzl", "flutter_android_target_toolchains")
 
 package(default_visibility = ["//visibility:public"])
@@ -18,12 +19,12 @@ filegroup(
 # The embedding belongs to this ruleset; consumers need not import the repos.
 filegroup(
     name = "embedding_jar_debug",
-    srcs = ["@flutter_embedding_debug//jar:file"],
+    srcs = ["@flutter_android_embedding_debug//:file"],
 )
 
 filegroup(
     name = "embedding_jar_release",
-    srcs = ["@flutter_embedding_release//jar:file"],
+    srcs = ["@flutter_android_embedding_release//:file"],
 )
 
 filegroup(
@@ -94,34 +95,34 @@ config_setting(
     visibility = ["//visibility:private"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_arm64_v8a_release",
-    srcs = ["@flutter_engine_arm64_v8a_release//jar:libs"],
+    srcs = ["@flutter_android_engine_arm64_v8a_release//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_arm64_v8a_debug",
-    srcs = ["@flutter_engine_arm64_v8a_debug//jar:libs"],
+    srcs = ["@flutter_android_engine_arm64_v8a_debug//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_x86_64_release",
-    srcs = ["@flutter_engine_x86_64_release//jar:libs"],
+    srcs = ["@flutter_android_engine_x86_64_release//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_x86_64_debug",
-    srcs = ["@flutter_engine_x86_64_debug//jar:libs"],
+    srcs = ["@flutter_android_engine_x86_64_debug//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_armeabi_v7a_release",
-    srcs = ["@flutter_engine_armeabi_v7a_release//jar:libs"],
+    srcs = ["@flutter_android_engine_armeabi_v7a_release//:files"],
 )
 
-filegroup(
+android_engine_libs(
     name = "engine_libs_armeabi_v7a_debug",
-    srcs = ["@flutter_engine_armeabi_v7a_debug//jar:libs"],
+    srcs = ["@flutter_android_engine_armeabi_v7a_debug//:files"],
 )
 
 filegroup(
