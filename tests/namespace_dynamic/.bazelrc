@@ -1,0 +1,2 @@
+common --enable_bzlmod
+build --downloader_config=../.bazelrc.android.downloader

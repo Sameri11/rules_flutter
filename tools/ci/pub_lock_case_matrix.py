@@ -106,7 +106,14 @@ def run_matrix(repo, bazel, logs):
             ignore=shutil.ignore_patterns("bazel-*", ".dart_tool", "build"),
         )
         bazelrc = workspace / ".bazelrc"
-        bazelrc.write_text(bazelrc.read_text().replace("import %workspace%/../../.bazelrc.cache", "import " + str(repo / ".bazelrc.cache")))
+        bazelrc.write_text(
+            bazelrc.read_text()
+            .replace("import %workspace%/../../.bazelrc.cache", "import " + str(repo / ".bazelrc.cache"))
+            .replace(
+                "build --downloader_config=../.bazelrc.android.downloader",
+                "build --downloader_config=" + str(repo / "tests/.bazelrc.android.downloader"),
+            )
+        )
         module = workspace / "MODULE.bazel"
         module.write_text(
             module.read_text()

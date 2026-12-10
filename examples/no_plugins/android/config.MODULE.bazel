@@ -36,6 +36,7 @@ maven.install(
         "androidx.window:window-java:1.2.0",
         "com.getkeepsafe.relinker:relinker:1.4.5",
     ],
+    lock_file = "//:flutter_maven_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",
@@ -49,6 +50,7 @@ use_repo(maven, "flutter_maven")
 maven.install(
     name = "rules_android_maven",
     known_contributing_modules = ["rules_android"],
+    lock_file = "//:rules_android_maven_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",
@@ -59,6 +61,7 @@ maven.install(
 maven.install(
     name = "android_ide_common_30_1_3",
     known_contributing_modules = ["rules_android"],
+    lock_file = "//:android_ide_common_30_1_3_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",
@@ -66,3 +69,4 @@ maven.install(
     ],
     use_starlark_android_rules = True,
 )
+use_repo(maven, "android_ide_common_30_1_3", "rules_android_maven")

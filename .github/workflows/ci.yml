@@ -90,11 +90,13 @@ jobs:
           python3 tools/ci/committed_lock_guard.py --selftest
           python3 tools/ci/matrix_gate.py --selftest
           python3 tools/ci/pub_lock_case_matrix.py --selftest
+          python3 tools/ci/maven_lock_guard.py --selftest
 
       - name: Committed lock portability guard
         run: |
           set -euo pipefail
           python3 tools/ci/committed_lock_guard.py
+          python3 tools/ci/maven_lock_guard.py
 
   stock-flutter:
     name: Stock Flutter oracles

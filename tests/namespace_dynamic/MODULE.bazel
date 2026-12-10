@@ -17,6 +17,7 @@ maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "rules_android_maven",
     known_contributing_modules = ["rules_android"],
+    lock_file = "//:rules_android_maven_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",
@@ -27,6 +28,7 @@ maven.install(
 maven.install(
     name = "android_ide_common_30_1_3",
     known_contributing_modules = ["rules_android"],
+    lock_file = "//:android_ide_common_30_1_3_install.json",
     repositories = [
         "https://maven.google.com",
         "https://maven-central.storage-download.googleapis.com/maven2",
@@ -34,6 +36,19 @@ maven.install(
     ],
     use_starlark_android_rules = True,
 )
+use_repo(maven, "android_ide_common_30_1_3", "rules_android_maven")
+
+worker_maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+worker_maven.install(
+    name = "bazel_worker_maven",
+    known_contributing_modules = ["bazel_worker_java"],
+    lock_file = "//:bazel_worker_maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(worker_maven, "bazel_worker_maven")
 
 android_ndk = use_extension("@rules_flutter_android//flutter:extensions.bzl", "android_ndk")
 use_repo(android_ndk, "androidndk", "androidndk_cmake")

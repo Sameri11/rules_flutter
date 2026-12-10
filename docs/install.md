@@ -89,3 +89,80 @@ sources in `path_deps`.
 See [`tests/archive_consumer`](../tests/archive_consumer/) for the full checked
 configuration and [the Android app guide](android-app.md) for the current API
 and build target setup.
+
+## Maven mirrors and pinning
+
+Maven repository choices belong in the consumer's root `MODULE.bazel`. A
+same-name root install for dependencies such as `rules_android_maven` replaces
+the merged repository list. Put the mirror first and retain the original
+repository as fallback:
+
+```starlark
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    name = "rules_android_maven",
+    known_contributing_modules = ["rules_android"],
+    repositories = [
+        "https://maven.google.com",
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+    use_starlark_android_rules = True,
+)
+maven.install(
+    name = "android_ide_common_30_1_3",
+    known_contributing_modules = ["rules_android"],
+    repositories = [
+        "https://maven.google.com",
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+    use_starlark_android_rules = True,
+)
+maven.install(
+    name = "bazel_worker_maven",
+    known_contributing_modules = ["bazel_worker_java"],
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(maven, "rules_android_maven", "android_ide_common_30_1_3", "bazel_worker_maven")
+```
+
+To use RJE's pinned mode, add a distinct `lock_file` label to each install and
+generate its lock from the root module:
+
+```starlark
+lock_file = "//:bazel_worker_maven_install.json",
+```
+
+```sh
+REPIN=1 bazel run @bazel_worker_maven//:pin
+```
+
+Repeat with each hub's repository name and lock file. Before the first pin,
+create an empty file at each `lock_file` path (for example, run
+`touch bazel_worker_maven_install.json` for the label above).
+
+Review and commit the generated files; RJE fails when a pin is stale. A lock
+belongs on the root module's tag: adding a non-dev lock to a dependency module
+can affect its consumers.
+
+An optional downloader rewrite can also redirect Bazel HTTP downloads from
+Maven Central's `repo1` host. Add this to a downloader config file:
+
+```text
+rewrite repo1.maven.org/maven2/(.*) maven-central.storage-download.googleapis.com/maven2/$1
+```
+
+Import the config from the consumer's `.bazelrc`:
+
+```text
+build --downloader_config=.bazelrc.maven-downloader
+```
+
+Bazel resolves this path relative to the workspace root. The rewrite affects
+Bazel's downloader, including `http_file`; it does not redirect coursier
+requests. These mirror and pin settings are optional recommendations, not a
+change required by the rules.

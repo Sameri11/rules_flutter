@@ -1,6 +1,7 @@
 common --enable_bzlmod
 
 import %workspace%/../../.bazelrc.cache
+build --downloader_config=../.bazelrc.android.downloader
 
 # This consumer fixture requires JDK 17 and does not inherit the root Android
 # configuration. It also requires `ANDROID_NDK_HOME`; documented commands
