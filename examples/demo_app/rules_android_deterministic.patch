@@ -1,0 +1,35 @@
+--- a/src/tools/java/com/google/devtools/build/android/r8/BUILD
++++ b/src/tools/java/com/google/devtools/build/android/r8/BUILD
+@@ -80,0 +80,5 @@
++config_setting(
++    name = "r8_deterministic_debugging",
++    values = {"define": "rules_android_r8_deterministic=1"},
++)
++
+@@ -80,9 +85,19 @@
+ java_binary(
+     name = "desugar",
+-    jvm_flags = [
+-        # b/71513487
+-        "-XX:+TieredCompilation",
+-        "-XX:TieredStopAtLevel=1",
+-        "-Xms8g",
+-        "-Xmx8g",
+-    ],
++    jvm_flags = select({
++        ":r8_deterministic_debugging": [
++            "-Dcom.android.tools.r8.deterministicdebugging=1",
++            # b/71513487
++            "-XX:+TieredCompilation",
++            "-XX:TieredStopAtLevel=1",
++            "-Xms8g",
++            "-Xmx8g",
++        ],
++        "//conditions:default": [
++            # b/71513487
++            "-XX:+TieredCompilation",
++            "-XX:TieredStopAtLevel=1",
++            "-Xms8g",
++            "-Xmx8g",
++        ],
++    }),

@@ -1,0 +1,5 @@
+--- a/src/tools/java/com/google/devtools/build/android/r8/desugar/OutputConsumer.java
++++ b/src/tools/java/com/google/devtools/build/android/r8/desugar/OutputConsumer.java
+@@ -231,1 +231,1 @@
+-  public void accept(ByteDataView data, String descriptor, DiagnosticsHandler handler) {
++  public synchronized void accept(ByteDataView data, String descriptor, DiagnosticsHandler handler) {
