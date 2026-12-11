@@ -1,2 +1,7 @@
 common --enable_bzlmod
 build --downloader_config=../.bazelrc.android.downloader
+# Desugar writes nondeterministic META-INF/desugar_deps without this R8
+# property, breaking remote-cache reuse. Remove once a rules_android release
+# produces stable Desugar output without it. Related:
+# https://github.com/bazelbuild/rules_android/issues/610
+build --host_jvmopt=-Dcom.android.tools.r8.deterministicdebugging=1
