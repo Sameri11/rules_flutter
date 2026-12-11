@@ -6,10 +6,7 @@ module(
 single_version_override(
     module_name = "rules_android",
     patch_strip = 1,
-    patches = [
-        "//:rules_android_deterministic.patch",
-        "//:rules_android_synchronized.patch",
-    ],
+    patches = ["//:rules_android_deterministic.patch"],
 )
 
 # macOS host C/C++ (protoc, the CMake plugin's make bootstrap) must use
