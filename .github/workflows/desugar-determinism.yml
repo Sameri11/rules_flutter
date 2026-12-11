@@ -41,14 +41,16 @@ jobs:
               fi
               log="$evidence/$arm-$run.exec.json"
               bazel build //android/app:demo_app "${args[@]}" --execution_log_json_file="$log"
-              for spec in 'window:androidx_window_window' 'coroutines:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm'; do
+              for spec in 'window:androidx_window_window:sdk-23classes_and_libs_merged.jar_desugared.jar' 'coroutines:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm:sdk-23processed_kotlinx-coroutines-core-jvm-1.7.1.jar_desugared.jar'; do
                 target="${spec%%:*}"
-                token="${spec#*:}"
-                mapfile -t jars < <(find -L bazel-out -type f -name '*desugared.jar' -path "*$token*" -print)
-                [[ ${#jars[@]} -eq 1 ]] || { printf 'expected one jar for %s, found %s\n' "$token" "${#jars[@]}" >&2; exit 1; }
+                remainder="${spec#*:}"
+                token="${remainder%%:*}"
+                filename="${remainder#*:}"
+                mapfile -t jars < <(find -L bazel-out -type f -name "$filename" -path "*$token*" -print)
+                [[ ${#jars[@]} -eq 1 ]] || { printf 'expected one jar for %s, found %s\n' "$filename" "${#jars[@]}" >&2; exit 1; }
                 digest="$(shasum -a 256 "${jars[0]}" | awk '{print $1}')"
-                action_material="$(jq -cS --arg token "$token" 'select((.commandArgs | join(" ") | contains($token))) | {commandArgs,environmentVariables,inputs,outputs}' "$log")"
-                [[ -n "$action_material" ]] || { echo "missing execution-log action for $token" >&2; exit 1; }
+                action_material="$(jq -cS --arg filename "$filename" 'select((.commandArgs | join(" ") | contains($filename))) | {commandArgs,environmentVariables,inputs,outputs}' "$log")"
+                [[ -n "$action_material" ]] || { echo "missing execution-log action for $filename" >&2; exit 1; }
                 action_sha="$(printf '%s' "$action_material" | shasum -a 256 | awk '{print $1}')"
                 printf '%s\t%s\t%s\t%s\t%s\n' "$arm" "$run" "$target" "$digest" "$action_sha" >> "$evidence/digests.tsv"
                 key="$arm:$target"
