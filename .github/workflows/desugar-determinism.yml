@@ -44,7 +44,7 @@ jobs:
               for spec in 'window:androidx_window_window' 'coroutines:org_jetbrains_kotlinx_kotlinx_coroutines_core_jvm'; do
                 target="${spec%%:*}"
                 token="${spec#*:}"
-                mapfile -t jars < <(find bazel-out -type f -name '*desugared.jar' -path "*$token*" -print)
+                mapfile -t jars < <(find -L bazel-out -type f -name '*desugared.jar' -path "*$token*" -print)
                 [[ ${#jars[@]} -eq 1 ]] || { printf 'expected one jar for %s, found %s\n' "$token" "${#jars[@]}" >&2; exit 1; }
                 digest="$(shasum -a 256 "${jars[0]}" | awk '{print $1}')"
                 action_material="$(jq -cS --arg token "$token" 'select((.commandArgs | join(" ") | contains($token))) | {commandArgs,environmentVariables,inputs,outputs}' "$log")"
