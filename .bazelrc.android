@@ -7,6 +7,12 @@ build:android --merge_android_manifest_permissions
 build:android --tool_java_language_version=17 --tool_java_runtime_version=remotejdk_17
 build:android --java_language_version=17 --java_runtime_version=remotejdk_17
 
+# Desugar writes nondeterministic META-INF/desugar_deps without this R8
+# property, breaking remote-cache reuse. Remove once a rules_android release
+# produces stable Desugar output without it. Related:
+# https://github.com/bazelbuild/rules_android/issues/610
+build:android --host_jvmopt=-Dcom.android.tools.r8.deterministicdebugging=1
+
 build:android --downloader_config=../.bazelrc.android.downloader
 
 # Forward the NDK to repository rules. NDK 28+ supports 16 KB pages.

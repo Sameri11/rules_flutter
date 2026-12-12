@@ -9,3 +9,8 @@ build --downloader_config=../.bazelrc.android.downloader
 build --merge_android_manifest_permissions
 build --tool_java_language_version=17 --tool_java_runtime_version=remotejdk_17
 build --java_language_version=17 --java_runtime_version=remotejdk_17
+# Desugar writes nondeterministic META-INF/desugar_deps without this R8
+# property, breaking remote-cache reuse. Remove once a rules_android release
+# produces stable Desugar output without it. Related:
+# https://github.com/bazelbuild/rules_android/issues/610
+build --host_jvmopt=-Dcom.android.tools.r8.deterministicdebugging=1
