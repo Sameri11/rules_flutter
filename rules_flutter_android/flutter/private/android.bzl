@@ -22,7 +22,8 @@ android_assets_platform_transition = transition(
 
 def _inputs_bundle_impl(ctx):
     (core,) = ctx.attr.core
-    src = core[FlutterArtifactInfo].assets
+    artifact = core[FlutterArtifactInfo]
+    src = artifact.kernel_free_assets
     out = ctx.actions.declare_directory(ctx.label.name + "/flutter_assets")
     ctx.actions.run_shell(
         outputs = [out],
@@ -31,10 +32,10 @@ def _inputs_bundle_impl(ctx):
         mnemonic = "FlutterAssetCopy",
         progress_message = "Copying the Flutter assets of %{label}",
     )
-    result = [DefaultInfo(files = depset([out]))]
-    if FlutterRunSourcesInfo in core:
-        result.append(core[FlutterRunSourcesInfo])
-    return result
+    return [
+        DefaultInfo(files = depset([out])),
+        OutputGroupInfo(kernel = depset([artifact.kernel]) if artifact.kernel != None else depset()),
+    ] + ([core[FlutterRunSourcesInfo]] if FlutterRunSourcesInfo in core else [])
 
 _inputs_bundle = rule(
     implementation = _inputs_bundle_impl,
