@@ -1,4 +1,5 @@
 """Android manifest and asset-path helpers used by composed app targets."""
+load("@rules_android//providers:providers.bzl", "ApkInfo")
 
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterPubspecInfo")
 load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo")

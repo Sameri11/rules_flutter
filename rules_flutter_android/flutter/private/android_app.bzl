@@ -207,8 +207,9 @@ def flutter_android_app(
         })
 
     kwargs.setdefault("nocompress_extensions", _default_nocompress())
+    binary_name = name + "_binary"
     android_binary(
-        name = name,
+        name = binary_name,
         assets = [bundle],
         assets_dir = flutter_assets_dir(assets = bundle),
         manifest = ":" + name + "_manifest",
@@ -217,11 +218,26 @@ def flutter_android_app(
         deps = deps + [inputs_label] + debug_manifest_deps + maven_validation,
         **kwargs
     )
+        name = name,
+        apk = ":" + binary_name + "_unsigned.apk",
+        binary = ":" + binary_name,
+        bundle = inputs_label.same_package_label(inputs_label.name + "_bundle"),
+        debug_key = kwargs.get("debug_key", Label("@rules_android//tools/android:debug_keystore")),
+        debug_signing_keys = kwargs.get("debug_signing_keys", []),
+        debug_signing_lineage_file = kwargs.get("debug_signing_lineage_file"),
+        key_rotation_min_sdk = kwargs.get("key_rotation_min_sdk", ""),
+        tags = internal_tags,
+        visibility = kwargs.get("visibility"),
+        target_compatible_with = select({
+            _MODE_DEBUG: [],
+            _MODE_RELEASE: [_INCOMPATIBLE],
+        }),
+    )
 
     if apk_check:
         flutter_apk_check(
             name = name + "_check_test",
-            binary = ":" + name,
+            binary = ":" + binary_name,
             native = [native_label],
             tags = kwargs.get("tags", []),
             visibility = kwargs.get("visibility"),
@@ -345,8 +361,9 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
         binary_kwargs["visibility"] = visibility
         binary_kwargs["target_compatible_with"] = compatible
         binary_kwargs.setdefault("nocompress_extensions", _default_nocompress())
+        binary_target = target + "_binary"
         android_binary(
-            name = target,
+            name = binary_target,
             assets = [":" + target + "_assets"],
             assets_dir = flutter_assets_dir(":" + target + "_assets"),
             manifest = ":" + stamped,
@@ -355,7 +372,7 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
             deps = app_deps + entry_deps + [inputs_label] + debug_manifest_deps + app_extra_deps,
             **binary_kwargs
         )
-        flutter_apk_check(name = target + "_check_test", binary = ":" + target, native = [native_label], tags = entry_tags, visibility = visibility, testonly = testonly)
+        flutter_apk_check(name = target + "_check_test", binary = ":" + binary_target, native = [native_label], tags = entry_tags, visibility = visibility, testonly = testonly)
 
 def _declare_integration_tests(name, integration_tests, defaults, app_kwargs, manifest_values, test_apps, app_core, inputs, inputs_label, app_manifest, pubspec, resource_files, app_deps, app_extra_deps, debug_manifest_deps, tags, native_label, debug_platforms):
     if "shard_count" in defaults:
@@ -415,7 +432,7 @@ def _declare_integration_tests(name, integration_tests, defaults, app_kwargs, ma
         test_options = options.pop("target_compatible_with", app_kwargs.get("target_compatible_with", []))
         flutter_android_integration_test(
             name = name + "_" + label.name + "_test",
-            apk = ":" + name + "_" + label.name,
+            apk = ":" + name + "_" + label.name + "_binary",
             integration_test = str(label),
             package = manifest_values["applicationId"],
             activity = manifest_values["applicationId"] + ".MainActivity",
