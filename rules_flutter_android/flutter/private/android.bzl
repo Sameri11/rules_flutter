@@ -59,14 +59,10 @@ def _flutter_android_apk_overlay_impl(ctx):
     aligned = ctx.actions.declare_file(ctx.label.name + ".aligned.apk")
     signed = ctx.actions.declare_file(ctx.label.name + ".apk")
     ctx.actions.run_shell(
-        inputs = [ctx.file.apk, kernels[0]],
+        inputs = [ctx.file.apk, kernels[0], ctx.file._add_kernel],
         outputs = [appended],
-        env = {
-            "APK_INPUT": ctx.file.apk.path,
-            "KERNEL_INPUT": kernels[0].path,
-            "APK_OUTPUT": appended.path,
-        },
-        command = "python3 -c 'import os, shutil, zipfile; shutil.copyfile(os.environ[\"APK_INPUT\"], os.environ[\"APK_OUTPUT\"]); z=zipfile.ZipFile(os.environ[\"APK_OUTPUT\"], \"a\"); z.write(os.environ[\"KERNEL_INPUT\"], \"assets/flutter_assets/kernel_blob.bin\", compress_type=zipfile.ZIP_STORED); z.close()'",
+        command = 'exec python3 "$@"',
+        arguments = [ctx.file._add_kernel.path, ctx.file.apk.path, kernels[0].path, appended.path],
         mnemonic = "FlutterApkKernelOverlay",
         progress_message = "Adding the Flutter kernel to %{label}",
     )
@@ -139,6 +135,10 @@ flutter_android_apk_overlay = rule(
         "debug_signing_keys": attr.label_list(allow_files = True),
         "debug_signing_lineage_file": attr.label(allow_single_file = True),
         "key_rotation_min_sdk": attr.string(),
+        "_add_kernel": attr.label(
+            default = "//flutter/private:add_kernel_to_apk.py",
+            allow_single_file = True,
+        ),
     },
     toolchains = [_ANDROID_SDK_TOOLCHAIN],
     fragments = ["android"],

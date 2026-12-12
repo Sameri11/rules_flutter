@@ -39,6 +39,7 @@ exports_files(
 # instantiated in consumer packages, so //flutter:__subpackages__ is enough.
 exports_files(
     [
+        "add_kernel_to_apk.py",
         "check_native_assets.py",
         "inject_version.py",
     ],
