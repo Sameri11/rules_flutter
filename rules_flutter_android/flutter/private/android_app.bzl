@@ -2,15 +2,15 @@
 
 `flutter_android_app` declares the binary and the glue a standard-layout Flutter app
 needs: the version stamp, the resources, the debug manifest, the native libraries
-and debug kernel and snapshot files stored uncompressed, and the APK check. Each default is an
-argument. Variants of one app share an inputs target through `inputs`, so the
-engine strip, the AOT library and the asset copy are built once.
+and debug snapshots stored uncompressed, and the APK check. The kernel is overlaid on the debug APK
+after Android packaging. Each default is an argument. Variants of one app share an inputs target
+through `inputs`, so the engine strip, the AOT library and the asset copy are built once.
 """
 
 load("@rules_android//rules:rules.bzl", "android_binary", "android_library")
 load("@rules_flutter_core//flutter:composition.bzl", "flutter_debug_core")
 load(":abis.bzl", "MIN_SDK")
-load(":android.bzl", "flutter_android_assets", "flutter_android_manifest", "flutter_assets_dir")
+load(":android.bzl", "flutter_android_apk_overlay", "flutter_android_assets", "flutter_android_manifest", "flutter_assets_dir")
 load(":android_inputs_rules.bzl", "flutter_android_inputs")
 load(":apk_check.bzl", "flutter_apk_check")
 load(":integration_test_runner.bzl", "flutter_android_integration_test")
@@ -28,9 +28,8 @@ _MODE_RELEASE = Label("@rules_flutter_core//flutter:mode_release")
 
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 
-# The debug files a Dart edit changes. Stored rather than deflated, so a
-# rebuild copies ~65 MB instead of recompressing it inside resource packaging.
-FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = ["kernel_blob.bin", "isolate_snapshot_data", "vm_snapshot_data"]
+# Debug snapshots remain uncompressed; the JIT kernel is added to the final APK by the overlay.
+FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = ["isolate_snapshot_data", "vm_snapshot_data"]
 
 def _default_nocompress():
     return [".so"] + select({
@@ -218,6 +217,7 @@ def flutter_android_app(
         deps = deps + [inputs_label] + debug_manifest_deps + maven_validation,
         **kwargs
     )
+    flutter_android_apk_overlay(
         name = name,
         apk = ":" + binary_name + "_unsigned.apk",
         binary = ":" + binary_name,

@@ -119,6 +119,7 @@ _flutter_debug_bundle_action = rule(
 def _flutter_debug_core_impl(ctx):
     artifact = ctx.attr.app[FlutterArtifactInfo]
     (assets,) = ctx.files.bundle
+    (kernel,) = ctx.files.kernel
 
     # No libapp: a debug artifact runs its kernel from the bundle.
     return [
@@ -133,6 +134,8 @@ def _flutter_debug_core_impl(ctx):
             aot = None,
             aot_kind = None,
             assets = assets,
+            kernel = kernel,
+            kernel_free_assets = artifact.kernel_free_assets,
         ),
         ctx.attr.app[FlutterPubspecInfo],
     ]
@@ -151,6 +154,7 @@ _flutter_debug_core = rule(
             allow_files = True,
             doc = "The debug bundle: the app's tree with this entrypoint's kernel.",
         ),
+        "kernel": attr.label(mandatory = True, allow_files = True, doc = "The debug kernel of this artifact's entrypoint."),
     },
 )
 
@@ -190,6 +194,7 @@ def flutter_debug_core(name, app, entrypoint, platforms, dart_defines = {}, srcs
 
     bundle_select = {}
 
+    kernel_select = {}
     for platform in platforms:
         kernel = name + "_kernel_" + platform.name
         _flutter_debug_kernel(
@@ -222,11 +227,20 @@ def flutter_debug_core(name, app, entrypoint, platforms, dart_defines = {}, srcs
             **internal
         )
         bundle_select[platform.constraint] = [":" + bundle]
-    bundle_select["//conditions:default"] = [":" + name + "_bundle_" + platforms[0].name]
+        kernel_select[platform.constraint] = [":" + kernel_neutral]
 
+    kernel_select["//conditions:default"] = [":" + name + "_kernel_neutral_" + platforms[0].name]
     native.filegroup(
         name = name + "_bundle",
         srcs = select(bundle_select),
+        tags = tags,
+        testonly = testonly,
+        target_compatible_with = compatible,
+        visibility = kwargs.get("visibility"),
+    )
+    native.filegroup(
+        name = name + "_kernel",
+        srcs = select(kernel_select),
         tags = tags,
         testonly = testonly,
         target_compatible_with = compatible,
@@ -236,6 +250,7 @@ def flutter_debug_core(name, app, entrypoint, platforms, dart_defines = {}, srcs
         name = name,
         app = app,
         bundle = ":" + name + "_bundle",
+        kernel = ":" + name + "_kernel",
         tags = tags,
         target_compatible_with = compatible,
         testonly = testonly,
