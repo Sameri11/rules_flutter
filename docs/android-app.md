@@ -47,6 +47,24 @@ that target as `inputs` to the app rule, and has the native activity depend on
 The app rule also declares `<name>_deployable`, which can be passed to a
 `flutter_run` target in the Flutter package.
 
+For an app declared as `flutter_android_app(name = "app", ...)`, the public
+packaging labels are `:app.apk`, `:app_unsigned.apk`, and `:app_deploy.jar`.
+In debug mode, `:app.apk` is signed and includes the JIT kernel, while
+`:app_unsigned.apk` includes it before zipaligning and signing. In release mode,
+all three labels refer to the existing `android_binary` outputs; release APK
+bytes and signing are unchanged. The macro's underlying `:app_binary` target is
+an implementation detail.
+
+The `:app` target exposes `ApkInfo` with `signed_apk` and `unsigned_apk` set to
+the same kernel-bearing outputs, plus the native-library and output-group
+providers used by Flutter's APK check. It does not forward the other
+`android_binary` providers, such as pre-dex jars, ProGuard mappings,
+instrumentation metadata, feature flags, or baseline profiles. Depend on the
+underlying Android rule directly if a consumer needs those providers.
+
+`bazel run :app` and `bazel mobile-install :app` are unsupported. Use
+`flutter_run` on `:app_deployable` for installation.
+
 An app with no pub plugins can set `plugins = None` on `flutter_android_inputs`.
 For plugin resolution and package-specific Android wiring, see
 [Plugins](plugins.md). Consumers own their Maven dependency installation; do

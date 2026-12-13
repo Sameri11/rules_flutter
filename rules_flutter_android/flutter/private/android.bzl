@@ -1,11 +1,11 @@
 """Android manifest and asset-path helpers used by composed app targets."""
+
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_android//providers:providers.bzl", "AndroidBinaryNativeLibsInfo", "ApkInfo")
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterPubspecInfo")
 load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
-
 
 visibility(["//flutter", "//flutter/private"])
 _ANDROID_DEFAULT_PLATFORM = bazel_platform(ABIS.keys()[0])
@@ -97,9 +97,12 @@ def _flutter_android_apk_overlay_impl(ctx):
                 signing_args.append("--next-signer")
             signing_args.extend(["--ks", key.path, "--ks-pass", "pass:android"])
         signing_args.extend([
-            "--v1-signing-enabled", str(ctx.fragments.android.apk_signing_method_v1).lower(),
-            "--v1-signer-name", "CERT",
-            "--v2-signing-enabled", str(ctx.fragments.android.apk_signing_method_v2).lower(),
+            "--v1-signing-enabled",
+            str(ctx.fragments.android.apk_signing_method_v1).lower(),
+            "--v1-signer-name",
+            "CERT",
+            "--v2-signing-enabled",
+            str(ctx.fragments.android.apk_signing_method_v2).lower(),
         ])
         signing_outputs = [signed]
         if ctx.fragments.android.apk_signing_method_v4 != None:

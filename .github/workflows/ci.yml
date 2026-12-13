@@ -538,6 +538,17 @@ jobs:
             --golden tools/ci/example_hashes_${{ matrix.os == 'ubuntu-latest' && 'linux' || 'macos' }}.txt \
             2>&1 | tee bazel_example_hash_${{ matrix.example.name }}.log
 
+      - name: Android signing command guard
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app_debug'
+        working-directory: examples/demo_app
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/android_signing_guard.py --selftest
+          python3 ../../tools/ci/android_signing_guard.py --target //android/app:demo_app \
+            --bazel-arg=-c --bazel-arg=fastbuild \
+            --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
+            --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }}
+
       - name: Build and check debug test APKs
         if: matrix.example.name == 'no_plugins' || matrix.example.name == 'pub_plugins'
         working-directory: ${{ matrix.example.directory }}

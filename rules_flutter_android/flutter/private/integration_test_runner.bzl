@@ -1,7 +1,6 @@
 """Dart host runner for Android integration-test APKs."""
 
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterIntegrationTestInfo")
-
 load(":android.bzl", "android_assets_platform_transition")
 
 _TOOLCHAIN = "@rules_flutter_core//flutter:toolchain_type"
