@@ -249,7 +249,7 @@ jobs:
               --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
               --bazel-arg=--repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
               --bazel-arg=--android_platforms=@rules_android//:arm64-v8a \
-              --app-core //:app_core --app-apk "//:$apk" --test "//:$apk=//:app_core_jit_kernel"
+              --app-core //:app_core --app-apk "//:$apk" --test "//:$apk=//:app_core_jit_kernel_neutral_android"
           done
           python3 ../../tools/ci/plugin_graph_guard.py --selftest
           python3 ../../tools/ci/plugin_graph_guard.py
@@ -572,15 +572,15 @@ jobs:
             runners=(//android/app:no_plugins_integration_pass_test //android/app:no_plugins_integration_fail_test //android/app:no_plugins_integration_lifecycle_test //android/app:no_plugins_integration_timeout_test //android/app:no_plugins_integration_crash_test //android/app:no_plugins_integration_deadline_test)
             bazel build "${common[@]}" //android/app:no_plugins "${tests[@]}" "${checks[@]}" "${runners[@]}"
             python3 ../../tools/ci/test_apk_kernel_check.py --bazel-arg=-c --bazel-arg=fastbuild --bazel-arg=--@rules_flutter_core//flutter:mode=debug --app-core //:core --app-apk //android/app:no_plugins \
-              --test //android/app:no_plugins_smoke=//android/app:no_plugins_smoke_core_kernel_android \
-              --test //android/app:no_plugins_prebuilt=//integration_test:prebuilt_core_kernel_android \
-              --test //android/app:no_plugins_suffix=//android/app:no_plugins_suffix_core_kernel_android \
-              --test //android/app:no_plugins_flutter_activity=//android/app:no_plugins_flutter_activity_core_kernel_android
+              --test //android/app:no_plugins_smoke=//android/app:no_plugins_smoke_core_kernel_neutral_android \
+              --test //android/app:no_plugins_prebuilt=//integration_test:prebuilt_core_kernel_neutral_android \
+              --test //android/app:no_plugins_suffix=//android/app:no_plugins_suffix_core_kernel_neutral_android \
+              --test //android/app:no_plugins_flutter_activity=//android/app:no_plugins_flutter_activity_core_kernel_neutral_android
           else
             bazel build "${common[@]}" //android/app:pub_plugins //android/app:pub_plugins_smoke //android/app:pub_plugins_smoke_check_test //android/app:pub_plugins_smoke_integration_test \
               //android/app:permissions //android/app:permissions_permissions_granted_test //android/app:permissions_permissions_ungranted_test
             python3 ../../tools/ci/test_apk_kernel_check.py --bazel-arg=-c --bazel-arg=fastbuild --bazel-arg=--@rules_flutter_core//flutter:mode=debug --app-core //:app --app-apk //android/app:pub_plugins \
-              --test //android/app:pub_plugins_smoke=//android/app:pub_plugins_smoke_core_kernel_android
+              --test //android/app:pub_plugins_smoke=//android/app:pub_plugins_smoke_core_kernel_neutral_android
           fi
 
       # Collect APK execution evidence before test targets populate their outputs.
