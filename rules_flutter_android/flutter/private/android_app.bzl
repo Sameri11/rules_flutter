@@ -217,6 +217,19 @@ def flutter_android_app(
         deps = deps + [inputs_label] + debug_manifest_deps + maven_validation,
         **kwargs
     )
+    flutter_android_apk_overlay(
+        name = name,
+        apk = ":" + binary_name + "_unsigned.apk",
+        binary = ":" + binary_name,
+        bundle = bundle,
+        debug_key = kwargs.get("debug_key", Label("@rules_android//tools/android:debug_keystore")),
+        debug_signing_keys = kwargs.get("debug_signing_keys", []),
+        debug_signing_lineage_file = kwargs.get("debug_signing_lineage_file"),
+        key_rotation_min_sdk = kwargs.get("key_rotation_min_sdk", ""),
+        zipalign_alignment = kwargs.get("zipalign_alignment", 4),
+        tags = internal_tags,
+        visibility = kwargs.get("visibility"),
+    )
 
     if apk_check:
         flutter_apk_check(
@@ -355,6 +368,21 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
             resource_files = entry_resources,
             deps = app_deps + entry_deps + [inputs_label] + debug_manifest_deps + app_extra_deps,
             **binary_kwargs
+        )
+        flutter_android_apk_overlay(
+            name = target,
+            apk = ":" + binary_target + "_unsigned.apk",
+            binary = ":" + binary_target,
+            bundle = ":" + target + "_assets",
+            debug_key = binary_kwargs.get("debug_key", Label("@rules_android//tools/android:debug_keystore")),
+            debug_signing_keys = binary_kwargs.get("debug_signing_keys", []),
+            debug_signing_lineage_file = binary_kwargs.get("debug_signing_lineage_file"),
+            key_rotation_min_sdk = binary_kwargs.get("key_rotation_min_sdk", ""),
+            zipalign_alignment = binary_kwargs.get("zipalign_alignment", 4),
+            tags = entry_tags,
+            visibility = visibility,
+            testonly = testonly,
+            target_compatible_with = compatible,
         )
         flutter_apk_check(name = target + "_check_test", binary = ":" + target, native = [native_label], tags = entry_tags, visibility = visibility, testonly = testonly)
 

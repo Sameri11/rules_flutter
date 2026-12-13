@@ -1,4 +1,10 @@
 """Android manifest and asset-path helpers used by composed app targets."""
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@rules_android//providers:providers.bzl", "AndroidBinaryNativeLibsInfo", "ApkInfo")
+load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterPubspecInfo")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo")
+load("//flutter:abis.bzl", "ABIS")
+load("//flutter/private:abis.bzl", "bazel_platform")
 
 
 visibility(["//flutter"])
@@ -41,6 +47,123 @@ _inputs_bundle = rule(
 
 # Keep the private binding so this remains a rule kind, not a macro or alias.
 flutter_android_assets = _inputs_bundle
+
+_ANDROID_SDK_TOOLCHAIN = Label("@rules_android//toolchains/android_sdk:toolchain_type")
+
+def _flutter_android_apk_overlay_impl(ctx):
+    apk_info = ctx.attr.binary[ApkInfo]
+    signed = ctx.outputs.signed_apk
+    unsigned = ctx.outputs.unsigned_apk
+    deploy_jar = ctx.outputs.deploy_jar
+    mode = ctx.attr._mode[BuildSettingInfo].value
+
+    if mode == "release":
+        ctx.actions.symlink(output = signed, target_file = apk_info.signed_apk)
+        ctx.actions.symlink(output = unsigned, target_file = apk_info.unsigned_apk)
+        ctx.actions.symlink(output = deploy_jar, target_file = apk_info.deploy_jar)
+    else:
+        kernels = ctx.attr.bundle[OutputGroupInfo].kernel.to_list()
+        if len(kernels) != 1:
+            fail("{}: APK kernel overlay requires exactly one debug kernel".format(ctx.label))
+
+        sdk = ctx.toolchains[_ANDROID_SDK_TOOLCHAIN].android_sdk_info
+        aligned = ctx.actions.declare_file(ctx.label.name + ".aligned.apk")
+        ctx.actions.run_shell(
+            inputs = [ctx.file.apk, kernels[0], ctx.file._add_kernel],
+            outputs = [unsigned],
+            command = 'exec python3 "$@"',
+            arguments = [ctx.file._add_kernel.path, ctx.file.apk.path, kernels[0].path, unsigned.path],
+            mnemonic = "FlutterApkKernelOverlay",
+            progress_message = "Adding the Flutter kernel to %{label}",
+        )
+        ctx.actions.run(
+            executable = sdk.zip_align,
+            inputs = [unsigned],
+            outputs = [aligned],
+            arguments = ["-P", "16", str(ctx.attr.zipalign_alignment), unsigned.path, aligned.path],
+            mnemonic = "AndroidZipAlign",
+            progress_message = "Zipaligning %{label}",
+        )
+
+        signing_keys = ctx.files.debug_signing_keys or ([ctx.file.debug_key] if ctx.file.debug_key else [])
+        signing_inputs = [aligned] + signing_keys
+        signing_args = ["sign", "--alignment-preserved", "true"]
+        if ctx.file.debug_signing_lineage_file:
+            signing_inputs.append(ctx.file.debug_signing_lineage_file)
+            signing_args.extend(["--lineage", ctx.file.debug_signing_lineage_file.path])
+        for index, key in enumerate(signing_keys):
+            if index:
+                signing_args.append("--next-signer")
+            signing_args.extend(["--ks", key.path, "--ks-pass", "pass:android"])
+        signing_args.extend([
+            "--v1-signing-enabled", str(ctx.fragments.android.apk_signing_method_v1).lower(),
+            "--v1-signer-name", "CERT",
+            "--v2-signing-enabled", str(ctx.fragments.android.apk_signing_method_v2).lower(),
+        ])
+        signing_outputs = [signed]
+        if ctx.fragments.android.apk_signing_method_v4 != None:
+            signing_args.extend(["--v4-signing-enabled", str(ctx.fragments.android.apk_signing_method_v4).lower()])
+            if ctx.fragments.android.apk_signing_method_v4:
+                idsig = ctx.actions.declare_file(signed.basename + ".idsig")
+                signing_outputs.append(idsig)
+        if ctx.attr.key_rotation_min_sdk:
+            signing_args.extend(["--rotation-min-sdk-version", ctx.attr.key_rotation_min_sdk])
+        signing_args.extend(["--out", signed.path, aligned.path])
+        ctx.actions.run(
+            executable = sdk.apk_signer,
+            inputs = signing_inputs,
+            outputs = signing_outputs,
+            arguments = signing_args,
+            mnemonic = "ApkSignerTool",
+            progress_message = "Signing %{label}",
+        )
+        ctx.actions.symlink(output = deploy_jar, target_file = apk_info.deploy_jar)
+
+    return [
+        DefaultInfo(files = depset([signed, unsigned, deploy_jar])),
+        ApkInfo(
+            signed_apk = signed,
+            unsigned_apk = unsigned,
+            deploy_jar = apk_info.deploy_jar,
+            coverage_metadata = apk_info.coverage_metadata,
+            signing_keys = apk_info.signing_keys,
+            signing_lineage = apk_info.signing_lineage,
+            signing_min_v3_rotation_api_version = apk_info.signing_min_v3_rotation_api_version,
+            keystore = apk_info.keystore,
+        ),
+        ctx.attr.binary[AndroidBinaryNativeLibsInfo],
+        ctx.attr.binary[OutputGroupInfo],
+    ]
+
+flutter_android_apk_overlay = rule(
+    implementation = _flutter_android_apk_overlay_impl,
+    attrs = {
+        "apk": attr.label(mandatory = True, allow_single_file = [".apk"]),
+        "bundle": attr.label(mandatory = True),
+        "binary": attr.label(mandatory = True, providers = [ApkInfo, AndroidBinaryNativeLibsInfo]),
+        "debug_key": attr.label(
+            default = Label("@rules_android//tools/android:debug_keystore"),
+            allow_single_file = True,
+            cfg = "exec",
+        ),
+        "debug_signing_keys": attr.label_list(allow_files = True),
+        "debug_signing_lineage_file": attr.label(allow_single_file = True),
+        "key_rotation_min_sdk": attr.string(),
+        "zipalign_alignment": attr.int(default = 4),
+        "_mode": attr.label(default = Label("@rules_flutter_core//flutter:mode"), providers = [BuildSettingInfo]),
+        "_add_kernel": attr.label(
+            default = "//flutter/private:add_kernel_to_apk.py",
+            allow_single_file = True,
+        ),
+    },
+    outputs = {
+        "signed_apk": "%{name}.apk",
+        "unsigned_apk": "%{name}_unsigned.apk",
+        "deploy_jar": "%{name}_deploy.jar",
+    },
+    toolchains = [_ANDROID_SDK_TOOLCHAIN],
+    fragments = ["android"],
+)
 
 def _flutter_android_manifest_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + "/AndroidManifest.xml")

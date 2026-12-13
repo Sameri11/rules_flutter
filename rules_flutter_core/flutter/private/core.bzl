@@ -54,6 +54,8 @@ FlutterArtifactInfo = provider(
         "aot": "The target platform's AOT artifact, or None under debug.",
         "aot_kind": "The platform-declared AOT artifact kind, or None under debug.",
         "assets": "Directory: the flutter_assets bundle with any debug overlay.",
+        "kernel": "The debug JIT kernel, or None under release.",
+        "kernel_free_assets": "Directory: debug assets with snapshots but no kernel, or release assets.",
     },
 )
 
@@ -148,6 +150,24 @@ def assets_bundle_action(ctx, src, kernel_files):
     )
     return out
 
+def _kernel_free_assets_action(ctx, src):
+    """Builds debug assets without the JIT kernel, independently of its action."""
+    toolchain = ctx.toolchains[_TOOLCHAIN].flutter
+    out = ctx.actions.declare_directory(ctx.label.name + "/kernel_free_flutter_assets")
+    ctx.actions.run_shell(
+        outputs = [out],
+        inputs = [src, toolchain.vm_isolate_snapshot, toolchain.isolate_snapshot],
+        command = 'mkdir -p "{out}" && cp -RL "{src}"/. "{out}"/ && rm -f "{out}/kernel_blob.bin" && cp "{vm}" "{out}/vm_snapshot_data" && cp "{iso}" "{out}/isolate_snapshot_data"'.format(
+            out = out.path,
+            src = src.path,
+            vm = toolchain.vm_isolate_snapshot.path,
+            iso = toolchain.isolate_snapshot.path,
+        ),
+        mnemonic = "FlutterKernelFreeAssets",
+        progress_message = "Bundling kernel-free Flutter assets %{label}",
+    )
+    return out
+
 def _assets_bundle_impl(ctx):
     mode = ctx.attr._mode[BuildSettingInfo].value
     (src,) = ctx.files.src
@@ -204,6 +224,16 @@ def _flutter_core_impl(ctx):
             selected.debug,
             ctx.attr.registrant_updater,
         ))
+    kernel_files = ctx.attr.run_sources[DefaultInfo].files.to_list() if mode == "debug" else []
+    if len(kernel_files) > 1:
+        fail("{}: expected at most one JIT kernel, got {}".format(ctx.label, len(kernel_files)))
+    kernel = kernel_files[0] if kernel_files else None
+    if mode == "debug":
+        if kernel == None:
+            fail("{}: debug artifact needs a JIT kernel".format(ctx.label))
+        kernel_free_assets = _kernel_free_assets_action(ctx, mode_free_assets[0])
+    else:
+        kernel_free_assets = assets[0]
     result = [
         DefaultInfo(files = depset(aot_files + [assets[0]])),
         OutputGroupInfo(
@@ -217,6 +247,8 @@ def _flutter_core_impl(ctx):
             aot = aot_files[0] if aot_files else None,
             aot_kind = ctx.attr.aot[0][FlutterAotSnapshotInfo].kind if ctx.attr.aot else None,
             assets = assets[0],
+            kernel = kernel,
+            kernel_free_assets = kernel_free_assets,
         ),
         FlutterCoreInfo(
             package_config = ctx.file.package_config,
@@ -247,7 +279,7 @@ _flutter_core = rule(
         "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True, doc = "The pub hub's :lib, read by a flutter_debug_core's kernel."),
         "srcs": attr.label_list(allow_files = [".dart"], doc = "Dart sources for change detection in a flutter_debug_core's kernel."),
         "path_deps": attr.label_list(allow_files = True, doc = "Sources of path dependencies, as the kernels take them."),
-        "run_sources": attr.label(mandatory = True),
+        "run_sources": attr.label(mandatory = True, providers = [FlutterRunSourcesInfo]),
         "debug_registrant": attr.label(allow_single_file = [".dart"], doc = "The debug registrant, as dart_jit_kernel takes it."),
         "pubspec_lock": attr.label(allow_single_file = True, mandatory = True),
         "lock_project_dir": attr.label(allow_single_file = True, mandatory = True),
