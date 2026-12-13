@@ -183,8 +183,8 @@ android_binary(
         "@rules_flutter_core//flutter:mode_release": [],
     }),
     resource_files = [],
-    deps = [":hand_wired_inputs"],
     tags = ["manual"],
+    deps = [":hand_wired_inputs"],
 )
 
 android_binary(
@@ -202,8 +202,8 @@ android_binary(
         "@rules_flutter_core//flutter:mode_release": [],
     }),
     resource_files = [],
-    deps = [":hand_wired_inputs"],
     tags = ["manual"],
+    deps = [":hand_wired_inputs"],
 )
 
 flutter_android_kernel_overlay(
@@ -212,6 +212,7 @@ flutter_android_kernel_overlay(
     inputs = ":hand_wired_inputs_kernel_free_bundle",
     tags = ["manual"],
 )
+
 flutter_assets(
     name = "assets",
     assets = [],
