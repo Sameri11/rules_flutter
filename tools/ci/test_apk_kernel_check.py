@@ -97,7 +97,7 @@ def main() -> int:
         app_apk = apk_path(args.bazel, module, args.app_apk, args.bazel_arg)
         if not app_apk.is_file():
             raise RuntimeError("app APK is missing: {}".format(app_apk))
-        app_assets = [path for path in outputs(args.bazel, module, args.app_core, args.bazel_arg) if path.is_dir() and path.name == "flutter_assets"]
+        app_assets = [path for path in outputs(args.bazel, module, args.app_core, args.bazel_arg) if path.name == "flutter_assets"]
         if not app_assets:
             raise RuntimeError("{} has no Flutter asset tree".format(args.app_core))
         app_bundles = {path.relative_to(module).as_posix() for path in app_assets}

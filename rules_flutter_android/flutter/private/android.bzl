@@ -7,7 +7,7 @@ load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
 
 
-visibility(["//flutter"])
+visibility(["//flutter", "//flutter/private"])
 _ANDROID_DEFAULT_PLATFORM = bazel_platform(ABIS.keys()[0])
 
 def _android_assets_platform_transition_impl(settings, _attr):
@@ -62,7 +62,8 @@ def _flutter_android_apk_overlay_impl(ctx):
         ctx.actions.symlink(output = unsigned, target_file = apk_info.unsigned_apk)
         ctx.actions.symlink(output = deploy_jar, target_file = apk_info.deploy_jar)
     else:
-        kernels = ctx.attr.bundle[OutputGroupInfo].kernel.to_list()
+        (bundle,) = ctx.attr.bundle
+        kernels = bundle[OutputGroupInfo].kernel.to_list()
         if len(kernels) != 1:
             fail("{}: APK kernel overlay requires exactly one debug kernel".format(ctx.label))
 
@@ -139,7 +140,7 @@ flutter_android_apk_overlay = rule(
     implementation = _flutter_android_apk_overlay_impl,
     attrs = {
         "apk": attr.label(mandatory = True, allow_single_file = [".apk"]),
-        "bundle": attr.label(mandatory = True),
+        "bundle": attr.label(mandatory = True, cfg = android_assets_platform_transition),
         "binary": attr.label(mandatory = True, providers = [ApkInfo, AndroidBinaryNativeLibsInfo]),
         "debug_key": attr.label(
             default = Label("@rules_android//tools/android:debug_keystore"),
