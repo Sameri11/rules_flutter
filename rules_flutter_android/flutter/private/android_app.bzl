@@ -10,7 +10,7 @@ through `inputs`, so the engine strip, the AOT library and the asset copy are bu
 load("@rules_android//rules:rules.bzl", "android_binary", "android_library")
 load("@rules_flutter_core//flutter:composition.bzl", "flutter_debug_core")
 load(":abis.bzl", "MIN_SDK")
-load(":android.bzl", "flutter_android_apk_overlay", "flutter_android_assets", "flutter_android_manifest", "flutter_assets_dir")
+load(":android.bzl", "flutter_android_assets", "flutter_android_kernel_overlay", "flutter_android_manifest", "flutter_assets_dir")
 load(":android_inputs_rules.bzl", "flutter_android_inputs")
 load(":apk_check.bzl", "flutter_apk_check")
 load(":integration_test_runner.bzl", "flutter_android_integration_test")
@@ -28,7 +28,7 @@ _MODE_RELEASE = Label("@rules_flutter_core//flutter:mode_release")
 
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 
-# Debug snapshots remain uncompressed; the JIT kernel is added to the final APK by the overlay.
+# The overlay adds kernel_blob.bin after Android asset packaging.
 FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = ["isolate_snapshot_data", "vm_snapshot_data"]
 
 def _default_nocompress():
@@ -61,7 +61,7 @@ def flutter_android_app(
         integration_test_defaults = {},
         debug_platforms = None,
         **kwargs):
-    """A stock android_binary `name` with Flutter's defaults for a standard layout.
+    """A Flutter app packaged by android_binary with the standard Android defaults.
 
     Declares `<name>_inputs` from `core` and `plugins` unless `inputs` names an
     existing flutter_android_inputs target. `test_apps` declares debug APKs with
@@ -165,7 +165,7 @@ def flutter_android_app(
         fail("flutter_android_app {}: manifest_values must set `applicationId`. It is the package name the manifest's relative class names resolve against, and nothing here can infer it.".format(name))
 
     inputs_label = native.package_relative_label(inputs)
-    bundle = inputs_label.same_package_label(inputs_label.name + "_bundle")
+    kernel_free_bundle = inputs_label.same_package_label(inputs_label.name + "_kernel_free_bundle")
     native_label = inputs_label.same_package_label(inputs_label.name + "_native")
     pubspec = inputs_label.same_package_label(inputs_label.name + "_pubspec")
 
@@ -207,28 +207,31 @@ def flutter_android_app(
 
     kwargs.setdefault("nocompress_extensions", _default_nocompress())
     binary_name = name + "_binary"
+    binary_kwargs = dict(kwargs)
+    binary_kwargs["tags"] = internal_tags
+    binary_kwargs["visibility"] = ["//visibility:private"]
     android_binary(
         name = binary_name,
-        assets = [bundle],
-        assets_dir = flutter_assets_dir(assets = bundle),
+        assets = [kernel_free_bundle],
+        assets_dir = flutter_assets_dir(assets = kernel_free_bundle),
         manifest = ":" + name + "_manifest",
         manifest_values = values,
         resource_files = resource_files,
         deps = deps + [inputs_label] + debug_manifest_deps + maven_validation,
-        **kwargs
+        **binary_kwargs
     )
-    flutter_android_apk_overlay(
+    flutter_android_kernel_overlay(
         name = name,
-        apk = ":" + binary_name + "_unsigned.apk",
         binary = ":" + binary_name,
-        bundle = bundle,
+        inputs = kernel_free_bundle,
         debug_key = kwargs.get("debug_key", Label("@rules_android//tools/android:debug_keystore")),
         debug_signing_keys = kwargs.get("debug_signing_keys", []),
         debug_signing_lineage_file = kwargs.get("debug_signing_lineage_file"),
         key_rotation_min_sdk = kwargs.get("key_rotation_min_sdk", ""),
         zipalign_alignment = kwargs.get("zipalign_alignment", 4),
-        tags = internal_tags,
+        tags = kwargs.get("tags", []),
         visibility = kwargs.get("visibility"),
+        testonly = kwargs.get("testonly", False),
     )
 
     if apk_check:
@@ -282,7 +285,7 @@ def flutter_android_app(
 def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_manifest, pubspec, manifest_values, resource_files, app_deps, app_extra_deps, debug_manifest_deps, app_kwargs, tags, native_label, debug_platforms):
     reserved = ["debug", "deployable", "inputs", "manifest", "debug_manifest", "maven_repo_check", "check_test", "binary"]
     keys = sorted(test_apps.keys())
-    generated_suffixes = ["_core", "_manifest", "_check_test", "_assets", "_core_kernel", "_core_bundle"]
+    generated_suffixes = ["_core", "_manifest", "_check_test", "_assets", "_kernel_free_assets", "_core_kernel", "_core_bundle"]
     generated_suffixes.extend(["_binary", "_unsigned.apk", "_deploy.jar"])
     for platform in debug_platforms or []:
         generated_suffixes.append("_core_kernel_" + platform.name)
@@ -342,7 +345,7 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
         stamped = target + "_manifest"
         test_tags = _test_tags(entry.get("tags", tags))
         flutter_android_manifest(name = stamped, manifest = entry_manifest, pubspec = pubspec, tags = test_tags)
-        flutter_android_assets(name = target + "_assets", core = test_core, tags = test_tags, testonly = entry.get("testonly", True), visibility = entry.get("visibility", app_kwargs.get("visibility")))
+        flutter_android_assets(name = target + "_assets", core = test_core, kernel_free = True, tags = test_tags, testonly = entry.get("testonly", True), visibility = entry.get("visibility", app_kwargs.get("visibility")))
 
         testonly = entry.pop("testonly", True)
         visibility = entry.pop("visibility", app_kwargs.get("visibility"))
@@ -356,7 +359,7 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
         binary_kwargs.update(entry)
         binary_kwargs["tags"] = entry_tags
         binary_kwargs["testonly"] = testonly
-        binary_kwargs["visibility"] = visibility
+        binary_kwargs["visibility"] = ["//visibility:private"]
         binary_kwargs["target_compatible_with"] = compatible
         binary_kwargs.setdefault("nocompress_extensions", _default_nocompress())
         binary_target = target + "_binary"
@@ -370,11 +373,10 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
             deps = app_deps + entry_deps + [inputs_label] + debug_manifest_deps + app_extra_deps,
             **binary_kwargs
         )
-        flutter_android_apk_overlay(
+        flutter_android_kernel_overlay(
             name = target,
-            apk = ":" + binary_target + "_unsigned.apk",
             binary = ":" + binary_target,
-            bundle = ":" + target + "_assets",
+            inputs = ":" + target + "_assets",
             debug_key = binary_kwargs.get("debug_key", Label("@rules_android//tools/android:debug_keystore")),
             debug_signing_keys = binary_kwargs.get("debug_signing_keys", []),
             debug_signing_lineage_file = binary_kwargs.get("debug_signing_lineage_file"),

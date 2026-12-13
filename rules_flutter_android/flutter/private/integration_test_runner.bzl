@@ -1,7 +1,6 @@
 """Dart host runner for Android integration-test APKs."""
 
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterIntegrationTestInfo")
-load(":android.bzl", "android_assets_platform_transition")
 
 _TOOLCHAIN = "@rules_flutter_core//flutter:toolchain_type"
 
@@ -48,7 +47,7 @@ flutter_android_integration_test = rule(
     test = True,
     attrs = {
         "apk": attr.label(mandatory = True),
-        "integration_test": attr.label(mandatory = True, providers = [FlutterIntegrationTestInfo], cfg = android_assets_platform_transition),
+        "integration_test": attr.label(mandatory = True, providers = [FlutterIntegrationTestInfo]),
         "package": attr.string(mandatory = True),
         "activity": attr.string(mandatory = True),
         "grant_permissions": attr.bool(

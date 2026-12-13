@@ -227,6 +227,7 @@ def flutter_debug_core(name, app, entrypoint, platforms, dart_defines = {}, srcs
             **internal
         )
         bundle_select[platform.constraint] = [":" + bundle]
+        bundle_select["//conditions:default"] = [":" + name + "_bundle_" + platforms[0].name]
         kernel_select[platform.constraint] = [":" + kernel_neutral]
 
     kernel_select["//conditions:default"] = [":" + name + "_kernel_neutral_" + platforms[0].name]

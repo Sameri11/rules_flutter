@@ -240,6 +240,17 @@ jobs:
         run: |
           set -o pipefail
           bazel test --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_test.log
+          kernel_args=(-c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a)
+          bazel build "${kernel_args[@]}" //:inputs_only_apk //:inputs_overlay_apk
+          for apk in inputs_only_apk inputs_overlay_apk; do
+            python3 ../../tools/ci/test_apk_kernel_check.py --hand-wired \
+              --bazel-arg=-c --bazel-arg=fastbuild \
+              --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
+              --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+              --bazel-arg=--repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+              --bazel-arg=--android_platforms=@rules_android//:arm64-v8a \
+              --app-core //:app_core --app-apk "//:$apk" --test "//:$apk=//:app_core"
+          done
           python3 ../../tools/ci/plugin_graph_guard.py --selftest
           python3 ../../tools/ci/plugin_graph_guard.py
           python3 ../../tools/ci/plugin_deps_rejection.py

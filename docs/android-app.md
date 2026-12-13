@@ -51,16 +51,17 @@ For an app declared as `flutter_android_app(name = "app", ...)`, the public
 packaging labels are `:app.apk`, `:app_unsigned.apk`, and `:app_deploy.jar`.
 In debug mode, `:app.apk` is signed and includes the JIT kernel, while
 `:app_unsigned.apk` includes it before zipaligning and signing. In release mode,
-all three labels refer to the existing `android_binary` outputs; release APK
-bytes and signing are unchanged. The macro's underlying `:app_binary` target is
-an implementation detail.
+all three labels are symlinks to the existing `android_binary` outputs; release
+APK bytes and signing are unchanged. The macro's underlying `:app_binary` target
+is private.
 
 The `:app` target exposes `ApkInfo` with `signed_apk` and `unsigned_apk` set to
 the same kernel-bearing outputs, plus the native-library and output-group
 providers used by Flutter's APK check. It does not forward the other
 `android_binary` providers, such as pre-dex jars, ProGuard mappings,
-instrumentation metadata, feature flags, or baseline profiles. Depend on the
-underlying Android rule directly if a consumer needs those providers.
+instrumentation metadata, feature flags, or baseline profiles. Consumers that
+need those providers must declare their own `android_binary` rather than depend
+on the private `:app_binary` implementation target.
 
 `bazel run :app` and `bazel mobile-install :app` are unsupported. Use
 `flutter_run` on `:app_deployable` for installation.
@@ -75,7 +76,16 @@ not copy a generated Maven classpath from an example. See
 
 The convenience Android app rule is optional. A consumer can compose the core
 output groups with stock Android rules, such as `android_binary`, when it needs
-its own packaging graph. The checked
+its own packaging graph. `flutter_android_inputs` declares a full asset tree at
+`:<name>_bundle`, including the debug kernel; a stock `android_binary` using
+that default output remains complete.
+
+To append the kernel after Android asset packaging, declare a
+`flutter_android_kernel_overlay` from
+`@rules_flutter_android//flutter:composition.bzl`. Give `android_binary` the
+`:<name>_kernel_free_bundle` target and give the overlay that target as `inputs`,
+along with the binary target. The overlay's `:app` output has the same APK
+labels and signing attributes as the convenience rule. The checked
 [`tests/consumer/hand_wired_app`](../tests/consumer/hand_wired_app/BUILD.bazel)
 fixture illustrates plugin, Java, and Maven wiring; it is not a complete APK.
 For a composed APK example, see
@@ -85,7 +95,6 @@ The core output groups `flutter_assets` and `flutter_aot` (empty in debug mode)
 are available to hand-wired consumers. Android engine libraries and embedding
 are owned by the Android ruleset. Use its public targets and helpers rather than
 reconstructing or copying generated dependency lists.
-
 ## Existing app configuration notes
 
 - Keep `MainActivity` in the Android app's native source graph and declare its

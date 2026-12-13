@@ -24,7 +24,7 @@ android_assets_platform_transition = transition(
 def _inputs_bundle_impl(ctx):
     (core,) = ctx.attr.core
     artifact = core[FlutterArtifactInfo]
-    src = artifact.kernel_free_assets
+    src = artifact.kernel_free_assets if ctx.attr.kernel_free else artifact.assets
     out = ctx.actions.declare_directory(ctx.label.name + "/flutter_assets")
     ctx.actions.run_shell(
         outputs = [out],
@@ -35,14 +35,18 @@ def _inputs_bundle_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([out])),
-        OutputGroupInfo(kernel = depset([artifact.kernel]) if artifact.kernel != None else depset()),
+        OutputGroupInfo(
+            kernel = depset([artifact.kernel]) if artifact.kernel != None else depset(),
+            kernel_free_assets = depset([out] if ctx.attr.kernel_free else [artifact.kernel_free_assets]),
+        ),
     ] + ([core[FlutterRunSourcesInfo]] if FlutterRunSourcesInfo in core else [])
 
 _inputs_bundle = rule(
     implementation = _inputs_bundle_impl,
-    doc = "The core's flutter_assets tree, copied under this target's name.",
+    doc = "Copies the full Flutter asset tree, or its kernel-free form, under this target's name.",
     attrs = {
         "core": attr.label(mandatory = True, providers = [FlutterArtifactInfo], cfg = android_assets_platform_transition),
+        "kernel_free": attr.bool(),
     },
 )
 
@@ -51,30 +55,32 @@ flutter_android_assets = _inputs_bundle
 
 _ANDROID_SDK_TOOLCHAIN = Label("@rules_android//toolchains/android_sdk:toolchain_type")
 
-def _flutter_android_apk_overlay_impl(ctx):
+def _flutter_android_kernel_overlay_impl(ctx):
     apk_info = ctx.attr.binary[ApkInfo]
     signed = ctx.outputs.signed_apk
     unsigned = ctx.outputs.unsigned_apk
     deploy_jar = ctx.outputs.deploy_jar
     mode = ctx.attr._mode[BuildSettingInfo].value
+    signing_outputs = []
 
     if mode == "release":
         ctx.actions.symlink(output = signed, target_file = apk_info.signed_apk)
         ctx.actions.symlink(output = unsigned, target_file = apk_info.unsigned_apk)
         ctx.actions.symlink(output = deploy_jar, target_file = apk_info.deploy_jar)
     else:
-        (bundle,) = ctx.attr.bundle
-        kernels = bundle[OutputGroupInfo].kernel.to_list()
-        if len(kernels) != 1:
-            fail("{}: APK kernel overlay requires exactly one debug kernel".format(ctx.label))
+        (inputs,) = ctx.attr.inputs
+        kernels = inputs[OutputGroupInfo].kernel.to_list()
+        kernel_free_assets = inputs[OutputGroupInfo].kernel_free_assets.to_list()
+        if len(kernels) != 1 or len(kernel_free_assets) != 1:
+            fail("{}: APK kernel overlay requires one debug kernel and one kernel-free asset tree".format(ctx.label))
 
         sdk = ctx.toolchains[_ANDROID_SDK_TOOLCHAIN].android_sdk_info
         aligned = ctx.actions.declare_file(ctx.label.name + ".aligned.apk")
         ctx.actions.run_shell(
-            inputs = [ctx.file.apk, kernels[0], ctx.file._add_kernel],
+            inputs = [apk_info.unsigned_apk, kernels[0], ctx.file._add_kernel],
             outputs = [unsigned],
             command = 'exec python3 "$@"',
-            arguments = [ctx.file._add_kernel.path, ctx.file.apk.path, kernels[0].path, unsigned.path],
+            arguments = [ctx.file._add_kernel.path, apk_info.unsigned_apk.path, kernels[0].path, unsigned.path],
             mnemonic = "FlutterApkKernelOverlay",
             progress_message = "Adding the Flutter kernel to %{label}",
         )
@@ -125,7 +131,7 @@ def _flutter_android_apk_overlay_impl(ctx):
         ctx.actions.symlink(output = deploy_jar, target_file = apk_info.deploy_jar)
 
     return [
-        DefaultInfo(files = depset([signed, unsigned, deploy_jar])),
+        DefaultInfo(files = depset([signed, unsigned, deploy_jar] + (signing_outputs[1:] if mode != "release" else []))),
         ApkInfo(
             signed_apk = signed,
             unsigned_apk = unsigned,
@@ -140,11 +146,11 @@ def _flutter_android_apk_overlay_impl(ctx):
         ctx.attr.binary[OutputGroupInfo],
     ]
 
-flutter_android_apk_overlay = rule(
-    implementation = _flutter_android_apk_overlay_impl,
+flutter_android_kernel_overlay = rule(
+    implementation = _flutter_android_kernel_overlay_impl,
+    doc = "Adds the Flutter JIT kernel to a kernel-free Android APK.",
     attrs = {
-        "apk": attr.label(mandatory = True, allow_single_file = [".apk"]),
-        "bundle": attr.label(mandatory = True, cfg = android_assets_platform_transition),
+        "inputs": attr.label(mandatory = True, cfg = android_assets_platform_transition),
         "binary": attr.label(mandatory = True, providers = [ApkInfo, AndroidBinaryNativeLibsInfo]),
         "debug_key": attr.label(
             default = Label("@rules_android//tools/android:debug_keystore"),
