@@ -6,8 +6,9 @@ targets may also load composition.bzl; Android macros load from
 """
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_flutter_android//flutter:composition.bzl", "flutter_android_inputs", "flutter_embedding_deps")
-load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app", "flutter_assets", "flutter_native_contribution", "flutter_plugin_deps_guards")
+load("@rules_android//rules:rules.bzl", "android_binary")
+load("@rules_flutter_android//flutter:composition.bzl", "flutter_android_inputs", "flutter_android_kernel_overlay", "flutter_assets_dir", "flutter_embedding_deps")
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", "flutter_android_app", "flutter_assets", "flutter_native_contribution", "flutter_plugin_deps_guards")
 load("@rules_flutter_core//flutter:composition.bzl", "pub_path_deps_check")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_package", "flutter_pubspec", "flutter_test")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
@@ -158,6 +159,58 @@ flutter_core(
     pub = "@pub",
     tags = ["core-test-probe"],
     visibility = ["//visibility:public"],
+)
+
+flutter_android_inputs(
+    name = "hand_wired_inputs",
+    core = ":app_core",
+    plugins = None,
+    tags = ["manual"],
+)
+
+android_binary(
+    name = "inputs_only_apk",
+    assets = [":hand_wired_inputs_bundle"],
+    assets_dir = flutter_assets_dir(assets = ":hand_wired_inputs_bundle"),
+    manifest = "fixtures/AndroidManifest.xml",
+    manifest_values = {
+        "applicationId": "com.example.consumer.inputs_only",
+        "minSdkVersion": "24",
+        "targetSdkVersion": "36",
+    },
+    nocompress_extensions = [".so"] + select({
+        "@rules_flutter_core//flutter:mode_debug": FLUTTER_DEBUG_UNCOMPRESSED_ASSETS,
+        "@rules_flutter_core//flutter:mode_release": [],
+    }),
+    resource_files = [],
+    tags = ["manual"],
+    deps = [":hand_wired_inputs"],
+)
+
+android_binary(
+    name = "inputs_overlay_apk_binary",
+    assets = [":hand_wired_inputs_kernel_free_bundle"],
+    assets_dir = flutter_assets_dir(assets = ":hand_wired_inputs_kernel_free_bundle"),
+    manifest = "fixtures/AndroidManifest.xml",
+    manifest_values = {
+        "applicationId": "com.example.consumer.inputs_overlay",
+        "minSdkVersion": "24",
+        "targetSdkVersion": "36",
+    },
+    nocompress_extensions = [".so"] + select({
+        "@rules_flutter_core//flutter:mode_debug": FLUTTER_DEBUG_UNCOMPRESSED_ASSETS,
+        "@rules_flutter_core//flutter:mode_release": [],
+    }),
+    resource_files = [],
+    tags = ["manual"],
+    deps = [":hand_wired_inputs"],
+)
+
+flutter_android_kernel_overlay(
+    name = "inputs_overlay_apk",
+    binary = ":inputs_overlay_apk_binary",
+    kernel_free_bundle = ":hand_wired_inputs_kernel_free_bundle",
+    tags = ["manual"],
 )
 
 flutter_assets(

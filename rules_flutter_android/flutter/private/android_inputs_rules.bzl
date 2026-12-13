@@ -272,16 +272,17 @@ def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], vi
 
     Args:
       name: the target a consumer lists. Also the prefix of `<name>_registrant`,
-        `<name>_embedding`, `<name>_native`, `<name>_bundle` and `<name>_pubspec`,
-        the core's pubspec alias.
+        `<name>_embedding`, `<name>_native`, `<name>_bundle`,
+        `<name>_kernel_free_bundle` and `<name>_pubspec`, the core's pubspec alias.
       core: the flutter_core target. Its split is selected by the platform.
       plugins: the plugin repository, e.g. `"@flutter_plugins"`, or None for an
         app without plugins.
       maven_repo: optional Maven repository label. With plugins it defaults to
         that project's repository; without plugins it defaults to `@flutter_maven`.
       tags: tags for `<name>`. Each helper gets them plus `manual`.
-      visibility: for `<name>`, `<name>_native`, `<name>_bundle` and `<name>_pubspec`,
-        which a consumer in another package names.
+      visibility: for `<name>`, `<name>_native`, `<name>_bundle`,
+        `<name>_kernel_free_bundle` and `<name>_pubspec`, which a consumer
+        in another package names.
     """
     tags = tags or []
     if plugins != None and not plugins.startswith("@"):
@@ -382,6 +383,13 @@ def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], vi
     flutter_android_assets(
         name = name + "_bundle",
         core = core,
+        tags = helper_tags,
+        visibility = visibility,
+    )
+    flutter_android_assets(
+        name = name + "_kernel_free_bundle",
+        core = core,
+        kernel_free = True,
         tags = helper_tags,
         visibility = visibility,
     )
