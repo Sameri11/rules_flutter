@@ -209,7 +209,7 @@ android_binary(
 flutter_android_kernel_overlay(
     name = "inputs_overlay_apk",
     binary = ":inputs_overlay_apk_binary",
-    inputs = ":hand_wired_inputs_kernel_free_bundle",
+    kernel_free_bundle = ":hand_wired_inputs_kernel_free_bundle",
     tags = ["manual"],
 )
 

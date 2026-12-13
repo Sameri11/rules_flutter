@@ -28,8 +28,7 @@ _MODE_RELEASE = Label("@rules_flutter_core//flutter:mode_release")
 
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 
-# The overlay adds kernel_blob.bin after Android asset packaging.
-FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = ["isolate_snapshot_data", "vm_snapshot_data"]
+FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = ["kernel_blob.bin", "isolate_snapshot_data", "vm_snapshot_data"]
 
 def _default_nocompress():
     return [".so"] + select({
@@ -223,7 +222,7 @@ def flutter_android_app(
     flutter_android_kernel_overlay(
         name = name,
         binary = ":" + binary_name,
-        inputs = kernel_free_bundle,
+        kernel_free_bundle = kernel_free_bundle,
         debug_key = kwargs.get("debug_key", Label("@rules_android//tools/android:debug_keystore")),
         debug_signing_keys = kwargs.get("debug_signing_keys", []),
         debug_signing_lineage_file = kwargs.get("debug_signing_lineage_file"),
@@ -285,7 +284,7 @@ def flutter_android_app(
 def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_manifest, pubspec, manifest_values, resource_files, app_deps, app_extra_deps, debug_manifest_deps, app_kwargs, tags, native_label, debug_platforms):
     reserved = ["debug", "deployable", "inputs", "manifest", "debug_manifest", "maven_repo_check", "check_test", "binary"]
     keys = sorted(test_apps.keys())
-    generated_suffixes = ["_core", "_manifest", "_check_test", "_assets", "_kernel_free_assets", "_core_kernel", "_core_bundle"]
+    generated_suffixes = ["_core", "_manifest", "_check_test", "_assets", "_core_kernel", "_core_bundle"]
     generated_suffixes.extend(["_binary", "_unsigned.apk", "_deploy.jar"])
     for platform in debug_platforms or []:
         generated_suffixes.append("_core_kernel_" + platform.name)
@@ -376,7 +375,7 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
         flutter_android_kernel_overlay(
             name = target,
             binary = ":" + binary_target,
-            inputs = ":" + target + "_assets",
+            kernel_free_bundle = ":" + target + "_assets",
             debug_key = binary_kwargs.get("debug_key", Label("@rules_android//tools/android:debug_keystore")),
             debug_signing_keys = binary_kwargs.get("debug_signing_keys", []),
             debug_signing_lineage_file = binary_kwargs.get("debug_signing_lineage_file"),

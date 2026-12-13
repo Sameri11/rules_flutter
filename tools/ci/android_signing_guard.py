@@ -135,12 +135,12 @@ def main(argv=None):
 
     if args.selftest:
         selftest()
-        if not args.target:
+        if not args.target and not args.binary_target:
             return 0
-    if not args.target:
-        parser.error("--target is required unless --selftest is used")
+    if not args.target or not args.binary_target:
+        parser.error("--target and --binary-target are required unless --selftest is used")
 
-    binary = args.binary_target or args.target + "_binary"
+    binary = args.binary_target
     expression = 'mnemonic("AndroidZipAlign|ApkSignerTool", deps({}))'.format(args.target)
     query = subprocess.run(
         [args.bazel, "aquery", expression, "--output=jsonproto", "--include_commandline", *args.bazel_arg],

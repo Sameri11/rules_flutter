@@ -83,9 +83,13 @@ that default output remains complete.
 To append the kernel after Android asset packaging, declare a
 `flutter_android_kernel_overlay` from
 `@rules_flutter_android//flutter:composition.bzl`. Give `android_binary` the
-`:<name>_kernel_free_bundle` target and give the overlay that target as `inputs`,
-along with the binary target. The overlay's `:app` output has the same APK
-labels and signing attributes as the convenience rule. The checked
+`:<name>_kernel_free_bundle` target as `assets`, then set the overlay's
+`binary` to that `android_binary` and its `kernel_free_bundle` to the same
+`:<name>_kernel_free_bundle` target. The overlay signs the APK again, so pass it
+the binary's `debug_key`, `debug_signing_keys`, `debug_signing_lineage_file`,
+`key_rotation_min_sdk` and `zipalign_alignment` when the binary sets them. An
+overlay named `app` declares `:app.apk`, `:app_unsigned.apk` and
+`:app_deploy.jar`, like the convenience rule. The checked
 [`tests/consumer/hand_wired_app`](../tests/consumer/hand_wired_app/BUILD.bazel)
 fixture illustrates plugin, Java, and Maven wiring; it is not a complete APK.
 For a composed APK example, see
@@ -95,6 +99,7 @@ The core output groups `flutter_assets` and `flutter_aot` (empty in debug mode)
 are available to hand-wired consumers. Android engine libraries and embedding
 are owned by the Android ruleset. Use its public targets and helpers rather than
 reconstructing or copying generated dependency lists.
+
 ## Existing app configuration notes
 
 - Keep `MainActivity` in the Android app's native source graph and declare its

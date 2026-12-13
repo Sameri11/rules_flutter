@@ -193,8 +193,8 @@ def flutter_debug_core(name, app, entrypoint, platforms, dart_defines = {}, srcs
     internal = {"tags": ["manual"], "target_compatible_with": compatible, "testonly": testonly}
 
     bundle_select = {}
-
     kernel_select = {}
+
     for platform in platforms:
         kernel = name + "_kernel_" + platform.name
         _flutter_debug_kernel(
@@ -227,10 +227,10 @@ def flutter_debug_core(name, app, entrypoint, platforms, dart_defines = {}, srcs
             **internal
         )
         bundle_select[platform.constraint] = [":" + bundle]
-        bundle_select["//conditions:default"] = [":" + name + "_bundle_" + platforms[0].name]
         kernel_select[platform.constraint] = [":" + kernel_neutral]
-
+    bundle_select["//conditions:default"] = [":" + name + "_bundle_" + platforms[0].name]
     kernel_select["//conditions:default"] = [":" + name + "_kernel_neutral_" + platforms[0].name]
+
     native.filegroup(
         name = name + "_bundle",
         srcs = select(bundle_select),
