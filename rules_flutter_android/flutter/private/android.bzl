@@ -1,9 +1,5 @@
 """Android manifest and asset-path helpers used by composed app targets."""
 
-load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterPubspecInfo")
-load("@rules_flutter_core//flutter:defs.bzl", "FlutterRunSourcesInfo")
-load("//flutter:abis.bzl", "ABIS")
-load("//flutter/private:abis.bzl", "bazel_platform")
 
 visibility(["//flutter"])
 _ANDROID_DEFAULT_PLATFORM = bazel_platform(ABIS.keys()[0])
