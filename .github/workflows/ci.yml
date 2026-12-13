@@ -92,6 +92,7 @@ jobs:
           python3 tools/ci/pub_lock_case_matrix.py --selftest
           python3 tools/ci/maven_lock_guard.py --selftest
           python3 tools/ci/download_checksum_guard.py --selftest
+          python3 tools/ci/android_signing_guard.py --selftest
       - name: Committed lock portability guard
         run: |
           set -euo pipefail
@@ -543,7 +544,6 @@ jobs:
         working-directory: examples/demo_app
         run: |
           set -euo pipefail
-          python3 ../../tools/ci/android_signing_guard.py --selftest
           python3 ../../tools/ci/android_signing_guard.py --target //android/app:demo_app \
             --bazel-arg=-c --bazel-arg=fastbuild \
             --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
