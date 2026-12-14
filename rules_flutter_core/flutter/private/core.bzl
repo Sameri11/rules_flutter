@@ -336,7 +336,7 @@ def flutter_core(
       native_build_env: one label override for all platforms, a dict keyed by platform name, or None to use each descriptor's default.
       dart_plugin_registrant: an optional plugin registrant Dart file to compile.
       platforms: platform descriptors returned by flutter_platform.
-      experimental_standalone_assets: use the experimental declared-input asset generator for eligible apps.
+      experimental_standalone_assets: opt into an experimental declared-input APK asset generator. Every hook package must have a platform-declared `empty = True` recipe at the resolved version. The path rejects app or package `shaders:`, flavors/`default-flavor`, and asset conditions other than `path`; it runs no hooks. Host tests still use the existing asset builder, and this option has no stability promise.
       **kwargs: visibility and tags passed to declared targets.
     """
     if srcs == None:
@@ -445,6 +445,8 @@ def flutter_core(
             platform_native_build_env = native_build_env.get(platform.name, platform.native_build_env)
         else:
             platform_native_build_env = native_build_env if native_build_env != None else platform.native_build_env
+        if type(experimental_standalone_assets) != "bool":
+            fail("flutter_core: experimental_standalone_assets must be True or False.")
         if experimental_standalone_assets:
             standalone_asset_bundle_rule(
                 name = asset_action,
@@ -454,8 +456,8 @@ def flutter_core(
                 pub_srcs = [pub_all],
                 path_deps = path_deps,
                 shader_targets = platform.shader_targets,
-                visibility = kwargs.get("visibility"),
-                tags = _internal_tags(kwargs),
+                shader_args = platform.shader_compiler_args,
+                empty_hook_recipes = platform.empty_hook_recipes,
             )
         else:
             flutter_assets(

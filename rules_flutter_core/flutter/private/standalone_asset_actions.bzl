@@ -1,5 +1,6 @@
 """Declared standalone asset-generation inputs and actions."""
 
+load(":hook_packages.bzl", "FlutterHookPackagesInfo", "staged_hook_packages")
 load(":pubspec.bzl", "FlutterPubspecInfo")
 
 visibility(["//flutter", "//flutter:__subpackages__"])
@@ -23,6 +24,53 @@ def _relative_path(from_dir, to_dir):
             break
         common += 1
     return "/".join([".."] * (len(source) - common) + target[common:]) or "."
+
+def _standalone_payload_kernel_impl(ctx):
+    sdk = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
+    package_configs = [
+        file
+        for file in ctx.attr._generator_packages[DefaultInfo].files.to_list()
+        if file.basename.endswith(".packages.json")
+    ]
+    if len(package_configs) != 1:
+        fail("{}: expected one standalone generator package config".format(ctx.label))
+    config = package_configs[0]
+    output = ctx.actions.declare_file(ctx.label.name + ".dill")
+    ctx.actions.run(
+        executable = sdk.dartaotruntime,
+        arguments = [
+            sdk.frontend_server.path,
+            "--target=vm",
+            "--sdk-root=" + sdk.dart.dirname + "/dart-sdk/",
+            "--platform=../vm_platform_strong.dill",
+            "--filesystem-root=.",
+            "--filesystem-scheme=org-dartlang-root",
+            "--packages=org-dartlang-root:///" + config.path,
+            "--no-print-incremental-dependencies",
+            "--output-dill=" + output.path,
+            "org-dartlang-root:///" + ctx.file._payload.path,
+        ],
+        inputs = depset(
+            direct = [ctx.file._payload, config, sdk.frontend_server, sdk.vm_platform_strong],
+            transitive = [
+                ctx.attr._generator_packages[DefaultInfo].files,
+                sdk.dart_sdk_files,
+            ],
+        ),
+        tools = [sdk.dartaotruntime],
+        outputs = [output],
+        mnemonic = "FlutterStandaloneKernel",
+    )
+    return [DefaultInfo(files = depset([output]))]
+
+standalone_payload_kernel = rule(
+    implementation = _standalone_payload_kernel_impl,
+    attrs = {
+        "_payload": attr.label(default = "//flutter/private:standalone_asset_payload.dart", allow_single_file = True),
+        "_generator_packages": attr.label(default = ":generator_package_config"),
+    },
+    toolchains = ["//flutter/private:flutter_toolchain_type"],
+)
 
 def _generator_package_config_impl(ctx):
     config = ctx.actions.declare_file(ctx.label.name + ".packages.json")
@@ -57,7 +105,8 @@ generator_package_config = rule(
 _SHADER_COMMAND = """
 set -eu
 compiler=$1; include=$2; source=$3; output=$4
-"$compiler" --sksl --runtime-stage-gles --runtime-stage-gles3 --runtime-stage-vulkan --iplr \\
+shift 4
+"$compiler" "$@" --iplr \\
     --sl="$output" --spirv="$output.spirv" --input="$source" --input-type=frag \\
     --include="${source%/*}" --include="$include"
 rm "$output.spirv"
@@ -72,9 +121,29 @@ def _standalone_asset_bundle_impl(ctx):
     if len(package_configs) != 1:
         fail("{}: expected one standalone generator package config".format(ctx.label))
     package_config = package_configs[0]
-    payload = ctx.file._payload
+    payload_kernels = [
+        file for file in ctx.attr.payload_kernel[DefaultInfo].files.to_list()
+        if file.extension == "dill"
+    ]
+    if len(payload_kernels) != 1:
+        fail("{}: expected one compiled standalone generator kernel".format(ctx.label))
+    payload_kernel = payload_kernels[0]
     pubspec = ctx.attr.pubspec[FlutterPubspecInfo].src
     package_config_input = ctx.file.package_config
+    hook_packages = []
+    package_versions = {}
+    for target in ctx.attr.pub_srcs:
+        if FlutterHookPackagesInfo in target:
+            hook_info = target[FlutterHookPackagesInfo]
+            hook_packages = staged_hook_packages(
+                hook_info.package_dirs,
+                [file.path for file in ctx.files.pub_srcs],
+            )
+            package_versions = {
+                name: hook_info.package_versions.get(name, "")
+                for name in hook_packages
+            }
+            break
     graph_files = [file for file in ctx.files.pub_srcs if file.basename == "package_graph.json"]
     if len(graph_files) != 1:
         fail("{}: expected one pub package graph".format(ctx.label))
@@ -82,16 +151,20 @@ def _standalone_asset_bundle_impl(ctx):
     font = ctx.file._material_font
     dart = toolchain.dart
     impellerc = ctx.executable._impellerc
-    shader_lib = impellerc.dirname + "/pieces/host_artifacts/shader_lib"
     shader_includes = ctx.files._shader_includes
+    if not shader_includes:
+        fail("{}: platform shader targets require declared shader include files".format(ctx.label))
+    shader_lib = shader_includes[0].dirname
     payload_out = ctx.actions.declare_directory(ctx.label.name + "/payload")
     args = ctx.actions.args()
-    args.add("--packages=" + package_config.path)
-    args.add(payload)
+    args.add(payload_kernel)
+
     args.add("--app-pubspec", pubspec)
     args.add("--package-config", package_config_input)
     args.add("--package-graph", graph)
     args.add("--package-config-base", pubspec.dirname + "/.dart_tool")
+    args.add("--hook-packages", json.encode(package_versions))
+    args.add("--empty-hook-recipes", json.encode(ctx.attr.empty_hook_recipes))
     args.add("--material-font", font)
     args.add("--out", payload_out.path)
     shaders = []
@@ -103,7 +176,7 @@ def _standalone_asset_bundle_impl(ctx):
         compiled = ctx.actions.declare_file(ctx.label.name + "/shaders/" + shader.basename)
         ctx.actions.run_shell(
             command = _SHADER_COMMAND,
-            arguments = [impellerc.path, shader_lib, shader.path, compiled.path],
+            arguments = [impellerc.path, shader_lib, shader.path, compiled.path] + ctx.attr.shader_args,
             inputs = [shader] + shader_includes,
             tools = [impellerc],
             outputs = [compiled],
@@ -114,12 +187,11 @@ def _standalone_asset_bundle_impl(ctx):
         executable = dart,
         arguments = [args],
         inputs = depset(
-            direct = [payload, pubspec, package_config_input, graph, font, package_config] + ctx.files._sdk_licenses,
+            direct = [payload_kernel, pubspec, package_config_input, graph, font, package_config] + ctx.files._sdk_licenses + ctx.files._sdk_package_pubspecs,
             transitive = [
                 depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps),
                 ctx.attr._generator_packages[DefaultInfo].files,
-                ctx.attr._shader_library[DefaultInfo].files,
-                depset(shader_includes),
+                toolchain.dart_sdk_files,
             ],
         ),
         outputs = [payload_out],
@@ -148,22 +220,29 @@ fi
     return [DefaultInfo(files = depset([out]))]
 
 standalone_asset_bundle_rule = rule(
+    doc = """Builds an experimental APK asset tree from declared inputs. Eligible only when every hook package has an empty recipe for its resolved version. It rejects shaders, flavors, deferred components, transformers, and asset keys other than path; it executes no hooks. Host tests are unaffected, and this option has no stability promise.""",
     implementation = _standalone_asset_bundle_impl,
     attrs = {
+        "payload_kernel": attr.label(default = ":standalone_payload_kernel"),
         "assets": attr.label_list(allow_files = True),
         "pubspec": attr.label(mandatory = True, providers = [FlutterPubspecInfo]),
         "package_config": attr.label(mandatory = True, allow_single_file = True),
         "pub_srcs": attr.label_list(allow_files = True, mandatory = True),
         "path_deps": attr.label_list(allow_files = True),
         "shader_targets": attr.label_list(allow_files = True),
+        "shader_args": attr.string_list(),
+        "empty_hook_recipes": attr.string_dict(),
         "_payload": attr.label(default = "//flutter/private:standalone_asset_payload.dart", allow_single_file = True),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
         "_sdk_licenses": attr.label_list(
             default = ["@flutter_sdk//:flutter_license", "@flutter_sdk//:sky_engine_license"],
             allow_files = True,
         ),
+        "_sdk_package_pubspecs": attr.label_list(
+            default = ["@flutter_sdk//:packages/flutter/pubspec.yaml", "@flutter_sdk//:bin/cache/pkg/sky_engine/pubspec.yaml"],
+            allow_files = True,
+        ),
         "_shader_includes": attr.label_list(allow_files = True, default = ["@flutter_sdk//:shader_lib"]),
-        "_shader_library": attr.label(default = "@flutter_sdk//:shader_lib", allow_files = True),
         "_impellerc": attr.label(default = "@flutter_sdk//:impellerc", executable = True, cfg = "exec", allow_single_file = True),
         "_generator_packages": attr.label(default = ":generator_package_config"),
     },

@@ -6,8 +6,16 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 final _licenseSeparator = '\n${List<String>.filled(80, '-').join()}\n';
+// Matches the dictionary used by Flutter's bundled notices writer.
 const _zlibDictionary = 'copyrightsoftwaretothisinandorofthe';
 final _scaleDirectory = RegExp(r'^(\d+(?:\.\d*)?)x$');
+const _rejectedFeatures = {
+  'shaders': 'shaders:',
+  'flavors': 'flavors:',
+  'default-flavor': 'default-flavor:',
+  'deferred-components': 'deferred-components:',
+  'transformers': 'transformers:',
+};
 
 class _Package {
   const _Package(this.root, this.packageUri);
@@ -24,7 +32,14 @@ Map<String, dynamic> _readYaml(File file) =>
     _map(loadYaml(file.readAsStringSync()), file.path);
 
 Map<String, dynamic> _readJson(File file) =>
-    jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    _map(jsonDecode(file.readAsStringSync()), file.path);
+
+List<Object?> _list(Object? value, String context) {
+  if (value is! List) throw FormatException('$context must be a list');
+  return value;
+}
+
+Map<String, dynamic> _mapValue(Object? value, String context) => _map(value, context);
 
 String _requiredString(Object? value, String context) =>
     value is String && value.isNotEmpty
@@ -32,8 +47,9 @@ String _requiredString(Object? value, String context) =>
         : (throw FormatException('$context must be a non-empty string'));
 
 Uri _assetUri(String path, File pubspec) {
-  final uri = Uri.parse(path);
-  if (uri.scheme.isNotEmpty || uri.hasAuthority || uri.path.startsWith('/') || uri.pathSegments.contains('..')) {
+  final segments = p.split(path);
+  final uri = Uri(pathSegments: path.endsWith(p.separator) ? [...segments, ''] : segments);
+  if (p.isAbsolute(path) || segments.contains('..')) {
     throw FormatException('${pubspec.path}: invalid asset path $path');
   }
   return uri;
@@ -54,15 +70,24 @@ class _Bundle {
     final appName = _requiredString(app['name'], '${appPubspec.path}: name');
     final config = _readJson(File(options['package-config']!));
     final configBase = Directory(options['package-config-base']!).absolute.uri;
-    for (final row in config['packages'] as List) {
-      final name = _requiredString(row['name'], 'package name');
-      final root = configBase.resolve(_requiredString(row['rootUri'], 'rootUri for $name'));
-      final packageUri = _requiredString(row['packageUri'], 'packageUri for $name');
+    for (final row in _list(config['packages'], 'package-config packages')) {
+      final packageRow = _mapValue(row, 'package-config entry');
+      final name = _requiredString(packageRow['name'], 'package-config name');
+      final root = configBase.resolve(_requiredString(packageRow['rootUri'], 'rootUri for $name'));
+      final packageUri = _requiredString(packageRow['packageUri'], 'packageUri for $name');
       final base = root.path.endsWith('/') ? root : root.replace(path: '${root.path}/');
       packages[name] = _Package(base, base.resolve(packageUri));
     }
     final graph = _readJson(File(options['package-graph']!));
     final included = _dependencyClosure(appName, graph);
+    _checkEligibility(
+      appName,
+      appPubspec,
+      app,
+      included,
+      _mapValue(jsonDecode(options['hook-packages']!), 'hook package versions'),
+      _mapValue(jsonDecode(options['empty-hook-recipes']!), 'empty hook recipes'),
+    );
     final appFlutter = _flutter(app, appPubspec);
     _readAssets(appPubspec, appFlutter, null);
     if (appFlutter['uses-material-design'] == true) {
@@ -72,20 +97,22 @@ class _Bundle {
     fonts.addAll(_fonts(appFlutter['fonts']));
 
     for (final name in included) {
-      if (name == appName) continue;
+      if (name == appName) {
+        _collectPackageLicenses(appPubspec, appFlutter, appName, p.dirname(appPubspec.absolute.path));
+        continue;
+      }
       final package = packages[name];
       if (package == null || package.root.scheme != 'file') {
         throw StateError('package_config.json has no file package named $name');
       }
       final root = Directory.fromUri(package.root);
       final pubspec = File(p.join(root.path, 'pubspec.yaml'));
-      if (!pubspec.existsSync()) continue;
+      if (!pubspec.existsSync()) {
+        throw StateError('package $name is missing its declared pubspec.yaml input');
+      }
       final document = _readYaml(pubspec);
       final flutter = _flutter(document, pubspec);
-      final licenses = flutter['licenses'];
-      if (licenses is List) {
-        packageLicenses[name] = [for (final item in licenses) p.join(root.path, item as String)];
-      }
+      _collectPackageLicenses(pubspec, flutter, name, root.path);
       _readAssets(pubspec, flutter, name);
       fonts.addAll(_packageFonts(flutter['fonts'], name));
     }
@@ -93,40 +120,112 @@ class _Bundle {
     File(p.join(output.path, 'AssetManifest.bin')).writeAsBytesSync(binary);
     File(p.join(output.path, 'FontManifest.json')).writeAsStringSync(jsonEncode(fonts));
     final notices = _notices();
+    // Flutter writes the notices archive as level-9 gzip with this dictionary.
     final compressed = ZLibEncoder(dictionary: utf8.encode(_zlibDictionary), gzip: true, level: 9).convert(utf8.encode(notices));
     File(p.join(output.path, 'NOTICES.Z')).writeAsBytesSync(compressed);
     File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
   }
 
-  Set<String> _dependencyClosure(String rootName, Map<String, dynamic> graph) {
-    final rows = graph['packages'] as List;
+  List<String> _dependencyClosure(String rootName, Map<String, dynamic> graph) {
+    final rows = _list(graph['packages'], 'package graph packages');
     final dependencies = <String, List<String>>{};
     final devDependencies = <String, List<String>>{};
     for (final row in rows) {
-      final value = row as Map;
-      dependencies[value['name'] as String] = _strings(value['dependencies']);
-      devDependencies[value['name'] as String] = _strings(value['devDependencies']);
+      final value = _mapValue(row, 'package graph entry');
+      final name = _requiredString(value['name'], 'package graph package name');
+      dependencies[name] = _strings(value['dependencies']);
+      devDependencies[name] = _strings(value['devDependencies']);
     }
     if (!dependencies.containsKey(rootName)) throw StateError('package_graph missing $rootName');
-    final pending = <String>[...dependencies[rootName]!, ...devDependencies[rootName]!];
-    final reachable = <String>{rootName};
-    while (pending.isNotEmpty) {
-      final name = pending.removeLast();
-      if (!reachable.add(name)) continue;
+    final order = <String>[rootName];
+    final allPending = <String>[
+      ...dependencies[rootName]!,
+      ...devDependencies[rootName]!,
+    ];
+    for (var index = 0; index < allPending.length; index++) {
+      final name = allPending[index];
+      if (order.contains(name)) continue;
+      order.add(name);
       final children = dependencies[name];
       if (children == null) throw StateError('package_graph missing $name');
-      pending.addAll(children);
+      allPending.addAll(children);
     }
-    final result = <String>{rootName};
-    pending
-      ..clear()
-      ..addAll(dependencies[rootName]!);
-    while (pending.isNotEmpty) {
-      final name = pending.removeLast();
-      if (!result.add(name)) continue;
-      pending.addAll(dependencies[name] ?? const []);
+    final reachable = <String>{rootName};
+    final productionPending = <String>[...dependencies[rootName]!];
+    for (var index = 0; index < productionPending.length; index++) {
+      final name = productionPending[index];
+      if (!reachable.add(name)) continue;
+      productionPending.addAll(dependencies[name] ?? const []);
     }
-    return result;
+    return order.where(reachable.contains).toList();
+  }
+
+  void _collectPackageLicenses(
+    File pubspec,
+    Map<String, dynamic> flutter,
+    String package,
+    String root,
+  ) {
+    final licenses = flutter['licenses'];
+    if (licenses == null) return;
+    if (licenses is! List) {
+      throw FormatException('${pubspec.path}: flutter.licenses must be a list');
+    }
+    packageLicenses[package] = [
+      for (final item in licenses)
+        p.join(root, _requiredString(item, '${pubspec.path}: flutter.licenses')),
+    ];
+  }
+
+  void _checkEligibility(
+    String appName,
+    File appPubspec,
+    Map<String, dynamic> appDocument,
+    List<String> included,
+    Map<String, dynamic> hookPackages,
+    Map<String, dynamic> emptyHookRecipes,
+  ) {
+    for (final name in included) {
+      final pubspec = name == appName
+          ? appPubspec
+          : File(p.join(Directory.fromUri(packages[name]!.root).path, 'pubspec.yaml'));
+      if (!pubspec.existsSync()) {
+        throw StateError('package $name is missing its declared pubspec.yaml input');
+      }
+      final document = name == appName ? appDocument : _readYaml(pubspec);
+      final flutter = _flutter(document, pubspec);
+      for (final entry in _rejectedFeatures.entries) {
+        if (flutter.containsKey(entry.key)) {
+          throw FormatException('${pubspec.path}: ${entry.value} is not supported by standalone assets');
+        }
+      }
+      final assets = flutter['assets'];
+      if (assets is List) {
+        for (final asset in assets) {
+          if (asset is Map) {
+            final unsupported = asset.keys.where((key) => key != 'path').toList();
+            if (unsupported.isNotEmpty) {
+              final key = unsupported.first;
+              final feature = key == 'platforms'
+                  ? 'platform-conditional assets'
+                  : key == 'transformers'
+                      ? 'asset transformers'
+                      : 'asset option $key';
+              throw FormatException('${pubspec.path}: $feature are not supported by standalone assets');
+            }
+          }
+        }
+      }
+    }
+    for (final entry in hookPackages.entries) {
+      final recipeVersion = emptyHookRecipes[entry.key];
+      if (recipeVersion == null) {
+        throw FormatException('hook package ${entry.key} has no empty = True recipe for this target platform');
+      }
+      if (entry.value != recipeVersion) {
+        throw FormatException('hook package ${entry.key} version ${entry.value} is not covered by its empty = True recipe (checked $recipeVersion)');
+      }
+    }
   }
 
   Map<String, dynamic> _flutter(Map<String, dynamic> document, File pubspec) {
@@ -140,11 +239,14 @@ class _Bundle {
     if (entries != null) {
       if (entries is! List) throw FormatException('${pubspec.path}: flutter.assets must be a list');
       for (final item in entries) {
-        final path = item is String ? item : _requiredString((item as Map)['path'], '${pubspec.path}: asset path');
+        final assetContext = '${pubspec.path}: flutter.assets entry';
+        final path = item is String
+            ? item
+            : _requiredString(_mapValue(item, assetContext)['path'], '$assetContext.path');
         final uri = _assetUri(path, pubspec);
         if (uri.path.endsWith('/')) {
           final directory = Directory(_resolve(pubspec, uri));
-          for (final entity in directory.listSync(recursive: true, followLinks: true)) {
+          for (final entity in directory.listSync(followLinks: true)) {
             if (entity is File) _addFile(pubspec, entity, packageName);
           }
         } else {
@@ -156,9 +258,15 @@ class _Bundle {
     if (fontEntries == null) return;
     if (fontEntries is! List) throw FormatException('${pubspec.path}: flutter.fonts must be a list');
     for (final family in fontEntries) {
-      final fonts = (family as Map)['fonts'] as List;
+      final familyContext = '${pubspec.path}: flutter.fonts[$family]';
+      final familyMap = _mapValue(family, familyContext);
+      final fonts = _list(familyMap['fonts'], '$familyContext.fonts');
       for (final font in fonts) {
-        final uri = _assetUri((font as Map)['asset'] as String, pubspec);
+        final fontMap = _mapValue(font, '$familyContext.fonts entry');
+        final uri = _assetUri(
+          _requiredString(fontMap['asset'], '$familyContext.fonts.asset'),
+          pubspec,
+        );
         final destination = _entry(uri, packageName);
         _copy(File(_resolve(pubspec, uri)), destination);
         assets[destination] = [destination];
@@ -179,14 +287,14 @@ class _Bundle {
   }
 
   String _entry(Uri uri, String? packageName) {
-    if (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'packages') return uri.path;
-    if (packageName == null) return uri.path;
-    return Uri(pathSegments: ['packages', packageName, ...uri.pathSegments]).path;
+    if (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'packages') return Uri.decodeFull(uri.path);
+    if (packageName == null) return Uri.decodeFull(uri.path);
+    return Uri.decodeFull(Uri(pathSegments: ['packages', packageName, ...uri.pathSegments]).path);
   }
 
   void _addFile(File pubspec, File file, String? packageName) {
-    final relative = p.relative(file.path, from: p.dirname(pubspec.absolute.path)).replaceAll(p.separator, '/');
-    _addAsset(pubspec, Uri.parse(relative), packageName);
+    final relative = p.relative(file.path, from: p.dirname(pubspec.absolute.path));
+    _addAsset(pubspec, Uri(pathSegments: p.split(relative)), packageName);
   }
 
   void _addAsset(File pubspec, Uri uri, String? packageName) {
@@ -212,7 +320,11 @@ class _Bundle {
         }
       }
     }
-    if (variants.isEmpty) throw FileSystemException('asset and variants not found', source);
+    if (variants.isEmpty) {
+      throw FormatException(
+        '${pubspec.path}: declared asset ${uri.path} and its variants were not found',
+      );
+    }
     assets[entry] = variants;
   }
 
@@ -224,16 +336,19 @@ class _Bundle {
 
   List<Map<String, Object?>> _fonts(Object? value) {
     if (value == null) return [];
-    return (value as List).map((family) {
-      final item = family as Map;
+    return _list(value, 'flutter.fonts').map((family) {
+      final item = _mapValue(family, 'flutter.fonts family');
       return <String, Object?>{
         'family': item['family'],
-        'fonts': (item['fonts'] as List).map((font) {
-          final row = font as Map;
+        'fonts': _list(item['fonts'], 'flutter.fonts family.fonts').map((font) {
+          final row = _mapValue(font, 'flutter.fonts font');
           return <String, Object?>{
             if (row.containsKey('weight')) 'weight': row['weight'],
             if (row.containsKey('style')) 'style': row['style'],
-            'asset': Uri.parse(row['asset'] as String).path,
+            'asset': _assetUri(
+              _requiredString(row['asset'], 'flutter.fonts font.asset'),
+              File(options['app-pubspec']!),
+            ).path,
           };
         }).toList(),
       };
@@ -243,9 +358,10 @@ class _Bundle {
   List<Map<String, Object?>> _packageFonts(Object? value, String name) =>
       _fonts(value).map((family) => <String, Object?>{
         'family': 'packages/$name/${family['family']}',
-        'fonts': (family['fonts'] as List).map((font) {
-          final entry = Map<String, Object?>.from(font as Map);
-          final asset = Uri.parse(entry['asset'] as String);
+        'fonts': _list(family['fonts'], 'package fonts').map((font) {
+          final entry = _mapValue(font, 'package font').cast<String, Object?>();
+          final assetPath = _requiredString(entry['asset'], 'package font.asset');
+          final asset = _assetUri(assetPath, File(options['app-pubspec']!));
           entry['asset'] = asset.pathSegments.first == 'packages'
               ? asset.path
               : Uri(pathSegments: ['packages', name, ...asset.pathSegments]).path;
@@ -261,7 +377,7 @@ class _Bundle {
       final notice = File(p.join(root, 'NOTICES'));
       final license = File(p.join(root, 'LICENSE'));
       final file = notice.existsSync() ? notice : license;
-      if (!file.existsSync()) continue;
+      if (file.existsSync()) {
       final sections = file.readAsStringSync().split(_licenseSeparator);
       for (final section in sections) {
         var names = <String>[];
@@ -274,6 +390,7 @@ class _Bundle {
           }
         }
         notices.putIfAbsent(text, () => <String>{}).addAll(names.isEmpty ? [package.key] : names);
+      }
       }
     }
     final rows = notices.entries.map((entry) {
@@ -289,17 +406,21 @@ class _Bundle {
   Map<String, Object?> _binaryManifest() {
     final result = <String, Object?>{};
     for (final key in assets.keys.toList()..sort()) {
-      result[key] = assets[key]!.map((asset) {
+      result[Uri.decodeFull(key)] = assets[key]!.map((asset) {
         final segments = Uri.parse(asset).pathSegments;
         final scale = segments.length > 1 ? _scaleDirectory.firstMatch(segments[segments.length - 2]) : null;
-        return <String, Object?>{'asset': asset, if (scale != null) 'dpr': double.parse(scale.group(1)!)};
+        return <String, Object?>{'asset': Uri.decodeFull(asset), if (scale != null) 'dpr': double.parse(scale.group(1)!)};
       }).toList();
     }
     return result;
   }
 }
 
-List<String> _strings(Object? value) => value == null ? [] : (value as List).cast<String>();
+List<String> _strings(Object? value) => value == null
+    ? []
+    : _list(value, 'dependency list')
+        .map((entry) => _requiredString(entry, 'dependency name'))
+        .toList();
 
 Uint8List _encodeMessageCodec(Object? value) {
   final output = BytesBuilder(copy: false);
@@ -309,6 +430,7 @@ Uint8List _encodeMessageCodec(Object? value) {
       byte(value);
     } else if (value <= 0xffff) {
       byte(254);
+      // Flutter's StandardMessageCodec writes native-endian size words.
       output.add((ByteData(2)..setUint16(0, value, Endian.host)).buffer.asUint8List());
     } else {
       byte(255);
@@ -323,7 +445,9 @@ Uint8List _encodeMessageCodec(Object? value) {
       output.add(encoded);
     } else if (item is double) {
       byte(6);
+      // StandardMessageCodec aligns doubles to eight-byte boundaries.
       while (output.length % 8 != 0) byte(0);
+      // Match Flutter's native-endian StandardMessageCodec encoding.
       output.add((ByteData(8)..setFloat64(0, item, Endian.host)).buffer.asUint8List());
     } else if (item is List) {
       byte(12);
@@ -342,7 +466,7 @@ Uint8List _encodeMessageCodec(Object? value) {
 }
 
 Map<String, String> _arguments(List<String> args) {
-  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'material-font', 'out'];
+  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'empty-hook-recipes', 'material-font', 'out'];
   final result = <String, String>{};
   for (var i = 0; i < args.length; i += 2) {
     if (i + 1 >= args.length || !args[i].startsWith('--')) throw ArgumentError('expected --option value');
@@ -357,8 +481,11 @@ Map<String, String> _arguments(List<String> args) {
 void main(List<String> args) {
   try {
     _Bundle(_arguments(args)).build();
-  } catch (error, stack) {
+  } on FormatException catch (error) {
     stderr.writeln('standalone_asset_payload: $error');
+    exitCode = 1;
+  } catch (error, stack) {
+    stderr.writeln('standalone_asset_payload: unexpected error: $error');
     stderr.writeln(stack);
     exitCode = 1;
   }

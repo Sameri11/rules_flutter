@@ -74,6 +74,13 @@ FLUTTER_ANDROID = _flutter_platform(
         Label("@rules_flutter_core//flutter:ink_sparkle_frag"),
         Label("@rules_flutter_core//flutter:stretch_effect_frag"),
     ],
+    shader_compiler_args = [
+        "--sksl",
+        "--runtime-stage-gles",
+        "--runtime-stage-gles3",
+        "--runtime-stage-vulkan",
+    ],
+    empty_hook_recipes = {"objective_c": "9.5.0"},
 )
 
 def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BUILD_ENV, **kwargs):

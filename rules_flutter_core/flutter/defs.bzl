@@ -18,13 +18,16 @@ def flutter_platform(
         slices_rule = None,
         neutral_files_rule = None,
         native_build_env = None,
-        shader_targets = []):
+        shader_targets = [],
+        shader_compiler_args = [],
+        empty_hook_recipes = {}):
     """Describes target slices and the transitions used to build their artifacts.
 
     `slices_rule` returns split outputs keyed by `str(platform_label)`.
     `neutral_files_rule` applies a 1:1 configuration transition to its source.
     `native_build_env` supplies the environment for native asset hooks.
     `shader_targets` are the platform-owned shader sources for the standalone bundle.
+    `shader_compiler_args` are the target backend flags for the platform's shaders.
     """
     if not target_platforms:
         fail("flutter_platform: target_platforms must not be empty.")
@@ -36,6 +39,8 @@ def flutter_platform(
         neutral_files_rule = neutral_files_rule or _default_platform_neutral_files,
         native_build_env = native_build_env,
         shader_targets = shader_targets,
+        shader_compiler_args = shader_compiler_args,
+        empty_hook_recipes = empty_hook_recipes,
     )
 
 flutter_target_slices_rule = _flutter_target_slices_rule
