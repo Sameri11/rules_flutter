@@ -425,7 +425,7 @@
     },
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
-        "bzlTransitiveDigest": "qWZ2MjsOFL7H0g3qXl2Pe5q9Ex+hzymkkiIn778Hox0=",
+        "bzlTransitiveDigest": "+Mae2tvCa5DuU2VVsfqxnd0gr7SA7Cnc97e94OP+OHk=",
         "usagesDigest": "RqVa86t+EWrrGg+0ZGJnQnjPe2QKakZHbi5XlHpeEh8=",
         "recordedInputs": [
           "REPO_MAPPING:,dynamic_namespace_metadata +dynamic_namespace_metadata+dynamic_namespace_metadata",

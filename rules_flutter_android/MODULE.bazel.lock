@@ -321,7 +321,7 @@
     },
     "//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
-        "bzlTransitiveDigest": "qWZ2MjsOFL7H0g3qXl2Pe5q9Ex+hzymkkiIn778Hox0=",
+        "bzlTransitiveDigest": "+Mae2tvCa5DuU2VVsfqxnd0gr7SA7Cnc97e94OP+OHk=",
         "usagesDigest": "9owEpU8N8w2F4asd++mkiTNLiSzbTw8JI0PGfMv4MyM=",
         "recordedInputs": [
           "REPO_MAPPING:,parity_maven rules_jvm_external++maven+parity_maven",
