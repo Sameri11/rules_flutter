@@ -239,7 +239,7 @@ standalone_asset_bundle_rule = rule(
             allow_files = True,
         ),
         "_sdk_package_pubspecs": attr.label_list(
-            default = ["@flutter_sdk//:packages/flutter/pubspec.yaml", "@flutter_sdk//:bin/cache/pkg/sky_engine/pubspec.yaml"],
+            default = ["@flutter_sdk//:sdk_packages"],
             allow_files = True,
         ),
         "_shader_includes": attr.label_list(allow_files = True, default = ["@flutter_sdk//:shader_lib"]),

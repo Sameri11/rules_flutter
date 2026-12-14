@@ -15,6 +15,9 @@ const _rejectedFeatures = {
   'default-flavor': 'default-flavor:',
   'deferred-components': 'deferred-components:',
   'transformers': 'transformers:',
+  'asset:platforms': 'platform-conditional assets',
+  'asset:flavors': 'flavor-conditional assets',
+  'asset:transformers': 'asset transformers',
 };
 
 class _Package {
@@ -202,17 +205,13 @@ class _Bundle {
       final assets = flutter['assets'];
       if (assets is List) {
         for (final asset in assets) {
-          if (asset is Map) {
-            final unsupported = asset.keys.where((key) => key != 'path').toList();
-            if (unsupported.isNotEmpty) {
-              final key = unsupported.first;
-              final feature = key == 'platforms'
-                  ? 'platform-conditional assets'
-                  : key == 'transformers'
-                      ? 'asset transformers'
-                      : 'asset option $key';
-              throw FormatException('${pubspec.path}: $feature are not supported by standalone assets');
-            }
+          if (asset is! Map) continue;
+          for (final key in asset.keys) {
+            if (key == 'path') continue;
+            final feature = _rejectedFeatures['asset:$key'] ?? 'asset option $key';
+            throw FormatException(
+              '${pubspec.path}: $feature are not supported by standalone assets',
+            );
           }
         }
       }

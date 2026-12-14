@@ -719,6 +719,7 @@ def _pub_hub_impl(rctx):
         for name in sorted(reached.keys())
     }
     package_dirs_src = ", ".join(["{}: {}".format(repr(name), repr(path)) for name, path in package_dirs.items()])
+    package_versions_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in sorted(entries)])
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
@@ -779,6 +780,7 @@ flutter_hook_packages(
     name = "all",
     srcs = [{all}],
     package_dirs = {{{package_dirs}}},
+    package_versions = {{{package_versions}}},
 )
 
 {generator_targets}
@@ -807,6 +809,7 @@ dart_test_deps(
         composition_bzl = rctx.attr.composition_bzl,
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
+        package_versions = package_versions_src,
         generated_files = generated_files_src,
         sdk_config = '\n    "sdk_package_config.json",' if rctx.attr.lock_name == "flutter_tools" else "",
         git_cache = git_cache_srcs,

@@ -18,11 +18,12 @@ def _staged_hook_packages_test(ctx):
         "external/pub-unmapped/hook/build.dart",
     ]
     asserts.equals(env, ["app", "production_dep"], staged_hook_packages(packages, staged))
+    asserts.equals(env, ["link_only"], staged_hook_packages({"link_only": "external/pub-link_only"}, staged))
     asserts.equals(env, ["app"], staged_hook_packages({"app": ""}, ["hook/build.dart"]))
     asserts.equals(env, [], staged_hook_packages({"app": ""}, ["lib/hook/build.dart"]))
     asserts.equals(env, [], staged_hook_packages(packages, []))
     asserts.equals(env, [], staged_hook_packages({"app": ""}, ["hook/build.dartx"]))
-    asserts.equals(env, [], staged_hook_packages({"dep": "external/dep"}, ["external/dep/hook/link.dart"]))
+    asserts.equals(env, ["dep"], staged_hook_packages({"dep": "external/dep"}, ["external/dep/hook/link.dart"]))
     asserts.equals(env, [], staged_hook_packages({"dep": "external/dep"}, ["external/dep/hook/build_extra.dart"]))
     return unittest.end(env)
 

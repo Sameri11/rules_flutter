@@ -9,6 +9,7 @@ module(
 # bazel_dep order, so declare it before anything that brings rules_cc's
 # toolchain.
 bazel_dep(name = "apple_support", version = "1.24.5")
+bazel_dep(name = "rules_shell", version = "0.6.1")
 
 # Copyable flat app: pub plugins, one ABI, no recipes or path dependencies.
 bazel_dep(name = "sameri11_rules_flutter_core", version = "0.1.0", repo_name = "rules_flutter_core")
