@@ -66,7 +66,8 @@ def _standalone_asset_bundle_impl(ctx):
     toolchain = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
     shader_targets = ctx.attr.shader_targets
     payload_kernels = [
-        file for file in ctx.attr.payload_kernel[DefaultInfo].files.to_list()
+        file
+        for file in ctx.attr.payload_kernel[DefaultInfo].files.to_list()
         if file.extension == "dill"
     ]
     if len(payload_kernels) != 1:
@@ -79,6 +80,7 @@ def _standalone_asset_bundle_impl(ctx):
     for target in ctx.attr.pub_srcs:
         if FlutterHookPackagesInfo in target:
             hook_info = target[FlutterHookPackagesInfo]
+
             # Path packages' hooks arrive through path_deps, not the hub.
             hook_packages = staged_hook_packages(
                 hook_info.package_dirs,

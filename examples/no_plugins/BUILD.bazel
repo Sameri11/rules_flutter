@@ -1,8 +1,8 @@
 # Dart targets for a plugin-free app.
 
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_assets")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_standalone_assets", "flutter_test_suite")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -13,10 +13,10 @@ flutter_run(
 
 flutter_core(
     name = "core",
-    experimental_standalone_assets = True,
     srcs = glob(["lib/**/*.dart"]),
     # flutter create declares no assets.
     assets = [],
+    experimental_standalone_assets = True,
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
@@ -24,35 +24,39 @@ flutter_core(
 
 flutter_assets(
     name = "tar_parity_assets",
-    target_platforms = FLUTTER_ANDROID.target_platforms,
-    native_build_env = "@rules_flutter_android//flutter:native_build_env",
     assets = [],
-    pubspec = ":pubspec",
+    native_build_env = "@rules_flutter_android//flutter:native_build_env",
     package_config = "@pub//:project_package_config.json",
-    pub_srcs = ["@pub//:all"],
     path_deps = [],
+    pub_srcs = ["@pub//:all"],
+    pubspec = ":pubspec",
+    target_platforms = FLUTTER_ANDROID.target_platforms,
 )
 
 flutter_standalone_assets(
     name = "standalone_parity_assets",
     assets = [],
-    pubspec = ":pubspec",
     package_config = "@pub//:project_package_config.json",
-    pub_srcs = ["@pub//:all"],
     path_deps = [],
-    shader_targets = FLUTTER_ANDROID.shader_targets,
+    pub_srcs = ["@pub//:all"],
+    pubspec = ":pubspec",
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
+    shader_targets = FLUTTER_ANDROID.shader_targets,
     target_os = "android",
 )
 
 sh_test(
     name = "standalone_assets_parity_test",
     srcs = ["standalone_assets_parity_test.sh"],
-    data = [":tar_parity_assets", ":standalone_parity_assets", "standalone_assets_parity.py"],
     args = [
         "$(rootpath :tar_parity_assets)",
         "$(rootpath :standalone_parity_assets)",
         "$(rootpath standalone_assets_parity.py)",
+    ],
+    data = [
+        "standalone_assets_parity.py",
+        ":standalone_parity_assets",
+        ":tar_parity_assets",
     ],
 )
 

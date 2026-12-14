@@ -29,9 +29,9 @@ load(":flutter_tools_snapshot.bzl", "flutter_tools_kernel")
 load(":hook_packages_test.bzl", "staged_hook_packages_test")
 load(":pub_lock_parser_test.bzl", "pub_lock_parser_test_suite")
 load(":rules.bzl", "flutter_target_slice")
-load(":standalone_asset_actions.bzl", "standalone_payload_kernel")
 load(":run.bzl", "run_foreground_kernel")
 load(":sdk_layout_test.bzl", "sdk_layout_test_suite")
+load(":standalone_asset_actions.bzl", "standalone_payload_kernel")
 load(":toolchain.bzl", "flutter_toolchain")
 
 package(default_visibility = ["//visibility:private"])
@@ -168,4 +168,8 @@ pub_lock_parser_test_suite(name = "pub_lock_parser_test")
 sdk_layout_test_suite(name = "sdk_layout_test")
 
 staged_hook_packages_test(name = "staged_hook_packages_test")
-standalone_payload_kernel(name = "standalone_payload_kernel", visibility = ["//visibility:public"])
+
+standalone_payload_kernel(
+    name = "standalone_payload_kernel",
+    visibility = ["//visibility:public"],
+)
