@@ -79,9 +79,10 @@ def _standalone_asset_bundle_impl(ctx):
     for target in ctx.attr.pub_srcs:
         if FlutterHookPackagesInfo in target:
             hook_info = target[FlutterHookPackagesInfo]
+            # Path packages' hooks arrive through path_deps, not the hub.
             hook_packages = staged_hook_packages(
                 hook_info.package_dirs,
-                [file.path for file in ctx.files.pub_srcs],
+                [file.path for file in ctx.files.pub_srcs + ctx.files.path_deps],
             )
             package_versions = {
                 name: hook_info.package_versions.get(name, "")

@@ -1,0 +1,70 @@
+"""Standalone assets for Android and the fake platform from one core.
+
+Each platform supplies its own shader compiler arguments and its own hook recipe
+coverage; the core names neither. `hand_written_fake_assets` writes the fake
+platform's bundle by hand from public rules and a hand-written coverage file.
+"""
+
+load("@rules_flutter_android//flutter:composition.bzl", "flutter_hook_recipe_coverage")
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_native_contribution")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_standalone_assets")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//fake_platform:defs.bzl", "FLUTTER_FAKE")
+
+flutter_core(
+    name = "core",
+    srcs = ["lib/main.dart"],
+    assets = ["assets/standalone-marker.txt"],
+    experimental_standalone_assets = True,
+    hook_recipe_coverage = {
+        "android": ":android_hook_recipe_coverage",
+        "fake": "fake_hook_recipe_coverage.json",
+    },
+    path_deps = ["//:hook_package_srcs"],
+    platforms = [
+        FLUTTER_ANDROID,
+        FLUTTER_FAKE,
+    ],
+    pub = "@standalone_mixed_pub",
+)
+
+# Android's coverage, as a plugin hub derives it from an empty = True recipe.
+flutter_native_contribution(
+    name = "hook_package_flutter_native",
+    empty = True,
+)
+
+flutter_hook_recipe_coverage(
+    name = "android_hook_recipe_coverage",
+    contributions = {":hook_package_flutter_native": "hook_package"},
+    target_os = "android",
+    versions = {"hook_package": "1.0.0"},
+)
+
+flutter_standalone_assets(
+    name = "hand_written_fake_assets",
+    assets = ["assets/standalone-marker.txt"],
+    hook_recipe_coverage = "fake_hook_recipe_coverage.json",
+    package_config = "@standalone_mixed_pub//:project_package_config.json",
+    path_deps = ["//:hook_package_srcs"],
+    pub_srcs = ["@standalone_mixed_pub//:all"],
+    pubspec = ":pubspec",
+    shader_args = FLUTTER_FAKE.shader_compiler_args,
+    shader_targets = FLUTTER_FAKE.shader_targets,
+    target_os = "fake",
+)
+
+sh_test(
+    name = "standalone_mixed_assets_test",
+    srcs = ["standalone_mixed_assets_test.sh"],
+    args = [
+        "$(rootpath :core_android_assets_action)",
+        "$(rootpath :core_fake_assets_action)",
+        "$(rootpath :hand_written_fake_assets)",
+    ],
+    data = [
+        ":core_android_assets_action",
+        ":core_fake_assets_action",
+        ":hand_written_fake_assets",
+    ],
+)

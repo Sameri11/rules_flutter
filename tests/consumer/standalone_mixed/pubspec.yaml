@@ -1,0 +1,16 @@
+name: standalone_mixed
+description: Standalone assets for Android and the fake platform from one core.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.12.2
+dependencies:
+  flutter:
+    sdk: flutter
+  # A local hook package: each platform's recipe coverage must list it.
+  hook_package:
+    path: ../fixtures/hook_package
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/standalone-marker.txt
