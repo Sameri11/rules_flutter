@@ -2,7 +2,6 @@
 
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_assets", "flutter_plugin_deps_guards")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_standalone_assets", "flutter_test_suite")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -35,21 +34,6 @@ flutter_standalone_assets(
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
     shader_targets = FLUTTER_ANDROID.shader_targets,
     target_os = "android",
-)
-
-sh_test(
-    name = "standalone_assets_parity_test",
-    srcs = ["standalone_assets_parity_test.sh"],
-    args = [
-        "$(rootpath :tar_parity_assets)",
-        "$(rootpath :standalone_parity_assets)",
-        "$(rootpath standalone_assets_parity.py)",
-    ],
-    data = [
-        "standalone_assets_parity.py",
-        ":standalone_parity_assets",
-        ":tar_parity_assets",
-    ],
 )
 
 flutter_core(

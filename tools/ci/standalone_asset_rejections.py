@@ -11,8 +11,9 @@ def planted(text, feature):
     position = text.rfind(marker)
     if position < 0:
         raise RuntimeError("expected a top-level flutter: section in pubspec.yaml")
-    if feature == "platforms":
-        addition = "  assets:\n    - path: lib/\n      platforms: []\n"
+    if feature in ("platforms", "flavors-asset", "transformers-asset"):
+        key = feature.removesuffix("-asset")
+        addition = f"  assets:\n    - path: lib/\n      {key}: []\n"
     elif feature == "default-flavor":
         addition = "  default-flavor: standalone-rejection\n"
     else:
@@ -33,10 +34,27 @@ def without_recipe(text):
     return text.replace(_OBJECTIVE_C_RECIPE, "")
 
 
-def check(bazel, lockfile_mode, target, path, plant, label, expected):
-    original = path.read_text()
+_COVERAGE = 'hook_recipe_coverage = "@flutter_plugins//:hook_recipe_coverage"'
+_PLANTED_COVERAGE = "standalone_rejection_coverage.json"
+
+
+def with_planted_coverage(text):
+    if _COVERAGE not in text:
+        raise RuntimeError("expected the hub's hook recipe coverage in BUILD.bazel")
+    return text.replace(_COVERAGE, f'hook_recipe_coverage = "{_PLANTED_COVERAGE}"')
+
+
+def stale_coverage(_):
+    # As if the recipe had checked an older objective_c than the lock resolves.
+    return '{"target_os": "android", "packages": {"objective_c": "9.4.0"}}\n'
+
+
+def check(bazel, lockfile_mode, target, plants, label, expected):
+    """Builds `target` with each `(path, plant)` applied; a missing path is created, then removed."""
+    originals = {path: path.read_text() if path.exists() else None for path, _ in plants}
     try:
-        path.write_text(plant(original))
+        for path, plant in plants:
+            path.write_text(plant(originals[path]))
         result = subprocess.run(
             [
                 bazel,
@@ -50,7 +68,11 @@ def check(bazel, lockfile_mode, target, path, plant, label, expected):
             stderr=subprocess.STDOUT,
         )
     finally:
-        path.write_text(original)
+        for path, original in originals.items():
+            if original is None:
+                path.unlink()
+            else:
+                path.write_text(original)
     if result.returncode == 0:
         raise SystemExit(f"{target}: standalone build unexpectedly succeeded")
     if expected not in result.stdout:
@@ -72,9 +94,20 @@ def main():
         ("shaders", "shaders: is not supported"),
         ("flavors", "flavors: is not supported"),
         ("default-flavor", "default-flavor: is not supported"),
+        ("deferred-components", "deferred-components: is not supported"),
+        ("transformers", "transformers: is not supported"),
         ("platforms", "platform-conditional assets are not supported"),
+        ("flavors-asset", "flavor-conditional assets are not supported"),
+        ("transformers-asset", "asset transformers are not supported"),
     ):
-        check(args.bazel, args.lockfile_mode, target, pubspec, lambda text, feature = feature: planted(text, feature), feature, expected)
+        check(
+            args.bazel,
+            args.lockfile_mode,
+            target,
+            [(pubspec, lambda text, feature = feature: planted(text, feature))],
+            feature,
+            expected,
+        )
     if root.name == "pub_plugins":
         # Unregistering the recipe changes the module graph, which the lockfile
         # records; the planted graph is never locked.
@@ -82,10 +115,17 @@ def main():
             args.bazel,
             "off",
             target,
-            root / "android" / "config.MODULE.bazel",
-            without_recipe,
+            [(root / "android" / "config.MODULE.bazel", without_recipe)],
             "objective_c recipe removed",
             "hook package objective_c has no empty = True recipe for Target OS android",
+        )
+        check(
+            args.bazel,
+            args.lockfile_mode,
+            target,
+            [(root / "BUILD.bazel", with_planted_coverage), (root / _PLANTED_COVERAGE, stale_coverage)],
+            "objective_c coverage at an older version",
+            "hook package objective_c version 9.5.0 is not covered by its empty = True recipe (checked 9.4.0)",
         )
 
 

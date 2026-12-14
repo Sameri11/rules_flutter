@@ -8,7 +8,8 @@ import 'package:yaml/yaml.dart';
 final _licenseSeparator = '\n${List<String>.filled(80, '-').join()}\n';
 // Matches the dictionary used by Flutter's bundled notices writer.
 const _zlibDictionary = 'copyrightsoftwaretothisinandorofthe';
-final _scaleDirectory = RegExp(r'^(\d+(?:\.\d*)?)x$');
+// Flutter's resolution-variant directory pattern; unanchored at the start, so `res_2x` matches.
+final _scaleDirectory = RegExp(r'/?(\d+(\.\d*)?)x$');
 const _rejectedFeatures = {
   'shaders': 'shaders:',
   'flavors': 'flavors:',
@@ -24,6 +25,23 @@ class _Package {
   const _Package(this.root, this.packageUri);
   final Uri root;
   final Uri packageUri;
+}
+
+/// An asset as Flutter resolves it: `entryUri.path` is the encoded bundle key.
+class _Asset {
+  const _Asset(this.baseDir, this.entryUri, this.relativeUri);
+  final String baseDir;
+  final Uri entryUri;
+  final Uri relativeUri;
+
+  String get file => p.join(baseDir, p.fromUri(relativeUri));
+
+  /// `packages/<name>/` for assets keyed outside their base directory.
+  Uri? get prefix {
+    if (entryUri == relativeUri) return null;
+    final index = entryUri.path.indexOf(relativeUri.path);
+    return index == -1 ? null : Uri(path: entryUri.path.substring(0, index));
+  }
 }
 
 Map<String, dynamic> _map(Object? value, String context) {
@@ -49,10 +67,16 @@ String _requiredString(Object? value, String context) =>
         ? value
         : (throw FormatException('$context must be a non-empty string'));
 
+/// Parses a pubspec asset path as Flutter does, keeping its percent-encoded form.
 Uri _assetUri(String path, File pubspec) {
-  final segments = p.split(path);
-  final uri = Uri(pathSegments: path.endsWith(p.separator) ? [...segments, ''] : segments);
-  if (p.isAbsolute(path) || segments.contains('..')) {
+  final Uri uri;
+  try {
+    uri = Uri.parse(path);
+  } on FormatException catch (error) {
+    throw FormatException('${pubspec.path}: invalid asset path $path: ${error.message}');
+  }
+  final file = p.normalize(p.fromUri(uri));
+  if (uri.hasScheme || uri.hasAuthority || p.isAbsolute(file) || p.split(file).first == '..') {
     throw FormatException('${pubspec.path}: invalid asset path $path');
   }
   return uri;
@@ -98,14 +122,14 @@ class _Bundle {
       _copy(File(options['material-font']!), 'fonts/MaterialIcons-Regular.otf');
       fonts.add({'family': 'MaterialIcons', 'fonts': [{'asset': 'fonts/MaterialIcons-Regular.otf'}]});
     }
-    fonts.addAll(_fonts(appFlutter['fonts']));
+    fonts.addAll(_fonts(appFlutter['fonts'], appPubspec, null));
     for (final shader in shaders) {
       _copy(File(shader), 'shaders/${p.basename(shader)}');
     }
 
     for (final name in included) {
       if (name == appName) {
-        _collectPackageLicenses(appPubspec, appFlutter, appName, p.dirname(appPubspec.absolute.path));
+        _collectPackageLicenses(appPubspec, appFlutter, appName, appPubspec.absolute.parent.uri, isApp: true);
         continue;
       }
       final package = packages[name];
@@ -119,9 +143,9 @@ class _Bundle {
       }
       final document = _readYaml(pubspec);
       final flutter = _flutter(document, pubspec);
-      _collectPackageLicenses(pubspec, flutter, name, root.path);
+      _collectPackageLicenses(pubspec, flutter, name, package.root, isApp: false);
       _readAssets(pubspec, flutter, name);
-      fonts.addAll(_packageFonts(flutter['fonts'], name));
+      fonts.addAll(_fonts(flutter['fonts'], pubspec, name));
     }
     final binary = _encodeMessageCodec(_binaryManifest());
     File(p.join(output.path, 'AssetManifest.bin')).writeAsBytesSync(binary);
@@ -144,25 +168,26 @@ class _Bundle {
       devDependencies[name] = _strings(value['devDependencies']);
     }
     if (!dependencies.containsKey(rootName)) throw StateError('package_graph missing $rootName');
-    final order = <String>[rootName];
-    final allPending = <String>[
+    // Flutter's computeTransitiveDependencies: a LIFO walk, so the last-listed
+    // dependency comes first; fonts and extra licenses follow this order.
+    final order = <String>{rootName};
+    final pending = <String>[
       ...dependencies[rootName]!,
       ...devDependencies[rootName]!,
     ];
-    for (var index = 0; index < allPending.length; index++) {
-      final name = allPending[index];
-      if (order.contains(name)) continue;
-      order.add(name);
+    while (pending.isNotEmpty) {
+      final name = pending.removeLast();
+      if (!order.add(name)) continue;
       final children = dependencies[name];
       if (children == null) throw StateError('package_graph missing $name');
-      allPending.addAll(children);
+      pending.addAll(children);
     }
-    final reachable = <String>{rootName};
-    final productionPending = <String>[...dependencies[rootName]!];
-    for (var index = 0; index < productionPending.length; index++) {
-      final name = productionPending[index];
+    final reachable = <String>{};
+    pending.add(rootName);
+    while (pending.isNotEmpty) {
+      final name = pending.removeLast();
       if (!reachable.add(name)) continue;
-      productionPending.addAll(dependencies[name] ?? const []);
+      pending.addAll(dependencies[name]!);
     }
     return order.where(reachable.contains).toList();
   }
@@ -171,17 +196,35 @@ class _Bundle {
     File pubspec,
     Map<String, dynamic> flutter,
     String package,
-    String root,
-  ) {
+    Uri root, {
+    required bool isApp,
+  }) {
     final licenses = flutter['licenses'];
     if (licenses == null) return;
     if (licenses is! List) {
       throw FormatException('${pubspec.path}: flutter.licenses must be a list');
     }
+    final rootPath = p.normalize(p.fromUri(root));
     packageLicenses[package] = [
       for (final item in licenses)
-        p.join(root, _requiredString(item, '${pubspec.path}: flutter.licenses')),
+        _licensePath(pubspec, package, root, rootPath, _requiredString(item, '${pubspec.path}: flutter.licenses'), isApp),
     ];
+  }
+
+  String _licensePath(File pubspec, String package, Uri root, String rootPath, String relative, bool isApp) {
+    final path = p.normalize(p.fromUri(root.resolve(relative)));
+    // As Flutter: only a dependency's license paths must stay inside its package.
+    if (!isApp && path != rootPath && !p.isWithin(rootPath, path)) {
+      throw FormatException(
+        '${pubspec.path}: package "$package" specified a license path "$relative" that escapes its package directory',
+      );
+    }
+    if (!File(path).existsSync()) {
+      throw FormatException(
+        '${pubspec.path}: package $package specified an additional license at $path, but this file does not exist',
+      );
+    }
+    return path;
   }
 
   void _checkEligibility(
@@ -260,12 +303,9 @@ class _Bundle {
             : _requiredString(_mapValue(item, assetContext)['path'], '$assetContext.path');
         final uri = _assetUri(path, pubspec);
         if (uri.path.endsWith('/')) {
-          final directory = Directory(_resolve(pubspec, uri));
-          for (final entity in directory.listSync(followLinks: true)) {
-            if (entity is File) _addFile(pubspec, entity, packageName);
-          }
+          _addDirectory(pubspec, uri, packageName);
         } else {
-          _addAsset(pubspec, uri, packageName);
+          _addAsset(pubspec, _resolveAsset(pubspec, uri, packageName));
         }
       }
     }
@@ -282,107 +322,132 @@ class _Bundle {
           _requiredString(fontMap['asset'], '$familyContext.fonts.asset'),
           pubspec,
         );
-        final destination = _entry(uri, packageName);
-        _copy(File(_resolve(pubspec, uri)), destination);
-        assets[destination] = [destination];
-      }
-    }
-  }
-
-  String _resolve(File pubspec, Uri uri) {
-    if (uri.pathSegments.length > 2 && uri.pathSegments.first == 'packages') {
-      final package = packages[uri.pathSegments[1]];
-      if (package == null) throw StateError('asset refers to unavailable package:${uri.pathSegments[1]}');
-      final local = p.join(package.packageUri.toFilePath(), p.joinAll(uri.pathSegments.skip(2)));
-      if (File(local).existsSync()) return local;
-      final root = Directory.fromUri(package.root).path;
-      return p.join(root, p.joinAll(uri.pathSegments.skip(2)));
-    }
-    return p.normalize(p.join(p.dirname(pubspec.absolute.path), uri.toFilePath()));
-  }
-
-  String _entry(Uri uri, String? packageName) {
-    if (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'packages') return Uri.decodeFull(uri.path);
-    if (packageName == null) return Uri.decodeFull(uri.path);
-    return Uri.decodeFull(Uri(pathSegments: ['packages', packageName, ...uri.pathSegments]).path);
-  }
-
-  void _addFile(File pubspec, File file, String? packageName) {
-    final relative = p.relative(file.path, from: p.dirname(pubspec.absolute.path));
-    _addAsset(pubspec, Uri(pathSegments: p.split(relative)), packageName);
-  }
-
-  void _addAsset(File pubspec, Uri uri, String? packageName) {
-    final source = _resolve(pubspec, uri);
-    final entry = _entry(uri, packageName);
-    final main = File(source);
-    final variants = <String>[];
-    if (main.existsSync()) {
-      variants.add(entry);
-      _copy(main, entry);
-    }
-    final parent = Directory(p.dirname(source));
-    if (parent.existsSync()) {
-      for (final scale in parent.listSync()) {
-        if (scale is! Directory || !_scaleDirectory.hasMatch(p.basename(scale.path))) continue;
-        for (final file in scale.listSync(followLinks: true)) {
-          if (file is! File || p.basename(file.path) != p.basename(source)) continue;
-          final suffix = p.relative(file.path, from: parent.path).replaceAll(p.separator, '/');
-          final segments = Uri.parse(entry).pathSegments;
-          final variant = Uri(pathSegments: [...segments.take(segments.length - 1), ...suffix.split('/')]).path;
-          variants.add(variant);
-          _copy(file, variant);
+        final asset = _resolveAsset(pubspec, uri, packageName);
+        final file = File(asset.file);
+        if (!file.existsSync()) {
+          throw FormatException('${pubspec.path}: flutter.fonts asset ${uri.path} does not exist');
         }
+        final entry = asset.entryUri.path;
+        _copy(file, entry);
+        assets[entry] = [entry];
       }
     }
-    if (variants.isEmpty) {
+  }
+
+  /// The `lib` directory `packages/<name>/...` asset paths resolve against.
+  String _packageLib(File pubspec, Uri uri) {
+    final package = uri.pathSegments.length > 1 ? packages[uri.pathSegments[1]] : null;
+    if (package == null || package.packageUri.scheme != 'file') {
+      throw FormatException('${pubspec.path}: could not resolve package for asset ${uri.path}');
+    }
+    return p.fromUri(package.packageUri);
+  }
+
+  /// Flutter's _resolveAsset: a `packages/` path that is not a local file names another package.
+  _Asset _resolveAsset(File pubspec, Uri uri, String? packageName) {
+    final baseDir = p.dirname(pubspec.absolute.path);
+    final segments = uri.pathSegments;
+    if (segments.first == 'packages' && !File(p.join(baseDir, p.fromUri(uri))).existsSync()) {
+      return _Asset(_packageLib(pubspec, uri), uri, Uri(pathSegments: segments.sublist(2)));
+    }
+    return _Asset(
+      baseDir,
+      packageName == null ? uri : Uri(pathSegments: ['packages', packageName, ...segments]),
+      uri,
+    );
+  }
+
+  /// Flutter's _parseAssetsFromFolder: the directory's files, without subdirectories.
+  void _addDirectory(File pubspec, Uri uri, String? packageName) {
+    final baseDir = p.dirname(pubspec.absolute.path);
+    final local = p.join(baseDir, p.fromUri(uri));
+    final segments = uri.pathSegments;
+    final packageLib = segments.length >= 2 &&
+            segments[1].isNotEmpty &&
+            segments.first == 'packages' &&
+            !Directory(local).existsSync()
+        ? _packageLib(pubspec, uri)
+        : null;
+    final directory = Directory(
+      packageLib == null ? local : p.join(packageLib, p.joinAll(segments.sublist(2))),
+    );
+    if (!directory.existsSync()) {
+      throw FormatException('${pubspec.path}: flutter.assets directory ${uri.path} does not exist');
+    }
+    for (final file in directory.listSync().whereType<File>()) {
+      final fileUri = packageLib == null
+          ? p.toUri(p.relative(file.path, from: baseDir))
+          : Uri(pathSegments: ['packages', segments[1], ...p.split(p.relative(file.path, from: packageLib))]);
+      _addAsset(pubspec, _resolveAsset(pubspec, fileUri, packageName));
+    }
+  }
+
+  /// The asset and its resolution variants, keyed and stored under encoded paths.
+  void _addAsset(File pubspec, _Asset asset) {
+    final source = asset.file;
+    final parent = Directory(p.dirname(source));
+    final basename = p.basename(source);
+    final paths = [
+      if (File(source).existsSync()) source,
+      if (parent.existsSync())
+        for (final scale in parent.listSync().whereType<Directory>())
+          if (_scaleDirectory.hasMatch(p.basename(scale.path)))
+            for (final file in scale.listSync().whereType<File>())
+              if (p.basename(file.path) == basename) file.path,
+    ];
+    if (paths.isEmpty) {
       throw FormatException(
-        '${pubspec.path}: declared asset ${uri.path} and its variants were not found',
+        '${pubspec.path}: declared asset ${asset.relativeUri.path} and its variants were not found',
       );
     }
-    assets[entry] = variants;
+    final prefix = asset.prefix;
+    final variants = <String>[];
+    for (final path in paths) {
+      final relative = p.toUri(p.relative(path, from: asset.baseDir));
+      final entry = (prefix == null ? relative : prefix.resolveUri(relative)).path;
+      variants.add(entry);
+      _copy(File(path), entry);
+    }
+    assets[asset.entryUri.path] = variants;
   }
 
-  void _copy(File source, String destination) {
-    final target = File(p.join(output.path, p.fromUri(destination)));
+  /// Flutter stores each entry under its encoded path, e.g. `my%20file.png`.
+  void _copy(File source, String encodedPath) {
+    final target = File(p.joinAll([output.path, ...encodedPath.split('/')]));
     target.parent.createSync(recursive: true);
     source.copySync(target.path);
   }
 
-  List<Map<String, Object?>> _fonts(Object? value) {
+  /// FontManifest families; a dependency's are namespaced as `packages/<name>/`.
+  List<Map<String, Object?>> _fonts(Object? value, File pubspec, String? packageName) {
     if (value == null) return [];
-    return _list(value, 'flutter.fonts').map((family) {
-      final item = _mapValue(family, 'flutter.fonts family');
+    final context = '${pubspec.path}: flutter.fonts';
+    return _list(value, context).map((family) {
+      final item = _mapValue(family, '$context family');
       return <String, Object?>{
-        'family': item['family'],
-        'fonts': _list(item['fonts'], 'flutter.fonts family.fonts').map((font) {
-          final row = _mapValue(font, 'flutter.fonts font');
+        'family': packageName == null ? item['family'] : 'packages/$packageName/${item['family']}',
+        'fonts': _list(item['fonts'], '$context family.fonts').map((font) {
+          final row = _mapValue(font, '$context font');
+          final asset = _assetUri(_requiredString(row['asset'], '$context font.asset'), pubspec);
           return <String, Object?>{
             if (row.containsKey('weight')) 'weight': row['weight'],
             if (row.containsKey('style')) 'style': row['style'],
-            'asset': _assetUri(
-              _requiredString(row['asset'], 'flutter.fonts font.asset'),
-              File(options['app-pubspec']!),
-            ).path,
+            'asset': (packageName == null ? asset : _packageFontAsset(asset, packageName)).path,
           };
         }).toList(),
       };
     }).toList();
   }
 
-  List<Map<String, Object?>> _packageFonts(Object? value, String name) =>
-      _fonts(value).map((family) => <String, Object?>{
-        'family': 'packages/$name/${family['family']}',
-        'fonts': _list(family['fonts'], 'package fonts').map((font) {
-          final entry = _mapValue(font, 'package font').cast<String, Object?>();
-          final assetPath = _requiredString(entry['asset'], 'package font.asset');
-          final asset = _assetUri(assetPath, File(options['app-pubspec']!));
-          entry['asset'] = asset.pathSegments.first == 'packages'
-              ? asset.path
-              : Uri(pathSegments: ['packages', name, ...asset.pathSegments]).path;
-          return entry;
-        }).toList(),
-      }).toList();
+  /// Flutter's _parsePackageFonts: a `packages/` path keeps its form unless the
+  /// file exists in the declaring package.
+  Uri _packageFontAsset(Uri asset, String packageName) {
+    final local = packages[packageName]!.packageUri.resolve('../${asset.path}');
+    if (asset.pathSegments.first == 'packages' && !File(p.fromUri(local)).existsSync()) {
+      return asset;
+    }
+    return Uri(pathSegments: ['packages', packageName, ...asset.pathSegments]);
+  }
 
   String _notices() {
     final notices = <String, Set<String>>{};
@@ -392,7 +457,7 @@ class _Bundle {
       final notice = File(p.join(root, 'NOTICES'));
       final license = File(p.join(root, 'LICENSE'));
       final file = notice.existsSync() ? notice : license;
-      if (file.existsSync()) {
+      if (!file.existsSync()) continue;
       final sections = file.readAsStringSync().split(_licenseSeparator);
       for (final section in sections) {
         var names = <String>[];
@@ -406,28 +471,34 @@ class _Bundle {
         }
         notices.putIfAbsent(text, () => <String>{}).addAll(names.isEmpty ? [package.key] : names);
       }
-      }
     }
     final rows = notices.entries.map((entry) {
       final names = entry.value.toList()..sort();
       return '${names.join('\n')}\n\n${entry.key}';
     }).toList()..sort();
+    // Paths were checked to exist when collected.
     for (final licenses in packageLicenses.values) {
       for (final license in licenses) rows.add(File(license).readAsStringSync());
     }
     return rows.join(_licenseSeparator);
   }
 
+  /// Sorted by encoded key, then decoded, as Flutter's AssetManifest.bin.
   Map<String, Object?> _binaryManifest() {
     final result = <String, Object?>{};
     for (final key in assets.keys.toList()..sort()) {
-      result[Uri.decodeFull(key)] = assets[key]!.map((asset) {
-        final segments = Uri.parse(asset).pathSegments;
-        final scale = segments.length > 1 ? _scaleDirectory.firstMatch(segments[segments.length - 2]) : null;
-        return <String, Object?>{'asset': Uri.decodeFull(asset), if (scale != null) 'dpr': double.parse(scale.group(1)!)};
-      }).toList();
+      result[Uri.decodeFull(key)] = [
+        for (final variant in assets[key]!) _manifestVariant(Uri.decodeFull(variant)),
+      ];
     }
     return result;
+  }
+
+  /// Flutter's parseScale re-parses the decoded path; mirrored for byte parity.
+  Map<String, Object?> _manifestVariant(String asset) {
+    final segments = Uri.parse(asset).pathSegments;
+    final scale = segments.length > 1 ? _scaleDirectory.firstMatch(segments[segments.length - 2]) : null;
+    return {'asset': asset, if (scale != null) 'dpr': double.parse(scale.group(1)!)};
   }
 }
 

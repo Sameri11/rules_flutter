@@ -1614,6 +1614,7 @@ def _flutter_assets_impl(ctx):
         missing_env_packages = staged_hook_packages(
             hook_packages.package_dirs,
             [file.path for file in staged.files],
+            ("hook/build.dart",),
         )
         if missing_env_packages:
             fail(

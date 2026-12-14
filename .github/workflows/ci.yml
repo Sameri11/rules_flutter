@@ -93,6 +93,7 @@ jobs:
           python3 tools/ci/maven_lock_guard.py --selftest
           python3 tools/ci/download_checksum_guard.py --selftest
           python3 tools/ci/android_signing_guard.py --selftest
+          python3 tools/ci/standalone_assets_parity.py --selftest
       - name: Committed lock portability guard
         run: |
           set -euo pipefail
@@ -673,7 +674,15 @@ jobs:
       - name: Compare standalone asset trees
         working-directory: examples/${{ matrix.example }}
         run: |
-          bazel test --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false //:standalone_assets_parity_test
+          python3 ../../tools/ci/standalone_assets_parity.py //:tar_parity_assets //:standalone_parity_assets -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+
+      # Asset names needing percent-encoding, variant directories, and sibling
+      # packages' fonts and licenses; once per OS.
+      - name: Compare standalone asset trees (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py //standalone_parity:core_android_assets_action //standalone_parity:standalone_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
 
       - name: Run eligibility rejection checks
         working-directory: examples/${{ matrix.example }}

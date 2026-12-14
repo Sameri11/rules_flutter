@@ -1268,9 +1268,11 @@ class Checker:
             self.fail("V", "the standalone generator kernel must compile with the provisioned dartaotruntime")
         else:
             inputs = _keyword(action, "inputs")
-            for item in ("ctx.file._payload", "config", "generator", "sdk.frontend_server", "sdk.vm_platform_strong", "sdk.dart_sdk_files"):
+            for item in ("ctx.file._payload", "config", "generator", "sdk.frontend_server", "sdk.vm_platform_strong"):
                 if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
                     self.fail("V", "the standalone generator kernel must declare {} as an input".format(item))
+            if not _blocks_network(action):
+                self.fail("V", "the standalone generator kernel must compile without network access")
         bundle = _function(tree, "_standalone_asset_bundle_impl")
         if bundle is None:
             self.fail("V", "standalone_asset_actions.bzl must define _standalone_asset_bundle_impl")
@@ -1292,6 +1294,8 @@ class Checker:
                     self.fail("V", "standalone shaders must declare {} as an input".format(item))
             if not _contains_attr(_keyword(shader, "arguments"), ["ctx", "attr", "shader_args"]):
                 self.fail("V", "standalone shader backend flags must come from the platform's shader_args")
+            if not _blocks_network(shader):
+                self.fail("V", "standalone shaders must compile without network access")
         payload = _action_call(bundle, "run")
         if payload is not None:
             if _name(_keyword(payload, "executable")) != "dart" or "dart = toolchain.dart" not in ast.unparse(bundle):
@@ -1299,13 +1303,12 @@ class Checker:
             inputs = _keyword(payload, "inputs")
             for item in (
                 "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders",
-                "ctx.files._sdk_licenses", "ctx.files._sdk_package_pubspecs", "ctx.files.assets",
+                "ctx.files._sdk_packages", "ctx.files.assets",
                 "ctx.files.pub_srcs", "ctx.files.path_deps", "ctx.files.hook_recipe_coverage", "toolchain.dart_sdk_files",
             ):
                 if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
                     self.fail("V", "the standalone payload must declare {} as an input".format(item))
-            requirements = _keyword(payload, "execution_requirements")
-            if requirements is None or not _contains_string(requirements, "block-network"):
+            if not _blocks_network(payload):
                 self.fail("V", "the standalone payload must run without network access")
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and (_call_path(node) or [])[:2] == ["ctx", "actions"] and any(
@@ -1520,6 +1523,11 @@ def _contains_name(node, name):
 
 def _contains_string(node, value):
     return any(isinstance(child, ast.Constant) and child.value == value for child in ast.walk(node))
+
+
+def _blocks_network(action):
+    requirements = _keyword(action, "execution_requirements")
+    return requirements is not None and _contains_string(requirements, "block-network")
 
 
 def _contains_string_part(node, part):

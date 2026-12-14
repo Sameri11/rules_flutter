@@ -18,8 +18,9 @@ def _standalone_payload_kernel_impl(ctx):
         arguments = [
             sdk.frontend_server.path,
             "--target=vm",
-            "--sdk-root=" + sdk.dart.dirname + "/dart-sdk/",
-            "--platform=../vm_platform_strong.dill",
+            # The platform dill alone; the Dart SDK tree is not an input.
+            "--sdk-root=" + sdk.vm_platform_strong.dirname + "/",
+            "--platform=" + sdk.vm_platform_strong.basename,
             "--filesystem-root=.",
             "--filesystem-scheme=org-dartlang-root",
             "--packages=org-dartlang-root:///" + config.path,
@@ -29,14 +30,12 @@ def _standalone_payload_kernel_impl(ctx):
         ],
         inputs = depset(
             direct = [ctx.file._payload, config, sdk.frontend_server, sdk.vm_platform_strong],
-            transitive = [
-                generator,
-                sdk.dart_sdk_files,
-            ],
+            transitive = [generator],
         ),
         tools = [sdk.dartaotruntime],
         outputs = [output],
         mnemonic = "FlutterStandaloneKernel",
+        execution_requirements = {"block-network": "1"},
     )
     return [DefaultInfo(files = depset([output]))]
 
@@ -75,22 +74,25 @@ def _standalone_asset_bundle_impl(ctx):
     payload_kernel = payload_kernels[0]
     pubspec = ctx.attr.pubspec[FlutterPubspecInfo].src
     package_config_input = ctx.file.package_config
-    hook_packages = []
-    package_versions = {}
+    hook_info = None
     for target in ctx.attr.pub_srcs:
         if FlutterHookPackagesInfo in target:
             hook_info = target[FlutterHookPackagesInfo]
-
-            # Path packages' hooks arrive through path_deps, not the hub.
-            hook_packages = staged_hook_packages(
-                hook_info.package_dirs,
-                [file.path for file in ctx.files.pub_srcs + ctx.files.path_deps],
-            )
-            package_versions = {
-                name: hook_info.package_versions.get(name, "")
-                for name in hook_packages
-            }
             break
+    if hook_info == None:
+        # Without it, hook packages would go unchecked.
+        fail("{}: pub_srcs must include the pub hub's :all, which lists hook packages".format(ctx.label))
+
+    # Path packages' hooks arrive through path_deps, not the hub; a link hook needs a recipe too.
+    hook_packages = staged_hook_packages(
+        hook_info.package_dirs,
+        [file.path for file in ctx.files.pub_srcs + ctx.files.path_deps],
+        ("hook/build.dart", "hook/link.dart"),
+    )
+    package_versions = {
+        name: hook_info.package_versions.get(name, "")
+        for name in hook_packages
+    }
     graph_files = [file for file in ctx.files.pub_srcs if file.basename == "package_graph.json"]
     if len(graph_files) != 1:
         fail("{}: expected one pub package graph".format(ctx.label))
@@ -130,6 +132,7 @@ def _standalone_asset_bundle_impl(ctx):
             tools = [impellerc],
             outputs = [compiled],
             mnemonic = "FlutterStandaloneShader",
+            execution_requirements = {"block-network": "1"},
         )
         shaders.append(compiled)
         args.add("--shader", compiled)
@@ -137,7 +140,7 @@ def _standalone_asset_bundle_impl(ctx):
         executable = dart,
         arguments = [args],
         inputs = depset(
-            direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_licenses + ctx.files._sdk_package_pubspecs,
+            direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_packages,
             transitive = [
                 depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps),
                 toolchain.dart_sdk_files,
@@ -188,11 +191,8 @@ locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-com
 declares `empty = True` for `target_os`, at the version the recipe checked. Unset covers none.""",
         ),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
-        "_sdk_licenses": attr.label_list(
-            default = ["@flutter_sdk//:flutter_license", "@flutter_sdk//:sky_engine_license"],
-            allow_files = True,
-        ),
-        "_sdk_package_pubspecs": attr.label_list(
+        # pubspecs, lib/ and LICENSE/NOTICES of flutter and sky_engine, read for NOTICES.
+        "_sdk_packages": attr.label_list(
             default = ["@flutter_sdk//:sdk_packages"],
             allow_files = True,
         ),

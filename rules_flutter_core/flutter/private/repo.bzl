@@ -30,8 +30,6 @@ exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutt
         "icudtl.dat",
         "impellerc",
         "material_icons_font",
-        "flutter_license",
-        "sky_engine_license",
         "ink_sparkle.frag",
         "stretch_effect.frag",
         "shader_lib",

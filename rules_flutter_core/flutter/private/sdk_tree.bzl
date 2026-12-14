@@ -118,8 +118,6 @@ def _sdk_tree_impl(ctx):
 exports_files(["sdk_layout.json"])
 exports_files(["pubspec.yaml", "pubspec.lock", "packages/flutter_tools/bin/flutter_tools.dart", "dart", "dart_sdk_revision", "dartaotruntime", "vm_platform_strong.dill", "flutter", "frontend_server.snapshot", "flutter.version.json", "engine_stamp.json", "vm_isolate_snapshot.bin", "isolate_snapshot.bin", "flutter_tester", "icudtl.dat", "impellerc", "material_icons_font", "ink_sparkle.frag", "stretch_effect.frag"])
 filegroup(name = "shader_lib", srcs = glob(["pieces/host_artifacts/shader_lib/**"], allow_empty = False))
-filegroup(name = "flutter_license", srcs = ["packages/flutter/LICENSE"])
-filegroup(name = "sky_engine_license", srcs = ["bin/cache/pkg/sky_engine/LICENSE"])
 filegroup(name = "dart_sdk_files", srcs = glob(["dart-sdk/**"], allow_empty = True))
 filegroup(name = "platform_product", srcs = glob(["flutter_patched_sdk_product/**"]))
 filegroup(name = "platform_debug", srcs = glob(["flutter_patched_sdk/**"]))

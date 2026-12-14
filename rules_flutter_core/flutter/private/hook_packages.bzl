@@ -10,14 +10,15 @@ FlutterHookPackagesInfo = provider(
     },
 )
 
-def staged_hook_packages(package_dirs, staged_paths):
+def staged_hook_packages(package_dirs, staged_paths, hook_files):
+    """Names the packages whose staged files include any of `hook_files`, relative to the package."""
     staged = {path: True for path in staged_paths}
     return [
         name
         for name in sorted(package_dirs.keys())
         if any([
-            ((package_dirs[name] + "/" if package_dirs[name] else "") + "hook/build.dart") in staged,
-            ((package_dirs[name] + "/" if package_dirs[name] else "") + "hook/link.dart") in staged,
+            ((package_dirs[name] + "/" if package_dirs[name] else "") + hook_file) in staged
+            for hook_file in hook_files
         ])
     ]
 
