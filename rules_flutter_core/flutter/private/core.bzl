@@ -10,6 +10,7 @@ load(":modes.bzl", "aot_target_compatible_with")
 load(":pub_workspace.bzl", "PubWorkspaceInfo", "pub_workspace_file")
 load(":pubspec.bzl", "FlutterPubspecInfo", "flutter_pubspec")
 load(":rules.bzl", "FlutterAotSnapshotInfo", "FlutterRunSourcesInfo", "dart_aot_kernel", "dart_aot_snapshot", "dart_jit_kernel", "flutter_assets", "flutter_package_targets", "flutter_test_assets", "lib_root", "library_path", "pub_path_deps_check_action", "pub_plugins_check_action")
+load(":standalone_asset_actions.bzl", "standalone_asset_bundle_rule")
 
 visibility(["//flutter/...", "//tests/..."])
 
@@ -313,6 +314,7 @@ def flutter_core(
         dart_defines = {},
         native_build_env = None,
         dart_plugin_registrant = None,
+        experimental_standalone_assets = False,
         **kwargs):
     """Declares an app's Flutter artifacts and host-test inputs.
 
@@ -334,6 +336,7 @@ def flutter_core(
       native_build_env: one label override for all platforms, a dict keyed by platform name, or None to use each descriptor's default.
       dart_plugin_registrant: an optional plugin registrant Dart file to compile.
       platforms: platform descriptors returned by flutter_platform.
+      experimental_standalone_assets: use the experimental declared-input asset generator for eligible apps.
       **kwargs: visibility and tags passed to declared targets.
     """
     if srcs == None:
@@ -442,16 +445,29 @@ def flutter_core(
             platform_native_build_env = native_build_env.get(platform.name, platform.native_build_env)
         else:
             platform_native_build_env = native_build_env if native_build_env != None else platform.native_build_env
-        flutter_assets(
-            name = asset_action,
-            target_slices = [platform_slices[platform.name]],
-            native_build_env = platform_native_build_env,
-            assets = assets,
-            pubspec = ":pubspec",
-            package_config = project_package_config,
-            pub_srcs = [pub_all],
-            path_deps = path_deps,
-        )
+        if experimental_standalone_assets:
+            standalone_asset_bundle_rule(
+                name = asset_action,
+                assets = assets,
+                pubspec = ":pubspec",
+                package_config = project_package_config,
+                pub_srcs = [pub_all],
+                path_deps = path_deps,
+                shader_targets = platform.shader_targets,
+                visibility = kwargs.get("visibility"),
+                tags = _internal_tags(kwargs),
+            )
+        else:
+            flutter_assets(
+                name = asset_action,
+                target_slices = [platform_slices[platform.name]],
+                native_build_env = platform_native_build_env,
+                assets = assets,
+                pubspec = ":pubspec",
+                package_config = project_package_config,
+                pub_srcs = [pub_all],
+                path_deps = path_deps,
+            )
         platform_asset_actions[platform.name] = ":" + asset_action
 
     registrant_label = _workspace_label(dart_plugin_registrant) if dart_plugin_registrant else None

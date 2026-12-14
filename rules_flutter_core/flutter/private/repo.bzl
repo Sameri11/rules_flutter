@@ -13,7 +13,7 @@ def _flutter_sdk_stub(ctx):
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutter_tools.dart"])
+exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutter_tools.dart", "material_icons_font", "ink_sparkle.frag", "stretch_effect.frag"])
 """ % repr(str(Label("//flutter/private:sdk_failure.bzl")))
     for target in [
         "dart",
@@ -29,6 +29,12 @@ exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutt
         "flutter_tester",
         "icudtl.dat",
         "impellerc",
+        "material_icons_font",
+        "flutter_license",
+        "sky_engine_license",
+        "ink_sparkle.frag",
+        "stretch_effect.frag",
+        "shader_lib",
         "dart_sdk_files",
         "platform_product",
         "platform_debug",

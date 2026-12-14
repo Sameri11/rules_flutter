@@ -615,6 +615,22 @@ def _pub_hub_impl(rctx):
 
     # buildifier: disable=canonical-repository
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
+    generator_targets = ""
+    if rctx.attr.lock_name == "flutter_tools":
+        generator_packages = ["collection", "meta", "path", "source_span", "string_scanner", "term_glyph", "yaml"]
+        missing_generator_packages = [name for name in generator_packages if name not in repo_of]
+        if missing_generator_packages:
+            fail("pub hub {}: Flutter tools lock is missing standalone asset generator dependencies: {}".format(
+                rctx.attr.name,
+                ", ".join(missing_generator_packages),
+            ))
+        generator_targets = "\n".join([
+            'filegroup(name = "standalone_generator_{name}", srcs = ["@@{repo}//:lib"])'.format(
+                name = name,
+                repo = repo_of[name],
+            )
+            for name in generator_packages
+        ])
 
     # The test deps kernel's entrypoint: the `package:` libraries of every direct main
     # and dev package, minus test_deps_exclude. Path packages stay out: they compile
@@ -765,6 +781,8 @@ flutter_hook_packages(
     package_dirs = {{{package_dirs}}},
 )
 
+{generator_targets}
+
 filegroup(
     name = "validation_manifests",
     srcs = glob(["validation_manifests/**"]) + ["validation_manifest_exec_paths.json"],
@@ -798,6 +816,7 @@ dart_test_deps(
         lock_name = rctx.attr.lock_name,
         lib = ", ".join(lib_srcs),
         all = ", ".join(all_srcs),
+        generator_targets = generator_targets,
         libraries = ", ".join(['"{}"'.format(uri) for uri in sorted(libraries.keys())]),
         packages = ", ".join(['"{}"'.format(name) for name in sorted(direct)]),
     ))

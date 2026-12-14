@@ -70,6 +70,10 @@ FLUTTER_ANDROID = _flutter_platform(
     constraint = Label("@platforms//os:android"),
     slices_rule = _android_target_slices,
     neutral_files_rule = _android_neutral_files,
+    shader_targets = [
+        Label("@rules_flutter_core//flutter:ink_sparkle_frag"),
+        Label("@rules_flutter_core//flutter:stretch_effect_frag"),
+    ],
 )
 
 def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BUILD_ENV, **kwargs):

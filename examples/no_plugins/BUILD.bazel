@@ -12,6 +12,7 @@ flutter_run(
 
 flutter_core(
     name = "core",
+    experimental_standalone_assets = True,
     srcs = glob(["lib/**/*.dart"]),
     # flutter create declares no assets.
     assets = [],
