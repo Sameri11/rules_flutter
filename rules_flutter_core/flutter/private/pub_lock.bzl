@@ -617,13 +617,9 @@ def _pub_hub_impl(rctx):
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
     generator_targets = ""
     if rctx.attr.lock_name == "flutter_tools":
-        # The standalone asset generator imports yaml and path; compile it against
-        # their dependency closure only.
         closure = {}
         pending = ["yaml", "path"]
         missing = []
-
-        # Starlark has no while loop; each name is queued at most once.
         queued = {name: True for name in pending}
         for _ in range(2 * len(entries) + len(pending)):
             if not pending:
@@ -638,7 +634,6 @@ def _pub_hub_impl(rctx):
                     queued[dependency] = True
                     pending.append(dependency)
         if missing:
-            # Fails only when a standalone asset bundle is built.
             generator_targets = """genrule(
     name = "standalone_generator",
     outs = ["standalone_generator.missing"],

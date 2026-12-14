@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# One core's standalone bundles: Android and the fake platform share every
-# platform-neutral file and compile shaders with their own arguments; the
-# hand-written fake bundle matches the core's byte for byte.
 set -euo pipefail
 
 android=$1
@@ -21,8 +18,6 @@ done
 
 diff -r "$fake" "$hand_written" >/dev/null || fail "the hand-written fake bundle differs from the core's"
 
-# Platform-neutral files match; each platform's shaders are its own targets,
-# compiled with its own arguments.
 neutral_files() {
   (cd "$1" && find -L . -type f ! -path './shaders/*' | LC_ALL=C sort)
 }

@@ -7,7 +7,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # Siblings with fonts and extra licenses: Flutter emits the last-listed first.
   parity_font_a:
     path: ../fixtures/parity_font_a
   parity_font_b:
@@ -15,7 +14,5 @@ dependencies:
 flutter:
   uses-material-design: true
   assets:
-    # A space and a non-ASCII character: files are stored under the encoded name.
     - assets/my file é.png
-    # Listed directory; `res_2x` is a resolution variant directory.
     - images/

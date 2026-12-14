@@ -28,7 +28,6 @@ flutter_core(
     pub = "@standalone_mixed_pub",
 )
 
-# Android's coverage, as a plugin hub derives it from an empty = True recipe.
 flutter_native_contribution(
     name = "hook_package_flutter_native",
     empty = True,

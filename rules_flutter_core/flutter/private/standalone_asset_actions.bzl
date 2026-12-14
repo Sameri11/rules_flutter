@@ -18,7 +18,6 @@ def _standalone_payload_kernel_impl(ctx):
         arguments = [
             sdk.frontend_server.path,
             "--target=vm",
-            # The platform dill alone; the Dart SDK tree is not an input.
             "--sdk-root=" + sdk.vm_platform_strong.dirname + "/",
             "--platform=" + sdk.vm_platform_strong.basename,
             "--filesystem-root=.",
@@ -43,7 +42,6 @@ standalone_payload_kernel = rule(
     implementation = _standalone_payload_kernel_impl,
     attrs = {
         "_payload": attr.label(default = "//flutter/private:standalone_asset_payload.dart", allow_single_file = True),
-        # The generator's yaml/path closure, derived by the Flutter tools pub hub.
         "_generator": attr.label(default = Label("@flutter_tools//:standalone_generator")),
     },
     toolchains = ["//flutter/private:flutter_toolchain_type"],
@@ -56,7 +54,6 @@ shift 4
 "$compiler" "$@" --iplr \\
     --sl="$output" --spirv="$output.spirv" --input="$source" --input-type=frag \\
     --include="${source%/*}" --include="$include"
-# impellerc requires --spirv; flutter_tools ships only the --sl bundle.
 rm "$output.spirv"
 """
 
@@ -80,10 +77,8 @@ def _standalone_asset_bundle_impl(ctx):
             hook_info = target[FlutterHookPackagesInfo]
             break
     if hook_info == None:
-        # Without it, hook packages would go unchecked.
         fail("{}: pub_srcs must include the pub hub's :all, which lists hook packages".format(ctx.label))
 
-    # Path packages' hooks arrive through path_deps, not the hub; a link hook needs a recipe too.
     hook_packages = staged_hook_packages(
         hook_info.package_dirs,
         [file.path for file in ctx.files.pub_srcs + ctx.files.path_deps],
@@ -191,7 +186,6 @@ locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-com
 declares `empty = True` for `target_os`, at the version the recipe checked. Unset covers none.""",
         ),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
-        # pubspecs, lib/ and LICENSE/NOTICES of flutter and sky_engine, read for NOTICES.
         "_sdk_packages": attr.label_list(
             default = ["@flutter_sdk//:sdk_packages"],
             allow_files = True,

@@ -6,9 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 final _licenseSeparator = '\n${List<String>.filled(80, '-').join()}\n';
-// Matches the dictionary used by Flutter's bundled notices writer.
 const _zlibDictionary = 'copyrightsoftwaretothisinandorofthe';
-// Flutter's resolution-variant directory pattern; unanchored at the start, so `res_2x` matches.
 final _scaleDirectory = RegExp(r'/?(\d+(\.\d*)?)x$');
 const _rejectedFeatures = {
   'shaders': 'shaders:',
@@ -151,7 +149,6 @@ class _Bundle {
     File(p.join(output.path, 'AssetManifest.bin')).writeAsBytesSync(binary);
     File(p.join(output.path, 'FontManifest.json')).writeAsStringSync(jsonEncode(fonts));
     final notices = _notices();
-    // Flutter writes the notices archive as level-9 gzip with this dictionary.
     final compressed = ZLibEncoder(dictionary: utf8.encode(_zlibDictionary), gzip: true, level: 9).convert(utf8.encode(notices));
     File(p.join(output.path, 'NOTICES.Z')).writeAsBytesSync(compressed);
     File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
@@ -168,8 +165,6 @@ class _Bundle {
       devDependencies[name] = _strings(value['devDependencies']);
     }
     if (!dependencies.containsKey(rootName)) throw StateError('package_graph missing $rootName');
-    // Flutter's computeTransitiveDependencies: a LIFO walk, so the last-listed
-    // dependency comes first; fonts and extra licenses follow this order.
     final order = <String>{rootName};
     final pending = <String>[
       ...dependencies[rootName]!,
@@ -213,7 +208,6 @@ class _Bundle {
 
   String _licensePath(File pubspec, String package, Uri root, String rootPath, String relative, bool isApp) {
     final path = p.normalize(p.fromUri(root.resolve(relative)));
-    // As Flutter: only a dependency's license paths must stay inside its package.
     if (!isApp && path != rootPath && !p.isWithin(rootPath, path)) {
       throw FormatException(
         '${pubspec.path}: package "$package" specified a license path "$relative" that escapes its package directory',
@@ -476,7 +470,6 @@ class _Bundle {
       final names = entry.value.toList()..sort();
       return '${names.join('\n')}\n\n${entry.key}';
     }).toList()..sort();
-    // Paths were checked to exist when collected.
     for (final licenses in packageLicenses.values) {
       for (final license in licenses) rows.add(File(license).readAsStringSync());
     }
@@ -516,7 +509,6 @@ Uint8List _encodeMessageCodec(Object? value) {
       byte(value);
     } else if (value <= 0xffff) {
       byte(254);
-      // Flutter's StandardMessageCodec writes native-endian size words.
       output.add((ByteData(2)..setUint16(0, value, Endian.host)).buffer.asUint8List());
     } else {
       byte(255);
@@ -531,9 +523,7 @@ Uint8List _encodeMessageCodec(Object? value) {
       output.add(encoded);
     } else if (item is double) {
       byte(6);
-      // StandardMessageCodec aligns doubles to eight-byte boundaries.
       while (output.length % 8 != 0) byte(0);
-      // Match Flutter's native-endian StandardMessageCodec encoding.
       output.add((ByteData(8)..setFloat64(0, item, Endian.host)).buffer.asUint8List());
     } else if (item is List) {
       byte(12);

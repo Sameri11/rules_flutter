@@ -1617,8 +1617,6 @@ def _flutter_plugins_impl(ctx):
     else:
         plugins = metadata.get("plugins", {}).get("android", [])
     manifest = []
-
-    # PACKAGE_INFO.version of each recipe package, for the hook recipe coverage.
     recipe_versions = {}
     all_coordinates = []
 

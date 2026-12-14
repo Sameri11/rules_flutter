@@ -676,8 +676,6 @@ jobs:
         run: |
           python3 ../../tools/ci/standalone_assets_parity.py //:tar_parity_assets //:standalone_parity_assets -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
 
-      # Asset names needing percent-encoding, variant directories, and sibling
-      # packages' fonts and licenses; once per OS.
       - name: Compare standalone asset trees (consumer fixture)
         if: matrix.example == 'no_plugins'
         working-directory: tests/consumer

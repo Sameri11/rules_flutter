@@ -13,7 +13,6 @@ _ASSETS = glob([
     "images/**",
 ])
 
-# The tar bundle: `core_android_assets_action`.
 flutter_core(
     name = "core",
     srcs = ["lib/main.dart"],

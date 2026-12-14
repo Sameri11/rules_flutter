@@ -45,7 +45,6 @@ def with_planted_coverage(text):
 
 
 def stale_coverage(_):
-    # As if the recipe had checked an older objective_c than the lock resolves.
     return '{"target_os": "android", "packages": {"objective_c": "9.4.0"}}\n'
 
 
@@ -87,8 +86,6 @@ def main():
     args = parser.parse_args()
     root = pathlib.Path.cwd()
     pubspec = root / "pubspec.yaml"
-    # no_plugins' app opts in through flutter_core; pub_plugins' app stays on tar,
-    # so its checks build the public flutter_standalone_assets fixture.
     target = "//:core_android_assets_action" if root.name == "no_plugins" else "//:standalone_parity_assets"
     for feature, expected in (
         ("shaders", "shaders: is not supported"),
@@ -109,8 +106,6 @@ def main():
             expected,
         )
     if root.name == "pub_plugins":
-        # Unregistering the recipe changes the module graph, which the lockfile
-        # records; the planted graph is never locked.
         check(
             args.bazel,
             "off",

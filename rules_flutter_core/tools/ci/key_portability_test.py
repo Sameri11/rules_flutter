@@ -1257,8 +1257,6 @@ class Checker:
 
 
     def check_v(self):
-        # Standalone assets: provisioned tools, every read declared, no host state,
-        # and no platform's shader flags in core.
         tree = self.tree("standalone", "V")
         if tree is None:
             return

@@ -60,7 +60,6 @@ FLUTTER_FAKE = flutter_platform(
     constraint = Label("//fake_platform:fake_os_value"),
     neutral_files_rule = _fake_neutral_files,
     shader_targets = [Label("@rules_flutter_core//flutter:ink_sparkle_frag")],
-    # Not Android's set: standalone assets must compile with the descriptor's own arguments.
     shader_compiler_args = ["--runtime-stage-vulkan"],
 )
 
