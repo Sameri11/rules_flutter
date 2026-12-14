@@ -409,7 +409,7 @@
     },
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%android_ndk": {
       "general": {
-        "bzlTransitiveDigest": "ZJAUPsAzH5tf4j7OhNiwulzSlnG/Xs3ezZOm8Sc3NQ0=",
+        "bzlTransitiveDigest": "qWZ2MjsOFL7H0g3qXl2Pe5q9Ex+hzymkkiIn778Hox0=",
         "usagesDigest": "gihfLsx8YMM+v3GPdKHQB+XDY0mBmcT3vsEGUwsp5YE=",
         "recordedInputs": [
           "REPO_MAPPING:sameri11_rules_flutter_android+,platforms platforms",
