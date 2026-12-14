@@ -34,6 +34,7 @@ FILES = {
     "run": "flutter/private/run.bzl",
     "engine_artifact": "flutter/private/engine_artifact.bzl",
     "pub_lock_validator": "flutter/private/validate_pub_lock.py",
+    "standalone": "flutter/private/standalone_asset_actions.bzl",
 }
 
 # Owned by rules_flutter_android: checked only when --android-root names that module.
@@ -106,6 +107,7 @@ class Checker:
         self.check_r()
         self.check_s()
         self.check_t()
+        self.check_v()
         self.check_pub_lock_validation()
         self.check_android_private()
         self.check_run_actions()
@@ -1254,6 +1256,66 @@ class Checker:
                 self.fail("S", "debug_core.bzl must not name a host path, variable or the pub cache")
 
 
+    def check_v(self):
+        # Standalone assets: provisioned tools, every read declared, no host state,
+        # and no platform's shader flags in core.
+        tree = self.tree("standalone", "V")
+        if tree is None:
+            return
+        kernel = _function(tree, "_standalone_payload_kernel_impl")
+        action = _action_call(kernel, "run") if kernel else None
+        if action is None or ast.unparse(_keyword(action, "executable")) != "sdk.dartaotruntime":
+            self.fail("V", "the standalone generator kernel must compile with the provisioned dartaotruntime")
+        else:
+            inputs = _keyword(action, "inputs")
+            for item in ("ctx.file._payload", "config", "generator", "sdk.frontend_server", "sdk.vm_platform_strong", "sdk.dart_sdk_files"):
+                if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
+                    self.fail("V", "the standalone generator kernel must declare {} as an input".format(item))
+        bundle = _function(tree, "_standalone_asset_bundle_impl")
+        if bundle is None:
+            self.fail("V", "standalone_asset_actions.bzl must define _standalone_asset_bundle_impl")
+            return
+        actions = [
+            node
+            for node in ast.walk(bundle)
+            if isinstance(node, ast.Call) and _call_path(node) in (["ctx", "actions", "run"], ["ctx", "actions", "run_shell"])
+        ]
+        mnemonics = sorted(_keyword_string(node, "mnemonic") or "" for node in actions)
+        if mnemonics != ["FlutterStandalonePayload", "FlutterStandaloneShader"]:
+            self.fail("V", "the standalone bundle must run only shader and payload actions, got {}".format(mnemonics))
+        shader = _action_call(bundle, "run_shell")
+        if shader is not None:
+            if not _contains_name(_keyword(shader, "tools"), "impellerc"):
+                self.fail("V", "standalone shaders must compile with the declared impellerc tool")
+            for item in ("shader", "shader_includes"):
+                if not _contains_name(_keyword(shader, "inputs"), item):
+                    self.fail("V", "standalone shaders must declare {} as an input".format(item))
+            if not _contains_attr(_keyword(shader, "arguments"), ["ctx", "attr", "shader_args"]):
+                self.fail("V", "standalone shader backend flags must come from the platform's shader_args")
+        payload = _action_call(bundle, "run")
+        if payload is not None:
+            if _name(_keyword(payload, "executable")) != "dart" or "dart = toolchain.dart" not in ast.unparse(bundle):
+                self.fail("V", "the standalone payload must run the provisioned Dart executable")
+            inputs = _keyword(payload, "inputs")
+            for item in (
+                "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders",
+                "ctx.files._sdk_licenses", "ctx.files._sdk_package_pubspecs", "ctx.files.assets",
+                "ctx.files.pub_srcs", "ctx.files.path_deps", "ctx.files.hook_recipe_coverage", "toolchain.dart_sdk_files",
+            ):
+                if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
+                    self.fail("V", "the standalone payload must declare {} as an input".format(item))
+            requirements = _keyword(payload, "execution_requirements")
+            if requirements is None or not _contains_string(requirements, "block-network"):
+                self.fail("V", "the standalone payload must run without network access")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and (_call_path(node) or [])[:2] == ["ctx", "actions"] and any(
+                keyword.arg in ("env", "use_default_shell_env") for keyword in node.keywords
+            ):
+                self.fail("V", "standalone actions must not inherit the host environment")
+            text = _string(node)
+            if text is not None and (_HOST_PATH.search(text) or "PUB_CACHE" in text or text.startswith("--sksl") or text.startswith("--runtime-stage")):
+                self.fail("V", "standalone_asset_actions.bzl must not name a host path, the pub cache or a platform shader flag: {}".format(text))
+
 
 _HOST_PATH = re.compile(r"(?<![\w.])/(?:Users|home|opt)/|/private/(?:var|tmp)/")
 _ABSOLUTE_PATH = re.compile(r"(?<![\w.:/-])/(?!/)[^\s\"'<>|;&]*")
@@ -1353,6 +1415,7 @@ def _file_contract(name):
         "pub_workspace": "O",
         "android_integration_test": "T",
         "composition": "U",
+        "standalone": "V",
     }[name]
 
 
@@ -1670,7 +1733,7 @@ def main(argv=None):
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
-    print("OK: key portability contracts A-U hold")
+    print("OK: key portability contracts A-V hold")
     return 0
 
 

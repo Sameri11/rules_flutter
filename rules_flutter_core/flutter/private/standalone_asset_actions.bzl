@@ -107,7 +107,10 @@ def _standalone_asset_bundle_impl(ctx):
     args.add("--package-graph", graph)
     args.add("--package-config-base", pubspec.dirname + "/.dart_tool")
     args.add("--hook-packages", json.encode(package_versions))
-    args.add("--empty-hook-recipes", json.encode(ctx.attr.empty_hook_recipes))
+    args.add("--target-os", ctx.attr.target_os)
+    coverage = ctx.file.hook_recipe_coverage
+    if coverage:
+        args.add("--hook-recipe-coverage", coverage)
     args.add("--material-font", font)
     args.add("--out", out.path)
     shaders = []
@@ -131,7 +134,7 @@ def _standalone_asset_bundle_impl(ctx):
         executable = dart,
         arguments = [args],
         inputs = depset(
-            direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files._sdk_licenses + ctx.files._sdk_package_pubspecs,
+            direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_licenses + ctx.files._sdk_package_pubspecs,
             transitive = [
                 depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps),
                 toolchain.dart_sdk_files,
@@ -145,7 +148,12 @@ def _standalone_asset_bundle_impl(ctx):
     return [DefaultInfo(files = depset([out]))]
 
 standalone_asset_bundle_rule = rule(
-    doc = """Builds an experimental APK asset tree from declared inputs. Eligible only when every hook package has an empty recipe for its resolved version. It rejects shaders, flavors, deferred components, transformers, and asset keys other than path; it executes no hooks. Host tests are unaffected, and this option has no stability promise.""",
+    doc = """Experimental: builds one Target OS's `flutter_assets` tree from declared inputs.
+
+The output matches `flutter_assets` for eligible apps, without running `flutter build bundle`
+or any package hook. Eligible only when `hook_recipe_coverage` covers every hook package at its
+locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
+`transformers:`, and asset keys other than `path`. No stability promise.""",
     implementation = _standalone_asset_bundle_impl,
     attrs = {
         "payload_kernel": attr.label(
@@ -170,8 +178,11 @@ standalone_asset_bundle_rule = rule(
             doc = "Platform-owned shader sources, each one file, compiled into `shaders/<basename>`.",
         ),
         "shader_args": attr.string_list(doc = "The platform's impellerc backend flags for `shader_targets`."),
-        "empty_hook_recipes": attr.string_dict(
-            doc = "Hook package name to the version its platform's `empty = True` recipe covers.",
+        "target_os": attr.string(mandatory = True, doc = "The Target OS the bundle is for; named in eligibility errors."),
+        "hook_recipe_coverage": attr.label(
+            allow_single_file = [".json"],
+            doc = """`{"target_os": ..., "packages": {name: version}}`: the hook packages whose Package Recipe
+declares `empty = True` for `target_os`, at the version the recipe checked. Unset covers none.""",
         ),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
         "_sdk_licenses": attr.label_list(

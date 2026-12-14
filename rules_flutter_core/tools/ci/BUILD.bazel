@@ -26,6 +26,7 @@ genrule(
         "//flutter/private:sdk_pins.bzl",
         "//flutter/private:sdk_tree.bzl",
         "//flutter/private:engine_artifact.bzl",
+        "//flutter/private:standalone_asset_actions.bzl",
     ],
     outs = ["key_portability_check.checked"],
     cmd = """set -euo pipefail

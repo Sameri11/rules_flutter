@@ -33,19 +33,8 @@ flutter_standalone_assets(
     path_deps = [],
     shader_targets = FLUTTER_ANDROID.shader_targets,
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
-    empty_hook_recipes = FLUTTER_ANDROID.empty_hook_recipes,
-)
-
-flutter_standalone_assets(
-    name = "missing_hook_recipe_assets",
-    assets = [],
-    pubspec = ":pubspec",
-    package_config = "@pub//:project_package_config.json",
-    pub_srcs = ["@pub//:all"],
-    path_deps = [],
-    shader_targets = FLUTTER_ANDROID.shader_targets,
-    shader_args = FLUTTER_ANDROID.shader_compiler_args,
-    empty_hook_recipes = {},
+    target_os = "android",
+    hook_recipe_coverage = "@flutter_plugins//:hook_recipe_coverage",
 )
 
 sh_test(

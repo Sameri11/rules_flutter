@@ -42,7 +42,7 @@ flutter_standalone_assets(
     path_deps = [],
     shader_targets = FLUTTER_ANDROID.shader_targets,
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
-    empty_hook_recipes = FLUTTER_ANDROID.empty_hook_recipes,
+    target_os = "android",
 )
 
 sh_test(

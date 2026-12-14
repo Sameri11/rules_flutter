@@ -90,7 +90,7 @@ class _Bundle {
       app,
       included,
       _mapValue(jsonDecode(options['hook-packages']!), 'hook package versions'),
-      _mapValue(jsonDecode(options['empty-hook-recipes']!), 'empty hook recipes'),
+      _hookRecipeCoverage(),
     );
     final appFlutter = _flutter(app, appPubspec);
     _readAssets(appPubspec, appFlutter, null);
@@ -190,7 +190,7 @@ class _Bundle {
     Map<String, dynamic> appDocument,
     List<String> included,
     Map<String, dynamic> hookPackages,
-    Map<String, dynamic> emptyHookRecipes,
+    Map<String, dynamic> coveredVersions,
   ) {
     for (final name in included) {
       final pubspec = name == appName
@@ -221,14 +221,26 @@ class _Bundle {
       }
     }
     for (final entry in hookPackages.entries) {
-      final recipeVersion = emptyHookRecipes[entry.key];
+      final recipeVersion = coveredVersions[entry.key];
       if (recipeVersion == null) {
-        throw FormatException('hook package ${entry.key} has no empty = True recipe for this target platform');
+        throw FormatException('hook package ${entry.key} has no empty = True recipe for Target OS ${options['target-os']}');
       }
       if (entry.value != recipeVersion) {
         throw FormatException('hook package ${entry.key} version ${entry.value} is not covered by its empty = True recipe (checked $recipeVersion)');
       }
     }
+  }
+
+  /// Package name to the version its `empty = True` recipe checked; none without a coverage file.
+  Map<String, dynamic> _hookRecipeCoverage() {
+    final path = options['hook-recipe-coverage'];
+    if (path == null) return {};
+    final coverage = _readJson(File(path));
+    final targetOs = _requiredString(coverage['target_os'], '$path: target_os');
+    if (targetOs != options['target-os']) {
+      throw FormatException('$path: hook recipe coverage is for Target OS $targetOs, not ${options['target-os']}');
+    }
+    return _mapValue(coverage['packages'], '$path: packages');
   }
 
   Map<String, dynamic> _flutter(Map<String, dynamic> document, File pubspec) {
@@ -469,7 +481,8 @@ Uint8List _encodeMessageCodec(Object? value) {
 }
 
 (Map<String, String>, List<String>) _arguments(List<String> args) {
-  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'empty-hook-recipes', 'material-font', 'out'];
+  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out'];
+  const optional = ['hook-recipe-coverage'];
   final result = <String, String>{};
   final shaders = <String>[];
   for (var i = 0; i < args.length; i += 2) {
@@ -479,7 +492,7 @@ Uint8List _encodeMessageCodec(Object? value) {
       shaders.add(args[i + 1]);
       continue;
     }
-    if (!required.contains(name) || result.containsKey(name)) throw ArgumentError('invalid option --$name');
+    if (!(required.contains(name) || optional.contains(name)) || result.containsKey(name)) throw ArgumentError('invalid option --$name');
     result[name] = args[i + 1];
   }
   for (final name in required) { if (!result.containsKey(name)) throw ArgumentError('missing --$name'); }

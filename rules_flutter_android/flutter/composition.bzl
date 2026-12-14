@@ -8,6 +8,7 @@ load("//flutter/private:embedding.bzl", _FLUTTER_EMBEDDING_ARTIFACTS = "FLUTTER_
 load("//flutter/private:maven_identity.bzl", _FlutterMavenRepositoryInfo = "FlutterMavenRepositoryInfo", _flutter_maven_repository = "flutter_maven_repository")
 load("//flutter/private:native_files.bzl", _FlutterNativeFilesByAbiInfo = "FlutterNativeFilesByAbiInfo", _flutter_native_files = "flutter_native_files", _flutter_native_files_by_abi = "flutter_native_files_by_abi")
 load("//flutter/private:native_strip.bzl", _android_native_files = "android_native_files")
+load("//flutter/private:recipe.bzl", _flutter_hook_recipe_coverage = "flutter_hook_recipe_coverage")
 load("//flutter/private:registrant.bzl", "render_android_registrant")
 
 FlutterNativeFilesByAbiInfo = _FlutterNativeFilesByAbiInfo
@@ -15,6 +16,7 @@ FlutterMavenRepositoryInfo = _FlutterMavenRepositoryInfo
 android_native_files = _android_native_files
 flutter_native_files = _flutter_native_files
 flutter_native_files_by_abi = _flutter_native_files_by_abi
+flutter_hook_recipe_coverage = _flutter_hook_recipe_coverage
 flutter_maven_repository = _flutter_maven_repository
 flutter_android_inputs = _flutter_android_inputs
 flutter_android_kernel_overlay = _flutter_android_kernel_overlay

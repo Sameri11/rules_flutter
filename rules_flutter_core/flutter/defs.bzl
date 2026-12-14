@@ -19,8 +19,7 @@ def flutter_platform(
         neutral_files_rule = None,
         native_build_env = None,
         shader_targets = [],
-        shader_compiler_args = [],
-        empty_hook_recipes = {}):
+        shader_compiler_args = []):
     """Describes target slices and the transitions used to build their artifacts.
 
     `slices_rule` returns split outputs keyed by `str(platform_label)`.
@@ -40,7 +39,6 @@ def flutter_platform(
         native_build_env = native_build_env,
         shader_targets = shader_targets,
         shader_compiler_args = shader_compiler_args,
-        empty_hook_recipes = empty_hook_recipes,
     )
 
 flutter_target_slices_rule = _flutter_target_slices_rule

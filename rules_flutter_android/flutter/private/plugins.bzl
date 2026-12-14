@@ -61,7 +61,7 @@ load("@rules_android//rules:rules.bzl", "android_library")
 load("@rules_java//java:defs.bzl", "java_import", "java_library")
 load("{composition}", "android_native_files", "flutter_build_config", "flutter_maven_repository", "flutter_native_files", "flutter_native_files_by_abi", "flutter_plugin_registrant"{root_symbol})
 """
-_ROOT_BUILD_SYMBOL = ', "workspace_plugin_targets"'
+_ROOT_BUILD_SYMBOL = ', "flutter_hook_recipe_coverage", "workspace_plugin_targets"'
 
 _MAVEN_TARGETS_TEMPLATE = """
 flutter_maven_repository(
@@ -1617,6 +1617,9 @@ def _flutter_plugins_impl(ctx):
     else:
         plugins = metadata.get("plugins", {}).get("android", [])
     manifest = []
+
+    # PACKAGE_INFO.version of each recipe package, for the hook recipe coverage.
+    recipe_versions = {}
     all_coordinates = []
 
     dev_coordinates = []
@@ -1737,13 +1740,14 @@ def _flutter_plugins_impl(ctx):
                 manifest_path = root.get_child("android/src/main/AndroidManifest.xml")
                 if manifest_path.exists:
                     package = _manifest_package(ctx, manifest_path)
+            recipe_versions[name] = _package_version(ctx, root, name)
             _write_recipe(
                 ctx,
                 name,
                 recipe,
                 {
                     "name": name,
-                    "version": _package_version(ctx, root, name),
+                    "version": recipe_versions[name],
                     "is_plugin": "True",
                     "all_files": repr(_list_all_files(root, ["build"])),
                     "android_srcs": repr(java_srcs + kotlin_srcs),
@@ -1979,9 +1983,10 @@ def _flutter_plugins_impl(ctx):
                 )
             _stage_package(ctx, name, roots[name])
             root = ctx.path(name)
+            recipe_versions[name] = _package_version(ctx, root, name)
             _write_recipe(ctx, name, recipe, {
                 "name": name,
-                "version": _package_version(ctx, root, name),
+                "version": recipe_versions[name],
                 "all_files": repr(_list_all_files(root, ["build"])),
                 # Not a plugin: no Gradle module, so none of the Android facts
                 # exist and a recipe for one of these is normally doing nothing
@@ -2135,6 +2140,18 @@ def _flutter_plugins_impl(ctx):
         registrants = ", ".join(['":generated_plugin_registrant_{}"'.format(suffix) for suffix in member_suffixes]),
         native_files = ", ".join(['":flutter_native_files_by_abi_{}"'.format(suffix) for suffix in member_suffixes]),
     )
+    coverage_names = sorted([p["name"] for p in root_manifest if p["strategy"].startswith("recipe:")])
+    hook_recipe_coverage_src = """
+flutter_hook_recipe_coverage(
+    name = "hook_recipe_coverage",
+    target_os = "android",
+    contributions = {{{contributions}}},
+    versions = {{{versions}}},
+)
+""".format(
+        contributions = ", ".join(['"//{n}:{n}_flutter_native": {r}'.format(n = name, r = repr(name)) for name in coverage_names]),
+        versions = ", ".join(["{}: {}".format(repr(name), repr(recipe_versions[name])) for name in coverage_names]),
+    )
 
     ctx.file(
         "BUILD.bazel",
@@ -2182,7 +2199,7 @@ def _flutter_plugins_impl(ctx):
         "".join([
             _native_files_target(ctx, root_manifest, abi, root_dev)
             for abi in ctx.attr.abis
-        ]) + _native_files_by_abi_target(ctx) + workspace_targets + workspace_plugin_targets_src,
+        ]) + _native_files_by_abi_target(ctx) + workspace_targets + workspace_plugin_targets_src + hook_recipe_coverage_src,
     )
     _write_maven_aliases(
         ctx,
