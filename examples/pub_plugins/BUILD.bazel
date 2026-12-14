@@ -61,7 +61,6 @@ sh_test(
 
 flutter_core(
     name = "app",
-    experimental_standalone_assets = True,
     srcs = glob(["lib/**/*.dart"]) + [":lib/run_generated.dart"],
     assets = [],
     dart_defines = {"RUN_PROOF_DEFINE": "define-value"},

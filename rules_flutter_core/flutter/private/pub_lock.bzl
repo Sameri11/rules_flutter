@@ -617,20 +617,59 @@ def _pub_hub_impl(rctx):
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
     generator_targets = ""
     if rctx.attr.lock_name == "flutter_tools":
-        generator_packages = ["collection", "meta", "path", "source_span", "string_scanner", "term_glyph", "yaml"]
-        missing_generator_packages = [name for name in generator_packages if name not in repo_of]
-        if missing_generator_packages:
-            fail("pub hub {}: Flutter tools lock is missing standalone asset generator dependencies: {}".format(
+        # The standalone asset generator imports yaml and path; compile it against
+        # their dependency closure only.
+        closure = {}
+        pending = ["yaml", "path"]
+        missing = []
+
+        # Starlark has no while loop; each name is queued at most once.
+        queued = {name: True for name in pending}
+        for _ in range(2 * len(entries) + len(pending)):
+            if not pending:
+                break
+            package = pending.pop()
+            if package not in entries or package not in repo_of:
+                missing.append(package)
+                continue
+            closure[package] = True
+            for dependency in pubspec_dependencies(entries[package]["pubspec"]):
+                if dependency not in queued:
+                    queued[dependency] = True
+                    pending.append(dependency)
+        if missing:
+            # Fails only when a standalone asset bundle is built.
+            generator_targets = """genrule(
+    name = "standalone_generator",
+    outs = ["standalone_generator.missing"],
+    cmd = {cmd},
+)
+""".format(cmd = repr("echo 'pub hub {}: the Flutter tools lock has no hosted package {}, which the standalone asset generator needs' >&2; exit 1".format(
                 rctx.attr.name,
-                ", ".join(missing_generator_packages),
-            ))
-        generator_targets = "\n".join([
-            'filegroup(name = "standalone_generator_{name}", srcs = ["@@{repo}//:lib"])'.format(
-                name = name,
-                repo = repo_of[name],
-            )
-            for name in generator_packages
-        ])
+                ", ".join(sorted(missing)),
+            )))
+        else:
+            generator_names = sorted(closure.keys())
+            rctx.file("standalone_generator.packages.json", json.encode_indent({
+                "configVersion": 2,
+                "packages": [
+                    {
+                        "name": name,
+                        "rootUri": _relpath(hub_base, entries[name]["dir"]) + "/",
+                        "packageUri": "lib/",
+                        "languageVersion": entries[name]["language"],
+                    }
+                    for name in generator_names
+                ],
+            }, indent = "  ") + "\n")
+
+            # buildifier: disable=canonical-repository
+            generator_srcs = ['"@@{}//:lib"'.format(repo_of[name]) for name in generator_names]
+            generator_targets = """filegroup(
+    name = "standalone_generator",
+    srcs = ["standalone_generator.packages.json", {}],
+)
+""".format(", ".join(generator_srcs))
 
     # The test deps kernel's entrypoint: the `package:` libraries of every direct main
     # and dev package, minus test_deps_exclude. Path packages stay out: they compile

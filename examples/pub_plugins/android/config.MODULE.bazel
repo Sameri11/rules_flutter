@@ -56,6 +56,10 @@ plugins.project(
     maven_repo = "@flutter_maven//:pin",
     pub = "@pub",
 )
+plugins.package(
+    name = "objective_c",
+    bzl_file = "//bazel/flutter:objective_c.bzl",
+)
 use_repo(plugins, "flutter_plugins")
 
 include("//:plugin_deps.MODULE.bazel")

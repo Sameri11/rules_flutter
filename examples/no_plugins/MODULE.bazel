@@ -9,6 +9,7 @@ module(
 # bazel_dep order, so declare it before anything that brings rules_cc's
 # toolchain.
 bazel_dep(name = "apple_support", version = "1.24.5")
+bazel_dep(name = "rules_shell", version = "0.6.1")
 
 # Minimal plugin-free module: no plugins.project(), generated segment, or
 # @flutter_plugins repository.

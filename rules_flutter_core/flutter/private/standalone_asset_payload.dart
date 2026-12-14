@@ -59,8 +59,9 @@ Uri _assetUri(String path, File pubspec) {
 }
 
 class _Bundle {
-  _Bundle(this.options);
+  _Bundle(this.options, this.shaders);
   final Map<String, String> options;
+  final List<String> shaders;
   final Map<String, _Package> packages = {};
   final Map<String, List<String>> assets = {};
   final Map<String, List<String>> packageLicenses = {};
@@ -98,6 +99,9 @@ class _Bundle {
       fonts.add({'family': 'MaterialIcons', 'fonts': [{'asset': 'fonts/MaterialIcons-Regular.otf'}]});
     }
     fonts.addAll(_fonts(appFlutter['fonts']));
+    for (final shader in shaders) {
+      _copy(File(shader), 'shaders/${p.basename(shader)}');
+    }
 
     for (final name in included) {
       if (name == appName) {
@@ -464,22 +468,28 @@ Uint8List _encodeMessageCodec(Object? value) {
   return output.takeBytes();
 }
 
-Map<String, String> _arguments(List<String> args) {
+(Map<String, String>, List<String>) _arguments(List<String> args) {
   const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'empty-hook-recipes', 'material-font', 'out'];
   final result = <String, String>{};
+  final shaders = <String>[];
   for (var i = 0; i < args.length; i += 2) {
     if (i + 1 >= args.length || !args[i].startsWith('--')) throw ArgumentError('expected --option value');
     final name = args[i].substring(2);
+    if (name == 'shader') {
+      shaders.add(args[i + 1]);
+      continue;
+    }
     if (!required.contains(name) || result.containsKey(name)) throw ArgumentError('invalid option --$name');
     result[name] = args[i + 1];
   }
   for (final name in required) { if (!result.containsKey(name)) throw ArgumentError('missing --$name'); }
-  return result;
+  return (result, shaders);
 }
 
 void main(List<String> args) {
   try {
-    _Bundle(_arguments(args)).build();
+    final (options, shaders) = _arguments(args);
+    _Bundle(options, shaders).build();
   } on FormatException catch (error) {
     stderr.writeln('standalone_asset_payload: $error');
     exitCode = 1;
