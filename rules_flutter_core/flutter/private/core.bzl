@@ -351,7 +351,7 @@ def flutter_core(
         platform name to a hook recipe coverage file: a JSON object
         `{"target_os": ..., "packages": {name: version}}` listing the packages
         whose Package Recipe declares `empty = True` for that Target OS, at the
-        version the recipe checked. A plugin hub generates one. A platform
+        locked version. A plugin hub generates one. A platform
         without an entry covers no hook package. Must be unset when the option
         is off.
       **kwargs: visibility and tags passed to declared targets.

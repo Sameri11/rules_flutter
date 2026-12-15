@@ -1296,16 +1296,26 @@ class Checker:
                 self.fail("V", "standalone shaders must compile without network access")
         payload = _action_call(bundle, "run")
         if payload is not None:
-            if _name(_keyword(payload, "executable")) != "dart" or "dart = toolchain.dart" not in ast.unparse(bundle):
-                self.fail("V", "the standalone payload must run the provisioned Dart executable")
-            inputs = _keyword(payload, "inputs")
-            for item in (
-                "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders",
-                "ctx.files._sdk_packages", "ctx.files.assets",
-                "ctx.files.pub_srcs", "ctx.files.path_deps", "ctx.files.hook_recipe_coverage", "toolchain.dart_sdk_files",
-            ):
-                if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
-                    self.fail("V", "the standalone payload must declare {} as an input".format(item))
+            if ast.unparse(_keyword(payload, "executable")) != "ctx.executable._dartvm":
+                self.fail("V", "the standalone payload must run the provisioned Dart VM")
+            if "dart_sdk_files" in ast.unparse(bundle) or "toolchain.dart" in ast.unparse(bundle):
+                self.fail("V", "the standalone payload must not declare the Dart SDK tree or the dart launcher")
+            inputs = None
+            for node in ast.walk(bundle):
+                if isinstance(node, ast.Assign) and [_name(target) for target in node.targets] == ["inputs"]:
+                    inputs = node.value
+            if _name(_keyword(payload, "inputs")) != "inputs" or inputs is None:
+                self.fail("V", "the standalone payload must declare its inputs depset")
+            elif ".add_all(inputs)" not in ast.unparse(bundle):
+                self.fail("V", "the standalone payload must pass its declared inputs to the generator")
+            else:
+                for item in (
+                    "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders",
+                    "ctx.files._sdk_packages", "ctx.files.assets",
+                    "ctx.files.pub_srcs", "ctx.files.path_deps", "ctx.files.hook_recipe_coverage",
+                ):
+                    if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
+                        self.fail("V", "the standalone payload must declare {} as an input".format(item))
             if not _blocks_network(payload):
                 self.fail("V", "the standalone payload must run without network access")
         for node in ast.walk(tree):

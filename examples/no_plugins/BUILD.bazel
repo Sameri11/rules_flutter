@@ -1,7 +1,7 @@
 # Dart targets for a plugin-free app.
 
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_assets")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_standalone_assets", "flutter_test_suite")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -29,19 +29,8 @@ flutter_assets(
     path_deps = [],
     pub_srcs = ["@pub//:all"],
     pubspec = ":pubspec",
+    tags = ["manual"],
     target_platforms = FLUTTER_ANDROID.target_platforms,
-)
-
-flutter_standalone_assets(
-    name = "standalone_parity_assets",
-    assets = [],
-    package_config = "@pub//:project_package_config.json",
-    path_deps = [],
-    pub_srcs = ["@pub//:all"],
-    pubspec = ":pubspec",
-    shader_args = FLUTTER_ANDROID.shader_compiler_args,
-    shader_targets = FLUTTER_ANDROID.shader_targets,
-    target_os = "android",
 )
 
 flutter_integration_test(

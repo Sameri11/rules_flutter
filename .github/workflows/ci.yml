@@ -674,7 +674,7 @@ jobs:
       - name: Compare standalone asset trees
         working-directory: examples/${{ matrix.example }}
         run: |
-          python3 ../../tools/ci/standalone_assets_parity.py //:tar_parity_assets //:standalone_parity_assets -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+          python3 ../../tools/ci/standalone_assets_parity.py //:tar_parity_assets ${{ matrix.example == 'no_plugins' && '//:core_android_assets_action' || '//:standalone_parity_assets' }} -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
 
       - name: Compare standalone asset trees (consumer fixture)
         if: matrix.example == 'no_plugins'
@@ -686,6 +686,12 @@ jobs:
         working-directory: examples/${{ matrix.example }}
         run: |
           python3 ../../tools/ci/standalone_asset_rejections.py --bazel bazel --lockfile-mode "${{ env.BAZEL_LOCKFILE_MODE }}"
+
+      - name: Run eligibility rejection checks (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_asset_rejections.py --bazel bazel --lockfile-mode "${{ env.BAZEL_LOCKFILE_MODE }}" -- -c opt --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
 
   # Manual-only: builds and runs the pub_plugins integration tests on a
   # KVM-accelerated emulator. Never runs on push or pull_request, so ordinary

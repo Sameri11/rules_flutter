@@ -1,6 +1,6 @@
 """Declared standalone asset-generation inputs and actions."""
 
-load(":hook_packages.bzl", "FlutterHookPackagesInfo", "staged_hook_packages")
+load(":hook_packages.bzl", "FlutterHookPackagesInfo")
 load(":pubspec.bzl", "FlutterPubspecInfo")
 
 visibility(["//flutter", "//flutter:__subpackages__"])
@@ -59,7 +59,6 @@ rm "$output.spirv"
 
 def _standalone_asset_bundle_impl(ctx):
     out = ctx.actions.declare_directory(ctx.label.name + "/flutter_assets")
-    toolchain = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
     shader_targets = ctx.attr.shader_targets
     payload_kernels = [
         file
@@ -79,21 +78,11 @@ def _standalone_asset_bundle_impl(ctx):
     if hook_info == None:
         fail("{}: pub_srcs must include the pub hub's :all, which lists hook packages".format(ctx.label))
 
-    hook_packages = staged_hook_packages(
-        hook_info.package_dirs,
-        [file.path for file in ctx.files.pub_srcs + ctx.files.path_deps],
-        ("hook/build.dart", "hook/link.dart"),
-    )
-    package_versions = {
-        name: hook_info.package_versions.get(name, "")
-        for name in hook_packages
-    }
     graph_files = [file for file in ctx.files.pub_srcs if file.basename == "package_graph.json"]
     if len(graph_files) != 1:
         fail("{}: expected one pub package graph".format(ctx.label))
     graph = graph_files[0]
     font = ctx.file._material_font
-    dart = toolchain.dart
     impellerc = ctx.executable._impellerc
     shader_includes = ctx.files._shader_includes
     if not shader_includes:
@@ -106,7 +95,7 @@ def _standalone_asset_bundle_impl(ctx):
     args.add("--package-config", package_config_input)
     args.add("--package-graph", graph)
     args.add("--package-config-base", pubspec.dirname + "/.dart_tool")
-    args.add("--hook-packages", json.encode(package_versions))
+    args.add("--hook-packages", json.encode(hook_info.hook_packages))
     args.add("--target-os", ctx.attr.target_os)
     coverage = ctx.file.hook_recipe_coverage
     if coverage:
@@ -131,16 +120,18 @@ def _standalone_asset_bundle_impl(ctx):
         )
         shaders.append(compiled)
         args.add("--shader", compiled)
+    inputs = depset(
+        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_packages,
+        transitive = [depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps)],
+    )
+    input_list = ctx.actions.args()
+    input_list.use_param_file("--inputs=%s", use_always = True)
+    input_list.set_param_file_format("multiline")
+    input_list.add_all(inputs)
     ctx.actions.run(
-        executable = dart,
-        arguments = [args],
-        inputs = depset(
-            direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_packages,
-            transitive = [
-                depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps),
-                toolchain.dart_sdk_files,
-            ],
-        ),
+        executable = ctx.executable._dartvm,
+        arguments = [args, input_list],
+        inputs = inputs,
         outputs = [out],
         mnemonic = "FlutterStandalonePayload",
         progress_message = "Generating Flutter assets %{label}",
@@ -159,6 +150,7 @@ locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-com
     attrs = {
         "payload_kernel": attr.label(
             default = Label(":standalone_payload_kernel"),
+            cfg = "exec",
             doc = "The compiled asset generator. Override only to test a different generator.",
         ),
         "assets": attr.label_list(allow_files = True, doc = "The app's declared asset and font files."),
@@ -183,7 +175,7 @@ locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-com
         "hook_recipe_coverage": attr.label(
             allow_single_file = [".json"],
             doc = """`{"target_os": ..., "packages": {name: version}}`: the hook packages whose Package Recipe
-declares `empty = True` for `target_os`, at the version the recipe checked. Unset covers none.""",
+declares `empty = True` for `target_os`, at the locked version. Unset covers none.""",
         ),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
         "_sdk_packages": attr.label_list(
@@ -192,6 +184,6 @@ declares `empty = True` for `target_os`, at the version the recipe checked. Unse
         ),
         "_shader_includes": attr.label_list(allow_files = True, default = ["@flutter_sdk//:shader_lib"]),
         "_impellerc": attr.label(default = "@flutter_sdk//:impellerc", executable = True, cfg = "exec", allow_single_file = True),
+        "_dartvm": attr.label(default = "@flutter_sdk//:dartvm", executable = True, cfg = "exec", allow_single_file = True),
     },
-    toolchains = ["//flutter/private:flutter_toolchain_type"],
 )

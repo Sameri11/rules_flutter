@@ -116,7 +116,7 @@ def _sdk_tree_impl(ctx):
 
     build = """package(default_visibility = [\"//visibility:public\"])
 exports_files(["sdk_layout.json"])
-exports_files(["pubspec.yaml", "pubspec.lock", "packages/flutter_tools/bin/flutter_tools.dart", "dart", "dart_sdk_revision", "dartaotruntime", "vm_platform_strong.dill", "flutter", "frontend_server.snapshot", "flutter.version.json", "engine_stamp.json", "vm_isolate_snapshot.bin", "isolate_snapshot.bin", "flutter_tester", "icudtl.dat", "impellerc", "material_icons_font", "ink_sparkle.frag", "stretch_effect.frag"])
+exports_files(["pubspec.yaml", "pubspec.lock", "packages/flutter_tools/bin/flutter_tools.dart", "dart", "dart_sdk_revision", "dartaotruntime", "dartvm", "vm_platform_strong.dill", "flutter", "frontend_server.snapshot", "flutter.version.json", "engine_stamp.json", "vm_isolate_snapshot.bin", "isolate_snapshot.bin", "flutter_tester", "icudtl.dat", "impellerc", "material_icons_font", "ink_sparkle.frag", "stretch_effect.frag"])
 filegroup(name = "shader_lib", srcs = glob(["pieces/host_artifacts/shader_lib/**"], allow_empty = False))
 filegroup(name = "dart_sdk_files", srcs = glob(["dart-sdk/**"], allow_empty = True))
 filegroup(name = "platform_product", srcs = glob(["flutter_patched_sdk_product/**"]))
@@ -141,6 +141,7 @@ filegroup(name = "flutter_tools_cache_state", srcs = [
     ctx.file("BUILD.bazel", build)
     ctx.symlink("bin/cache/dart-sdk/bin/dart", "dart")
     ctx.symlink("bin/cache/dart-sdk/bin/dartaotruntime", "dartaotruntime")
+    ctx.symlink("bin/cache/dart-sdk/bin/dartvm", "dartvm")
     ctx.symlink("bin/cache/dart-sdk/revision", "dart_sdk_revision")
     ctx.symlink("bin/cache/dart-sdk/lib/_internal/vm_platform_strong.dill", "vm_platform_strong.dill")
     ctx.symlink("bin/cache/dart-sdk/bin/snapshots/frontend_server_aot.dart.snapshot", "frontend_server.snapshot")

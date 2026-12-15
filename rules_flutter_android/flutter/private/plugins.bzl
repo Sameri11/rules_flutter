@@ -712,7 +712,7 @@ def _package_version(ctx, package_root, package_name):
     for line in ctx.read(pubspec).split("\n"):
         if not line.startswith("version:"):
             continue
-        version = line[len("version:"):].strip()
+        version = line[len("version:"):].split("#")[0].strip()
         if version.startswith("\"") or version.startswith("'"):
             version = _quoted(version)
         if version:

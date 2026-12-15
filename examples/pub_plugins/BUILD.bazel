@@ -20,6 +20,7 @@ flutter_assets(
     path_deps = [],
     pub_srcs = ["@pub//:all"],
     pubspec = ":pubspec",
+    tags = ["manual"],
     target_platforms = FLUTTER_ANDROID.target_platforms,
 )
 
@@ -33,6 +34,7 @@ flutter_standalone_assets(
     pubspec = ":pubspec",
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
     shader_targets = FLUTTER_ANDROID.shader_targets,
+    tags = ["manual"],
     target_os = "android",
 )
 

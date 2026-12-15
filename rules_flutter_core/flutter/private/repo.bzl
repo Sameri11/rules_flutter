@@ -19,6 +19,7 @@ exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutt
         "dart",
         "dart_sdk_revision",
         "dartaotruntime",
+        "dartvm",
         "vm_platform_strong.dill",
         "flutter",
         "frontend_server.snapshot",

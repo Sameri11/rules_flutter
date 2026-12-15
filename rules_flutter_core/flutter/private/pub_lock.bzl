@@ -416,6 +416,7 @@ def _pub_hub_impl(rctx):
     # name -> {"dir": execroot-relative segments, "root": package directory,
     #          "language": "3.4", "pubspec": text}
     entries = {}
+    local_packages = {}
 
     for label, name in rctx.attr.hosted.items():
         text = rctx.read(label)
@@ -485,6 +486,7 @@ def _pub_hub_impl(rctx):
 
         # Not a label (a path package may have no BUILD file): watched by path.
         rctx.watch(pubspec)
+        local_packages[package["name"]] = True
         text = rctx.read(pubspec)
         entries[package["name"]] = {
             "dir": dirsegs,
@@ -528,9 +530,12 @@ def _pub_hub_impl(rctx):
             "pubspec": text,
         }
         workspace_members.append((name, member_path))
+        local_packages[name] = True
 
     root_name = _root_package_name(root_pubspec)
     entries[root_name] = {"dir": project, "root": project_dir, "language": language_version(root_pubspec), "pubspec": root_pubspec}
+    if not lock_label.repo_name:
+        local_packages[root_name] = True
 
     expected = len(lock["hosted"]) + len(lock["git"]) + len(lock["sdk"]) + len(lock["path"]) + len(workspace_members)
     if len(entries) != expected + 1:
@@ -753,7 +758,15 @@ def _pub_hub_impl(rctx):
         for name in sorted(reached.keys())
     }
     package_dirs_src = ", ".join(["{}: {}".format(repr(name), repr(path)) for name, path in package_dirs.items()])
-    package_versions_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in sorted(entries)])
+    hook_packages = []
+    for name in sorted(reached.keys()):
+        hook_files = [entries[name]["root"].get_child("hook", hook_file) for hook_file in ("build.dart", "link.dart")]
+        if name in local_packages:
+            for hook_file in hook_files:
+                rctx.watch(hook_file)
+        if [hook_file for hook_file in hook_files if hook_file.exists]:
+            hook_packages.append(name)
+    hook_packages_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in hook_packages])
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
@@ -814,7 +827,7 @@ flutter_hook_packages(
     name = "all",
     srcs = [{all}],
     package_dirs = {{{package_dirs}}},
-    package_versions = {{{package_versions}}},
+    hook_packages = {{{hook_packages}}},
 )
 
 {generator_targets}
@@ -843,7 +856,7 @@ dart_test_deps(
         composition_bzl = rctx.attr.composition_bzl,
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
-        package_versions = package_versions_src,
+        hook_packages = hook_packages_src,
         generated_files = generated_files_src,
         sdk_config = '\n    "sdk_package_config.json",' if rctx.attr.lock_name == "flutter_tools" else "",
         git_cache = git_cache_srcs,
