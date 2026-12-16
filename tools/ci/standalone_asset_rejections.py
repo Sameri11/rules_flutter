@@ -79,6 +79,14 @@ def with_uncovered_assets(text):
     return text + _UNCOVERED_ASSETS
 
 
+def without_path_package_pubspecs(text):
+    original = 'srcs = glob(["fixtures/parity_font_*/**"]),'
+    replacement = 'srcs = glob(["fixtures/parity_font_*/**"], exclude = ["fixtures/parity_font_*/pubspec.yaml"]),'
+    if original not in text:
+        raise RuntimeError("expected parity_font_srcs to declare every path-package file")
+    return text.replace(original, replacement)
+
+
 def check(bazel, lockfile_mode, flags, target, plants, label, expected):
     """Builds `target` with each `(path, plant)` applied; a missing path is created, then removed."""
     originals = {path: path.read_text() if path.exists() else None for path, _ in plants}
@@ -106,8 +114,10 @@ def check(bazel, lockfile_mode, flags, target, plants, label, expected):
                 path.write_text(original)
     if result.returncode == 0:
         raise SystemExit(f"{target}: standalone build unexpectedly succeeded")
-    if expected not in result.stdout:
-        raise SystemExit(f"{target}: expected {expected!r}; build output:\n{result.stdout}")
+    expected = (expected,) if isinstance(expected, str) else expected
+    missing = [fragment for fragment in expected if fragment not in result.stdout]
+    if missing:
+        raise SystemExit(f"{target}: expected {missing!r}; build output:\\n{result.stdout}")
     print(f"{target} {label}: rejected with {expected}")
 
 
@@ -119,6 +129,22 @@ def main():
     args = parser.parse_args()
     root = pathlib.Path.cwd()
     if root.name == "consumer":
+        for target in (
+            "//standalone_parity:standalone_assets",
+            "//standalone_parity:standalone_test_assets",
+        ):
+            check(
+                args.bazel,
+                args.lockfile_mode,
+                args.bazel_flags,
+                target,
+                [(root / "BUILD.bazel", without_path_package_pubspecs)],
+                "path dependency pubspec missing in " + target,
+                (
+                    "package parity_font_b is missing its declared pubspec.yaml input at ",
+                    "add pubspec.yaml to the filegroup passed in path_deps",
+                ),
+            )
         check(
             args.bazel,
             args.lockfile_mode,
