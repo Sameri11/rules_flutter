@@ -403,12 +403,14 @@ class _Bundle {
   File _pubspec(String name) {
     final package = packages[name];
     if (package == null || package.root.scheme != 'file') {
-      throw StateError('package_config.json has no file package named $name');
+      throw FormatException('package_config.json has no file package named $name');
     }
     final pubspec = File(p.join(Directory.fromUri(package.root).path, 'pubspec.yaml'));
     if (!inputs.isFile(pubspec.path)) {
-      throw StateError(
-        'package $name is missing its declared pubspec.yaml input at ${pubspec.path}; '
+      final workspaceRoot = p.dirname(p.absolute(options['app-pubspec']!));
+      final workspacePath = p.relative(pubspec.path, from: workspaceRoot);
+      throw FormatException(
+        'package $name is missing its declared pubspec.yaml input at $workspacePath; '
         'add pubspec.yaml to the filegroup passed in path_deps',
       );
     }
@@ -425,7 +427,7 @@ class _Bundle {
       dependencies[name] = _strings(value['dependencies']);
       devDependencies[name] = _strings(value['devDependencies']);
     }
-    if (!dependencies.containsKey(rootName)) throw StateError('package_graph missing $rootName');
+    if (!dependencies.containsKey(rootName)) throw FormatException('package_graph missing $rootName');
     final order = <String>{rootName};
     final pending = <String>[
       ...dependencies[rootName]!,
@@ -435,7 +437,7 @@ class _Bundle {
       final name = pending.removeLast();
       if (!order.add(name)) continue;
       final children = dependencies[name];
-      if (children == null) throw StateError('package_graph missing $name');
+      if (children == null) throw FormatException('package_graph missing $name');
       pending.addAll(children);
     }
     final reachable = <String>{};
@@ -515,10 +517,10 @@ class _Bundle {
     if (options['test-bundle'] != 'true') {
       for (final entry in hookPackages.entries) {
         final recipeVersion = coveredVersions[entry.key];
-      if (recipeVersion == null) {
-        throw FormatException('hook package ${entry.key} has no empty = True recipe for Target OS ${options['target-os']}');
-      }
-      if (entry.value != recipeVersion) {
+        if (recipeVersion == null) {
+          throw FormatException('hook package ${entry.key} has no empty = True recipe for Target OS ${options['target-os']}');
+        }
+        if (entry.value != recipeVersion) {
           throw FormatException('hook package ${entry.key} version ${entry.value} is not covered by its empty = True recipe (checked $recipeVersion)');
         }
       }

@@ -87,7 +87,7 @@ def without_path_package_pubspecs(text):
     return text.replace(original, replacement)
 
 
-def check(bazel, lockfile_mode, flags, target, plants, label, expected):
+def check(bazel, lockfile_mode, flags, target, plants, label, expected, clean_user_error=False):
     """Builds `target` with each `(path, plant)` applied; a missing path is created, then removed."""
     originals = {path: path.read_text() if path.exists() else None for path, _ in plants}
     try:
@@ -117,7 +117,9 @@ def check(bazel, lockfile_mode, flags, target, plants, label, expected):
     expected = (expected,) if isinstance(expected, str) else expected
     missing = [fragment for fragment in expected if fragment not in result.stdout]
     if missing:
-        raise SystemExit(f"{target}: expected {missing!r}; build output:\\n{result.stdout}")
+        raise SystemExit(f"{target}: expected {missing!r}; build output:\n{result.stdout}")
+    if clean_user_error and ("unexpected error:" in result.stdout or "#0 " in result.stdout):
+        raise SystemExit(f"{target}: expected a concise user error; build output:\n{result.stdout}")
     print(f"{target} {label}: rejected with {expected}")
 
 
@@ -140,10 +142,8 @@ def main():
                 target,
                 [(root / "BUILD.bazel", without_path_package_pubspecs)],
                 "path dependency pubspec missing in " + target,
-                (
-                    "package parity_font_b is missing its declared pubspec.yaml input at ",
-                    "add pubspec.yaml to the filegroup passed in path_deps",
-                ),
+                "FormatException: package parity_font_b is missing its declared pubspec.yaml input at ../fixtures/parity_font_b/pubspec.yaml; add pubspec.yaml to the filegroup passed in path_deps",
+                clean_user_error=True,
             )
         check(
             args.bazel,

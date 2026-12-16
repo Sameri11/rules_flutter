@@ -1280,14 +1280,20 @@ class Checker:
         if not _contains_attr(bundle, ["ctx", "attr", "test_bundle"]):
             self.fail("V", "tester bundle behavior must use the declared test_bundle attribute")
         if not any(
-            isinstance(node, ast.Call)
-            and _call_path(node) == ["args", "add"]
-            and len(node.args) >= 2
-            and _string(node.args[0]) == "--test-bundle"
-            and _contains_attr(node.args[1], ["ctx", "attr", "test_bundle"])
+            isinstance(node, ast.If)
+            and _contains_attr(node.test, ["ctx", "attr", "test_bundle"])
+            and any(
+                isinstance(call, ast.Call)
+                and _call_path(call) == ["args", "add"]
+                and len(call.args) >= 2
+                and _string(call.args[0]) == "--test-bundle"
+                and _string(call.args[1]) == "true"
+                for statement in node.body
+                for call in ast.walk(statement)
+            )
             for node in ast.walk(bundle)
         ):
-            self.fail("V", "FlutterStandalonePayload must receive the declared tester-bundle mode")
+            self.fail("V", "FlutterStandalonePayload must add --test-bundle true only for tester bundles")
         core = self.tree("core", "V")
         core_calls = [
             node for node in ast.walk(core)

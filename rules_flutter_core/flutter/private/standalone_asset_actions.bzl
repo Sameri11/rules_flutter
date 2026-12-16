@@ -97,7 +97,8 @@ def _standalone_asset_bundle_impl(ctx):
     args.add("--package-config-base", pubspec.dirname + "/.dart_tool")
     args.add("--hook-packages", json.encode(hook_info.hook_packages))
     args.add("--target-os", ctx.attr.target_os)
-    args.add("--test-bundle", str(ctx.attr.test_bundle).lower())
+    if ctx.attr.test_bundle:
+        args.add("--test-bundle", "true")
     coverage = ctx.file.hook_recipe_coverage if not ctx.attr.test_bundle else None
     if coverage:
         args.add("--hook-recipe-coverage", coverage)
@@ -145,8 +146,7 @@ standalone_asset_bundle_rule = rule(
 
 The output matches `flutter_assets` for eligible apps, without running `flutter build bundle`
 or any package hook. Eligible only when `hook_recipe_coverage` covers every hook package at its
-locked version, except for tester bundles. Tester bundles include root dev dependencies, skip
-the hook gate, omit `NativeAssetsManifest.json`, and use tester shader settings.
+locked version, except for tester bundles. Tester bundles include root dev dependencies, skip the hook gate, omit `NativeAssetsManifest.json`; pass the tester shader flags through `shader_args`.
 Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
 `transformers:`, and asset keys other than `path`. No stability promise.""",
     implementation = _standalone_asset_bundle_impl,

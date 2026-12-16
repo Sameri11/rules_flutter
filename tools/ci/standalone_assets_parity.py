@@ -101,6 +101,8 @@ def main():
         inventory(output_tree(args.bazel, args.flags, execution_root, target))
         for target in (args.tar, args.standalone)
     )
+    if not tar or not standalone:
+        raise SystemExit(f"{args.tar} and {args.standalone}: asset trees must not be empty")
     mismatches = differences(tar, standalone)
     if mismatches:
         print("\n".join(mismatches))
@@ -112,6 +114,8 @@ def main():
         if present:
             raise SystemExit(f"{args.absent_from}: forbidden assets are present: {present}")
         notices = absent_tree / "NOTICES.Z"
+        if args.absent_license and not notices.is_file():
+            raise SystemExit(f"{args.absent_from}: NOTICES.Z is missing")
         notice_text = gzip.decompress(notices.read_bytes()).decode("utf-8") if notices.is_file() else ""
         present_licenses = [text for text in args.absent_license if text in notice_text]
         if present_licenses:
