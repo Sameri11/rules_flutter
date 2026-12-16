@@ -146,7 +146,8 @@ standalone_asset_bundle_rule = rule(
 
 The output matches `flutter_assets` for eligible apps, without running `flutter build bundle`
 or any package hook. Eligible only when `hook_recipe_coverage` covers every hook package at its
-locked version, except for tester bundles. Tester bundles include root dev dependencies, skip the hook gate, omit `NativeAssetsManifest.json`; pass the tester shader flags through `shader_args`.
+locked version, except for tester bundles. Tester bundles include root dev dependencies, skip the
+hook gate, omit `NativeAssetsManifest.json`; pass the tester shader flags through `shader_args`.
 Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
 `transformers:`, and asset keys other than `path`. No stability promise.""",
     implementation = _standalone_asset_bundle_impl,

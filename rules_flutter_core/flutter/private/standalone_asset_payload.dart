@@ -407,8 +407,7 @@ class _Bundle {
     }
     final pubspec = File(p.join(Directory.fromUri(package.root).path, 'pubspec.yaml'));
     if (!inputs.isFile(pubspec.path)) {
-      final workspaceRoot = p.dirname(p.absolute(options['app-pubspec']!));
-      final workspacePath = p.relative(pubspec.path, from: workspaceRoot);
+      final workspacePath = p.relative(pubspec.path);
       throw FormatException(
         'package $name is missing its declared pubspec.yaml input at $workspacePath; '
         'add pubspec.yaml to the filegroup passed in path_deps',

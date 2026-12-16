@@ -13,7 +13,12 @@ def planted(text, feature):
         raise RuntimeError("expected a top-level flutter: section in pubspec.yaml")
     if feature in ("platforms", "flavors-asset", "transformers-asset"):
         key = feature.removesuffix("-asset")
-        addition = f"  assets:\n    - path: lib/\n      {key}: []\n"
+        asset_section = text.find("  assets:\n", position + len(marker))
+        addition = f"    - path: lib/\n      {key}: []\n"
+        if asset_section >= 0:
+            insert_at = asset_section + len("  assets:\n")
+            return text[:insert_at] + addition + text[insert_at:]
+        addition = "  assets:\n" + addition
     elif feature == "default-flavor":
         addition = "  default-flavor: standalone-rejection\n"
     else:
@@ -142,7 +147,7 @@ def main():
                 target,
                 [(root / "BUILD.bazel", without_path_package_pubspecs)],
                 "path dependency pubspec missing in " + target,
-                "FormatException: package parity_font_b is missing its declared pubspec.yaml input at ../fixtures/parity_font_b/pubspec.yaml; add pubspec.yaml to the filegroup passed in path_deps",
+                "FormatException: package parity_font_b is missing its declared pubspec.yaml input at fixtures/parity_font_b/pubspec.yaml; add pubspec.yaml to the filegroup passed in path_deps",
                 clean_user_error=True,
             )
         check(
