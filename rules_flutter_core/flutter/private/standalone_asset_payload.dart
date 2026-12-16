@@ -395,7 +395,9 @@ class _Bundle {
     final notices = _notices();
     final compressed = ZLibEncoder(dictionary: utf8.encode(_zlibDictionary), gzip: true, level: 9).convert(utf8.encode(notices));
     File(p.join(output.path, 'NOTICES.Z')).writeAsBytesSync(compressed);
-
+    if (options['test-bundle'] != 'true') {
+      File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
+    }
   }
 
   File _pubspec(String name) {
