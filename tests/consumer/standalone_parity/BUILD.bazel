@@ -22,7 +22,10 @@ flutter_core(
     name = "core",
     srcs = ["lib/main.dart"],
     assets = _ASSETS,
-    path_deps = ["//:parity_font_srcs", ":dev_assets_srcs"],
+    path_deps = [
+        "//:parity_font_srcs",
+        ":dev_assets_srcs",
+    ],
     platforms = [FLUTTER_ANDROID],
     pub = "@standalone_parity_pub",
 )
@@ -31,7 +34,10 @@ flutter_standalone_assets(
     name = "standalone_assets",
     assets = _ASSETS,
     package_config = "@standalone_parity_pub//:project_package_config.json",
-    path_deps = ["//:parity_font_srcs", ":dev_assets_srcs"],
+    path_deps = [
+        "//:parity_font_srcs",
+        ":dev_assets_srcs",
+    ],
     pub_srcs = ["@standalone_parity_pub//:all"],
     pubspec = ":pubspec",
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
@@ -41,17 +47,23 @@ flutter_standalone_assets(
 
 flutter_standalone_assets(
     name = "standalone_test_assets",
-    test_bundle = True,
     assets = _ASSETS,
     package_config = "@standalone_parity_pub//:project_package_config.json",
-    path_deps = ["//:parity_font_srcs", ":dev_assets_srcs"],
+    path_deps = [
+        "//:parity_font_srcs",
+        ":dev_assets_srcs",
+    ],
     pub_srcs = ["@standalone_parity_pub//:all"],
     pubspec = ":pubspec",
-    shader_args = ["--sksl", "--runtime-stage-vulkan"],
+    shader_args = [
+        "--sksl",
+        "--runtime-stage-vulkan",
+    ],
     shader_targets = [
         "@rules_flutter_core//flutter:ink_sparkle_frag",
         "@rules_flutter_core//flutter:stretch_effect_frag",
     ],
     tags = ["manual"],
     target_os = "tester",
+    test_bundle = True,
 )
