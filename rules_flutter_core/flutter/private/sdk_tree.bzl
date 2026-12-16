@@ -60,6 +60,9 @@ def _sdk_tree_impl(ctx):
     engine_stamp = ctx.path("pieces/engine_stamp.json")
     for entry in layout:
         ctx.symlink(ctx.path("pieces/" + entry["source"]), entry["destination"])
+    ctx.symlink(ctx.path("bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"), "material_icons_font")
+    ctx.symlink(ctx.path("packages/flutter/lib/src/material/shaders/ink_sparkle.frag"), "ink_sparkle.frag")
+    ctx.symlink(ctx.path("packages/flutter/lib/src/widgets/shaders/stretch_effect.frag"), "stretch_effect.frag")
     if ctx.attr.cache_dirs:
         result = ctx.execute(["/bin/sh", "-c", 'mkdir -p "$@"', "sh"] + ["bin/cache/" + d.replace("{host}", ctx.attr.engine_host_dir) for d in ctx.attr.cache_dirs])
         if result.return_code:
@@ -113,7 +116,8 @@ def _sdk_tree_impl(ctx):
 
     build = """package(default_visibility = [\"//visibility:public\"])
 exports_files(["sdk_layout.json"])
-exports_files(["pubspec.yaml", "pubspec.lock", "packages/flutter_tools/bin/flutter_tools.dart", "dart", "dart_sdk_revision", "dartaotruntime", "vm_platform_strong.dill", "flutter", "frontend_server.snapshot", "flutter.version.json", "engine_stamp.json", "vm_isolate_snapshot.bin", "isolate_snapshot.bin", "flutter_tester", "icudtl.dat", "impellerc"])
+exports_files(["pubspec.yaml", "pubspec.lock", "packages/flutter_tools/bin/flutter_tools.dart", "dart", "dart_sdk_revision", "dartaotruntime", "dartvm", "vm_platform_strong.dill", "flutter", "frontend_server.snapshot", "flutter.version.json", "engine_stamp.json", "vm_isolate_snapshot.bin", "isolate_snapshot.bin", "flutter_tester", "icudtl.dat", "impellerc", "material_icons_font", "ink_sparkle.frag", "stretch_effect.frag"])
+filegroup(name = "shader_lib", srcs = glob(["pieces/host_artifacts/shader_lib/**"], allow_empty = False))
 filegroup(name = "dart_sdk_files", srcs = glob(["dart-sdk/**"], allow_empty = True))
 filegroup(name = "platform_product", srcs = glob(["flutter_patched_sdk_product/**"]))
 filegroup(name = "platform_debug", srcs = glob(["flutter_patched_sdk/**"]))
@@ -137,6 +141,7 @@ filegroup(name = "flutter_tools_cache_state", srcs = [
     ctx.file("BUILD.bazel", build)
     ctx.symlink("bin/cache/dart-sdk/bin/dart", "dart")
     ctx.symlink("bin/cache/dart-sdk/bin/dartaotruntime", "dartaotruntime")
+    ctx.symlink("bin/cache/dart-sdk/bin/dartvm", "dartvm")
     ctx.symlink("bin/cache/dart-sdk/revision", "dart_sdk_revision")
     ctx.symlink("bin/cache/dart-sdk/lib/_internal/vm_platform_strong.dill", "vm_platform_strong.dill")
     ctx.symlink("bin/cache/dart-sdk/bin/snapshots/frontend_server_aot.dart.snapshot", "frontend_server.snapshot")

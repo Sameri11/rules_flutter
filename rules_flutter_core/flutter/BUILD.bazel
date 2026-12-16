@@ -4,6 +4,16 @@ load(":modes.bzl", "MODES")
 
 package(default_visibility = ["//visibility:public"])
 
+filegroup(
+    name = "ink_sparkle_frag",
+    srcs = ["@flutter_sdk//:ink_sparkle.frag"],
+)
+
+filegroup(
+    name = "stretch_effect_frag",
+    srcs = ["@flutter_sdk//:stretch_effect.frag"],
+)
+
 exports_files([
     "defs.bzl",
     "composition.bzl",

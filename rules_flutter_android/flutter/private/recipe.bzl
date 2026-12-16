@@ -54,6 +54,7 @@ FlutterNativeInfo = provider(
     fields = {
         "platform": "str, one of PLATFORMS.",
         "libraries": "dict[str, depset[File]] keyed by slice.",
+        "empty": "bool, True when the recipe declared `empty = True` and contributed no library.",
     },
 )
 
@@ -139,6 +140,7 @@ def _flutter_native_contribution_impl(ctx):
         FlutterNativeInfo(
             platform = ctx.attr.platform,
             libraries = {s: depset(f) for s, f in libraries.items()},
+            empty = ctx.attr.empty and not libs,
         ),
         DefaultInfo(files = depset(libs)),
     ]
@@ -180,5 +182,35 @@ bundle already carries the authoritative mapping -- but checked against
             default = False,
             doc = "Assert deliberately that this package contributes no library.",
         ),
+    },
+)
+
+def _hook_recipe_coverage_impl(ctx):
+    packages = {}
+    for target, name in ctx.attr.contributions.items():
+        info = target[FlutterNativeInfo]
+        if info.platform == ctx.attr.target_os and info.empty:
+            packages[name] = ctx.attr.versions[name]
+    output = ctx.actions.declare_file(ctx.label.name + ".json")
+    ctx.actions.write(output, json.encode({
+        "target_os": ctx.attr.target_os,
+        "packages": {name: packages[name] for name in sorted(packages)},
+    }) + "\n")
+    return [DefaultInfo(files = depset([output]))]
+
+flutter_hook_recipe_coverage = rule(
+    implementation = _hook_recipe_coverage_impl,
+    doc = """Writes the packages whose recipe declares `empty = True` for one Target OS.
+
+The output is `{"target_os": ..., "packages": {name: version}}`, the hook recipe
+coverage file `flutter_core`'s standalone assets read. Each version is the
+recipe's `PACKAGE_INFO.version`; the asset generator checks it against the lock.""",
+    attrs = {
+        "contributions": attr.label_keyed_string_dict(
+            providers = [FlutterNativeInfo],
+            doc = "Each recipe's `<package>_flutter_native` contribution -> its package name.",
+        ),
+        "versions": attr.string_dict(doc = "Package name -> its `PACKAGE_INFO.version`."),
+        "target_os": attr.string(mandatory = True, values = PLATFORMS, doc = "The Target OS the coverage is for."),
     },
 )

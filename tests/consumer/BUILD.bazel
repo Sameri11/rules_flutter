@@ -82,6 +82,18 @@ filegroup(
 )
 
 filegroup(
+    name = "parity_font_srcs",
+    srcs = glob(["fixtures/parity_font_*/**"]),
+    visibility = ["//standalone_parity:__pkg__"],
+)
+
+filegroup(
+    name = "hook_package_srcs",
+    srcs = glob(["fixtures/hook_package/**"]),
+    visibility = ["//standalone_mixed:__pkg__"],
+)
+
+filegroup(
     name = "recipe_package_srcs",
     srcs = glob(["fixtures/recipe_package/**"]),
     visibility = ["//composed_app:__pkg__"],

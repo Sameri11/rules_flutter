@@ -93,6 +93,7 @@ jobs:
           python3 tools/ci/maven_lock_guard.py --selftest
           python3 tools/ci/download_checksum_guard.py --selftest
           python3 tools/ci/android_signing_guard.py --selftest
+          python3 tools/ci/standalone_assets_parity.py --selftest
       - name: Committed lock portability guard
         run: |
           set -euo pipefail
@@ -644,6 +645,53 @@ jobs:
           python3 tools/ci/cache_stats.py \
             bazel_example_test_${{ matrix.example.name }}.log \
             bazel_example_hash_${{ matrix.example.name }}.log
+
+  standalone_assets_parity:
+    name: Standalone assets — ${{ matrix.os }} — ${{ matrix.example }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+          - ubuntu-latest
+        example:
+          - no_plugins
+          - pub_plugins
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ matrix.os == 'macos-15' && env.BAZELISK_SHA256_DARWIN_ARM64 || env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ matrix.example == 'pub_plugins' && env.BAZEL_CACHE_MODE || '' }}
+          cache-host: ${{ matrix.example == 'pub_plugins' && secrets.BAZEL_CACHE_HOST || '' }}
+          cache-project-id: ${{ matrix.example == 'pub_plugins' && secrets.BAZEL_CACHE_PROJECT_ID || '' }}
+          cache-token: ${{ matrix.example == 'pub_plugins' && secrets.BAZEL_CACHE_TOKEN_RW || '' }}
+
+      - name: Compare standalone asset trees
+        working-directory: examples/${{ matrix.example }}
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py //:tar_parity_assets ${{ matrix.example == 'no_plugins' && '//:core_android_assets_action' || '//:standalone_parity_assets' }} -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+
+      - name: Compare standalone asset trees (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py //standalone_parity:core_android_assets_action //standalone_parity:standalone_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
+
+      - name: Run eligibility rejection checks
+        working-directory: examples/${{ matrix.example }}
+        run: |
+          python3 ../../tools/ci/standalone_asset_rejections.py --bazel bazel --lockfile-mode "${{ env.BAZEL_LOCKFILE_MODE }}"
+
+      - name: Run eligibility rejection checks (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_asset_rejections.py --bazel bazel --lockfile-mode "${{ env.BAZEL_LOCKFILE_MODE }}" -- -c opt --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
 
   # Manual-only: builds and runs the pub_plugins integration tests on a
   # KVM-accelerated emulator. Never runs on push or pull_request, so ordinary

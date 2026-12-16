@@ -59,6 +59,8 @@ FLUTTER_FAKE = flutter_platform(
     target_platforms = [Label("//fake_platform:fake_target")],
     constraint = Label("//fake_platform:fake_os_value"),
     neutral_files_rule = _fake_neutral_files,
+    shader_targets = [Label("@rules_flutter_core//flutter:ink_sparkle_frag")],
+    shader_compiler_args = ["--runtime-stage-vulkan"],
 )
 
 FLUTTER_FAKE_WITHOUT_RUN = flutter_platform(
