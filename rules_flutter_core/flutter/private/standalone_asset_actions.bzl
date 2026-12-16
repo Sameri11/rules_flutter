@@ -97,6 +97,8 @@ def _standalone_asset_bundle_impl(ctx):
     args.add("--package-config-base", pubspec.dirname + "/.dart_tool")
     args.add("--hook-packages", json.encode(hook_info.hook_packages))
     args.add("--target-os", ctx.attr.target_os)
+    args.add("--test-bundle", str(ctx.attr.test_bundle).lower())
+    args.add("--native-manifest", str(ctx.attr.native_manifest).lower())
     coverage = ctx.file.hook_recipe_coverage
     if coverage:
         args.add("--hook-recipe-coverage", coverage)
@@ -172,6 +174,8 @@ locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-com
         ),
         "shader_args": attr.string_list(doc = "The platform's impellerc backend flags for `shader_targets`."),
         "target_os": attr.string(mandatory = True, doc = "The Target OS the bundle is for; named in eligibility errors."),
+        "test_bundle": attr.bool(default = False, doc = "Include assets from root dev dependencies, as for a tester bundle."),
+        "native_manifest": attr.bool(default = True, doc = "Write an empty native-assets manifest."),
         "hook_recipe_coverage": attr.label(
             allow_single_file = [".json"],
             doc = """`{"target_os": ..., "packages": {name: version}}`: the hook packages whose Package Recipe

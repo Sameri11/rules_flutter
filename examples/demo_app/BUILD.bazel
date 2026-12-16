@@ -2,7 +2,7 @@
 # layout, and its outputs are composed into Android targets in android/app.
 
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_plugin_deps_guards")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "flutter_test", "flutter_test_suite")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "flutter_standalone_assets", "flutter_test", "flutter_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -21,6 +21,22 @@ flutter_core(
     path_deps = ["//packages/mylib:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
+    experimental_standalone_test_assets = True,
+)
+
+flutter_standalone_assets(
+    name = "standalone_test_assets",
+    test_bundle = True,
+    native_manifest = False,
+    assets = glob(["assets/**"]),
+    package_config = "@pub//:project_package_config.json",
+    path_deps = ["//packages/mylib:srcs"],
+    pub_srcs = ["@pub//:all"],
+    pubspec = ":pubspec",
+    shader_args = ["--sksl", "--runtime-stage-vulkan"],
+    shader_targets = ["@rules_flutter_core//flutter:ink_sparkle_frag", "@rules_flutter_core//flutter:stretch_effect_frag"],
+    tags = ["manual"],
+    target_os = "tester",
 )
 
 # The special tests below need their own settings, so they are declared by hand

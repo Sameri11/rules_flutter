@@ -1,7 +1,7 @@
 # Dart targets for a plugin-free app.
 
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_assets")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_test_suite")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_standalone_assets", "flutter_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -31,6 +31,21 @@ flutter_assets(
     pubspec = ":pubspec",
     tags = ["manual"],
     target_platforms = FLUTTER_ANDROID.target_platforms,
+)
+
+flutter_standalone_assets(
+    name = "standalone_test_assets",
+    test_bundle = True,
+    native_manifest = False,
+    assets = [],
+    package_config = "@pub//:project_package_config.json",
+    path_deps = [],
+    pub_srcs = ["@pub//:all"],
+    pubspec = ":pubspec",
+    shader_args = ["--sksl", "--runtime-stage-vulkan"],
+    shader_targets = ["@rules_flutter_core//flutter:ink_sparkle_frag", "@rules_flutter_core//flutter:stretch_effect_frag"],
+    tags = ["manual"],
+    target_os = "tester",
 )
 
 flutter_integration_test(
