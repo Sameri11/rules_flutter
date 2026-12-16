@@ -345,8 +345,10 @@ def flutter_core(
         the Target OS. It rejects, in the app or any package: `shaders:`,
         `flavors:`, `default-flavor:`, `deferred-components:`, `transformers:`, and
         asset entries with keys other than `path` (such as `flavors`, `platforms`
-        or `transformers`). Host tests are unaffected: they keep the existing
-        asset builder. The option is experimental, with no stability promise.
+        or `transformers`). Host-test assets also use this generator: their bundle
+        includes dev dependencies, skips the hook gate, omits the native manifest,
+        and uses tester shaders. The same pubspec rejections apply. The option is
+        experimental, with no stability promise.
       hook_recipe_coverage: with `experimental_standalone_assets`, a dict from
         platform name to a hook recipe coverage file: a JSON object
         `{"target_os": ..., "packages": {name: version}}` listing the packages
@@ -503,16 +505,35 @@ def flutter_core(
     registrant_label = _workspace_label(dart_plugin_registrant) if dart_plugin_registrant else None
 
     # The host test reads this bundle and package, built for flutter_tester.
-    flutter_test_assets(
-        name = name + "_test_assets",
-        assets = assets,
-        pubspec = ":pubspec",
-        package_config = project_package_config,
-        pub_srcs = [pub_all],
-        path_deps = path_deps,
-        visibility = kwargs.get("visibility"),
-        tags = _internal_tags(kwargs),
-    )
+    if experimental_standalone_assets:
+        standalone_asset_bundle_rule(
+            name = name + "_test_assets",
+            test_bundle = True,
+            target_os = "tester",
+            shader_targets = [
+                Label("//flutter:ink_sparkle_frag"),
+                Label("//flutter:stretch_effect_frag"),
+            ],
+            shader_args = ["--sksl", "--runtime-stage-vulkan"],
+            assets = assets,
+            pubspec = ":pubspec",
+            package_config = project_package_config,
+            pub_srcs = [pub_all],
+            path_deps = path_deps,
+            visibility = kwargs.get("visibility"),
+            tags = _internal_tags(kwargs),
+        )
+    else:
+        flutter_test_assets(
+            name = name + "_test_assets",
+            assets = assets,
+            pubspec = ":pubspec",
+            package_config = project_package_config,
+            pub_srcs = [pub_all],
+            path_deps = path_deps,
+            visibility = kwargs.get("visibility"),
+            tags = _internal_tags(kwargs),
+        )
 
     flutter_package_targets(
         name = name + "_test_package",
