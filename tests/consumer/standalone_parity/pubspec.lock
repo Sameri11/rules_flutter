@@ -17,6 +17,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.1"
+  dev_assets_pkg:
+    dependency: "direct dev"
+    description:
+      path: dev_assets_pkg
+      relative: true
+    source: path
+    version: "1.0.0"
   flutter:
     dependency: "direct main"
     description: flutter
