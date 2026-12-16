@@ -1275,6 +1275,33 @@ class Checker:
         if bundle is None:
             self.fail("V", "standalone_asset_actions.bzl must define _standalone_asset_bundle_impl")
             return
+        if not _rule_has_attr(tree, "standalone_asset_bundle_rule", "test_bundle"):
+            self.fail("V", "standalone_asset_bundle_rule must expose test_bundle")
+        if not _contains_attr(bundle, ["ctx", "attr", "test_bundle"]):
+            self.fail("V", "tester bundle behavior must use the declared test_bundle attribute")
+        if not any(
+            isinstance(node, ast.Call)
+            and _call_path(node) == ["args", "add"]
+            and len(node.args) >= 2
+            and _string(node.args[0]) == "--test-bundle"
+            and _contains_attr(node.args[1], ["ctx", "attr", "test_bundle"])
+            for node in ast.walk(bundle)
+        ):
+            self.fail("V", "FlutterStandalonePayload must receive the declared tester-bundle mode")
+        core = self.tree("core", "V")
+        core_calls = [
+            node for node in ast.walk(core)
+            if isinstance(node, ast.Call) and _call_path(node) == ["standalone_asset_bundle_rule"]
+        ] if core is not None else []
+        tester_calls = [
+            node for node in core_calls
+            if isinstance(_keyword(node, "test_bundle"), ast.Constant)
+            and _keyword(node, "test_bundle").value is True
+        ]
+        if len(tester_calls) != 1:
+            self.fail("V", "flutter_core must route host-test assets through one tester-mode standalone action")
+        elif _string_list(_keyword(tester_calls[0], "shader_args")) != ["--sksl", "--runtime-stage-vulkan"]:
+            self.fail("V", "tester shader flags must remain the Flutter tester backend constants in core")
         actions = [
             node
             for node in ast.walk(bundle)
