@@ -396,7 +396,12 @@ class _Bundle {
     final compressed = ZLibEncoder(dictionary: utf8.encode(_zlibDictionary), gzip: true, level: 9).convert(utf8.encode(notices));
     File(p.join(output.path, 'NOTICES.Z')).writeAsBytesSync(compressed);
     if (options['test-bundle'] != 'true') {
-      File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
+      final nativeManifest = options['native-assets-manifest'];
+      if (nativeManifest == null) {
+        File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
+      } else {
+        File.fromUri(Uri.file(nativeManifest)).copySync(p.join(output.path, 'NativeAssetsManifest.json'));
+      }
     }
   }
 
@@ -513,7 +518,7 @@ class _Bundle {
         }
       }
     }
-    if (options['test-bundle'] != 'true') {
+    if (options['test-bundle'] != 'true' && options['native-assets-manifest'] == null) {
       for (final entry in hookPackages.entries) {
         final recipeVersion = coveredVersions[entry.key];
         if (recipeVersion == null) {
@@ -784,7 +789,7 @@ Uint8List _encodeMessageCodec(Object? value) {
 
 (Map<String, String>, List<String>, _Inputs) _arguments(List<String> args) {
   const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out'];
-  const optional = ['hook-recipe-coverage', 'test-bundle'];
+  const optional = ['hook-recipe-coverage', 'test-bundle', 'native-assets-manifest'];
   final result = <String, String>{};
   final shaders = <String>[];
   final inputFiles = [for (final arg in args) if (arg.startsWith('--inputs=')) arg.substring('--inputs='.length)];

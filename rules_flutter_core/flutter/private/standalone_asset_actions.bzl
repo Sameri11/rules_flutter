@@ -102,6 +102,10 @@ def _standalone_asset_bundle_impl(ctx):
     coverage = ctx.file.hook_recipe_coverage if not ctx.attr.test_bundle else None
     if coverage:
         args.add("--hook-recipe-coverage", coverage)
+    native_manifest = None
+    if ctx.attr.hook_files and not ctx.attr.test_bundle:
+        native_manifest = _standalone_native_hooks(ctx, package_config_input, pubspec, graph)
+        args.add("--native-assets-manifest", native_manifest.manifest)
     args.add("--material-font", font)
     args.add("--out", out.path)
     shaders = []
@@ -123,7 +127,7 @@ def _standalone_asset_bundle_impl(ctx):
         shaders.append(compiled)
         args.add("--shader", compiled)
     inputs = depset(
-        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_packages,
+        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_packages + ([native_manifest.manifest] if native_manifest else []),
         transitive = [depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps)],
     )
     input_list = ctx.actions.args()
@@ -139,7 +143,69 @@ def _standalone_asset_bundle_impl(ctx):
         progress_message = "Generating Flutter assets %{label}",
         execution_requirements = {"block-network": "1"},
     )
-    return [DefaultInfo(files = depset([out]))]
+    return [DefaultInfo(files = depset([out]))] + ([native_manifest.groups] if native_manifest else [])
+
+def _standalone_native_hooks(ctx, package_config, pubspec, graph):
+    toolchain = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
+    slices = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+    names = ["libsqlite3.so"]
+    outputs = {
+        abi: [ctx.actions.declare_file(ctx.label.name + "/hooks/libraries/" + abi + "/" + name) for name in names]
+        for abi in slices
+    }
+    manifest = ctx.actions.declare_file(ctx.label.name + "/hooks/NativeAssetsManifest.json")
+    hook_inputs = {abi: {} for abi in slices}
+    files = []
+    for target, name in ctx.attr.hook_files.items():
+        target_files = target[DefaultInfo].files.to_list()
+        if len(target_files) != 1:
+            fail("{}: each hook input must provide exactly one file".format(ctx.label))
+        target_label = str(target.label)
+        matching_abis = [abi for abi in slices if abi.replace("-", "_") in target_label]
+        if len(matching_abis) != 1:
+            fail("{}: hook input {} must identify one of {}".format(ctx.label, target.label, slices))
+        abi = matching_abis[0]
+        hook_inputs[abi][target_files[0].path] = name
+        files.extend(target_files)
+    ctx.actions.run_shell(
+        command = """set -eu
+export PATH=/usr/bin:/bin
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export HOME="$work/home"
+mkdir -p "$HOME"
+dart=$1; packages=$2; script=$3; shift 3
+"$dart" --packages="$packages" "$script" "$work" "$@"
+""",
+        arguments = [
+            toolchain.dart.path,
+            toolchain.tools_package_config.path,
+            ctx.file._asset_hooks.path,
+            pubspec.path,
+            package_config.path,
+            graph.path,
+            toolchain.dart.path,
+            manifest.path,
+            ",".join(names),
+            json.encode(hook_inputs),
+            json.encode(ctx.attr.hook_versions),
+        ] + slices,
+        inputs = depset(
+            direct = [ctx.file._asset_hooks, pubspec, package_config, graph, toolchain.tools_package_config] + ctx.files.pub_srcs + ctx.files.path_deps + files,
+            transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages, toolchain.tools_packages],
+        ),
+        tools = [toolchain.dart],
+        outputs = [manifest] + [output for files in outputs.values() for output in files],
+        mnemonic = "FlutterStandaloneHooks",
+        execution_requirements = {"block-network": "1"},
+    )
+    return struct(
+        manifest = manifest,
+        groups = OutputGroupInfo(**{
+            "standalone_native_" + abi.replace("-", "_"): depset(files)
+            for abi, files in outputs.items()
+        }),
+    )
 
 standalone_asset_bundle_rule = rule(
     doc = """Experimental: builds one Target OS's `flutter_assets` tree from declared inputs.
@@ -185,6 +251,9 @@ Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
             doc = """`{"target_os": ..., "packages": {name: version}}`: the hook packages whose Package Recipe
 declares `empty = True` for `target_os`, at the locked version. Unset covers none.""",
         ),
+        "hook_files": attr.label_keyed_string_dict(allow_files = True),
+        "hook_versions": attr.string_dict(doc = "Package name -> recipe's checked version."),
+        "_asset_hooks": attr.label(default = Label(":standalone_native_hooks.dart"), allow_single_file = True),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
         "_sdk_packages": attr.label_list(
             default = ["@flutter_sdk//:sdk_packages"],
@@ -194,4 +263,5 @@ declares `empty = True` for `target_os`, at the locked version. Unset covers non
         "_impellerc": attr.label(default = "@flutter_sdk//:impellerc", executable = True, cfg = "exec", allow_single_file = True),
         "_dartvm": attr.label(default = "@flutter_sdk//:dartvm", executable = True, cfg = "exec", allow_single_file = True),
     },
+    toolchains = ["//flutter/private:flutter_toolchain_type"],
 )

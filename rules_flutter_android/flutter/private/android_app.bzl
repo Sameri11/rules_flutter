@@ -49,6 +49,7 @@ def flutter_android_app(
         inputs = None,
         plugins = _UNSET,
         maven_repo = None,
+        native_hooks = None,
         manifest = "src/main/AndroidManifest.xml",
         manifest_values = {},
         resource_files = None,
@@ -148,6 +149,7 @@ def flutter_android_app(
             plugins = plugins,
             tags = internal_tags,
             maven_repo = maven_repo,
+            native_hooks = native_hooks,
         )
 
     for owned in ["assets", "assets_dir"]:

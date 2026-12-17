@@ -11,6 +11,8 @@ flutter_run(
     app = "//android/app:demo_app_deployable",
 )
 
+
+
 flutter_plugin_deps_guards(plugins = "@flutter_plugins")
 
 flutter_core(
@@ -18,9 +20,16 @@ flutter_core(
     srcs = glob(["lib/**/*.dart"]) + [":lib/gen_info.dart"],
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
+    experimental_standalone_assets = True,
     path_deps = ["//packages/mylib:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
+    hook_files = {
+        "@libsqlite3_android_arm64_v8a//file": "libsqlite3.arm64.android.so",
+        "@libsqlite3_android_x86_64//file": "libsqlite3.x64.android.so",
+        "@libsqlite3_android_armeabi_v7a//file": "libsqlite3.arm.android.so",
+    },
+    hook_versions = {"sqlite3": "3.5.0"},
 )
 
 # The special tests below need their own settings, so they are declared by hand

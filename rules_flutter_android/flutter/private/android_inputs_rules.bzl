@@ -212,6 +212,22 @@ def _split_native_impl(ctx):
             ))
         libraries.extend(project.files[abi].to_list())
 
+    if ctx.attr.native_hooks != None:
+        hooks = ctx.attr.native_hooks[OutputGroupInfo]
+        hook_libraries = getattr(hooks, "standalone_native_" + abi.replace("-", "_"), depset()).to_list()
+        hook_by_name = {file.basename: file for file in hook_libraries}
+        replaced = {}
+        ordered = []
+        for file in libraries:
+            replacement = hook_by_name.get(file.basename)
+            if replacement != None:
+                ordered.append(replacement)
+                replaced[file.basename] = True
+            else:
+                ordered.append(file)
+        ordered.extend([file for file in hook_libraries if file.basename not in replaced])
+        libraries = ordered
+
     seen = {}
     for f in libraries:
         if f.basename in seen:
@@ -251,6 +267,9 @@ platform. The ABI comes from that platform.""",
                 providers = [FlutterNativeFilesByAbiInfo],
                 doc = "The plugin repository's flutter_native_files_by_abi. None for an app without plugins.",
             ),
+            "native_hooks": attr.label(
+                doc = "Standalone hook outputs to replace recipe-provided libraries with the same soname.",
+            ),
             "_mode": attr.label(
                 default = Label("@rules_flutter_core//flutter:mode"),
                 providers = [BuildSettingInfo],
@@ -262,7 +281,7 @@ platform. The ABI comes from that platform.""",
     toolchains = use_cc_toolchain(),
 )
 
-def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], visibility = None):
+def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], visibility = None, native_hooks = None):
     """Declares a flutter_core artifact's Android inputs as the target `<name>`.
 
     The consumer lists `<name>` in its android_binary deps. It exports the
@@ -374,6 +393,7 @@ def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], vi
         name = name + "_native",
         core = core,
         native_files = plugin_native_files,
+        native_hooks = native_hooks,
         tags = helper_tags,
         # Split-native inputs exist only in Android split configurations.
         target_compatible_with = [Label("@platforms//os:android")],

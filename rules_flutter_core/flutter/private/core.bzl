@@ -316,6 +316,8 @@ def flutter_core(
         dart_plugin_registrant = None,
         experimental_standalone_assets = False,
         hook_recipe_coverage = None,
+        hook_files = {},
+        hook_versions = {},
         **kwargs):
     """Declares an app's Flutter artifacts and host-test inputs.
 
@@ -488,6 +490,8 @@ def flutter_core(
                 shader_args = platform.shader_compiler_args,
                 target_os = platform.name,
                 hook_recipe_coverage = (hook_recipe_coverage or {}).get(platform.name),
+                hook_files = hook_files if platform.name == "android" else {},
+                hook_versions = hook_versions if platform.name == "android" else {},
             )
         else:
             flutter_assets(
