@@ -1,3 +1,5 @@
+"""Native contribution for the link fixture."""
+
 load("@rules_flutter_android//flutter:defs.bzl", "flutter_native_contribution")
 
 _ARCHIVE = Label("//fixtures/link_fixture:archive")
@@ -29,6 +31,12 @@ _archive_for_platform = rule(
 )
 
 def link_fixture_recipe(name, info):
+    """Creates the fixture's native contribution.
+
+    Args:
+        name: Contribution target prefix.
+        info: Package metadata.
+    """
     link_inputs = {}
     for abi in info.abis:
         target = name + "_archive_" + abi.replace("-", "_")

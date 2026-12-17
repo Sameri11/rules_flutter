@@ -4,7 +4,11 @@ package(default_visibility = ["//visibility:public"])
 
 filegroup(
     name = "srcs",
-    srcs = glob(["hook/**", "lib/**", "src/**"]) + ["pubspec.yaml"],
+    srcs = glob([
+        "hook/**",
+        "lib/**",
+        "src/**",
+    ]) + ["pubspec.yaml"],
 )
 
 cc_library(

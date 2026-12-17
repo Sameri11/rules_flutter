@@ -6,12 +6,12 @@ package(default_visibility = ["//visibility:public"])
 
 flutter_core(
     name = "core",
+    srcs = ["lib/main.dart"],
     experimental_standalone_assets = True,
     hook_outputs = {"android": "@standalone_link_plugins//:hook_outputs"},
     path_deps = ["//fixtures/link_fixture:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@standalone_link_pub",
-    srcs = ["lib/main.dart"],
 )
 
 flutter_integration_test(
@@ -28,14 +28,17 @@ flutter_android_app(
     plugins = "@standalone_link_plugins",
 )
 
-
 sh_test(
     name = "alpha_symbols_test",
     srcs = ["check_symbols.sh"],
-    args = ["$(rootpath check_symbols.py)", "standalone_link", "apk", "retained_alpha"],
+    args = [
+        "$(rootpath check_symbols.py)",
+        "standalone_link",
+        "apk",
+        "retained_alpha",
+    ],
     data = [
-        ":apk",
         "check_symbols.py",
+        ":apk",
     ],
 )
-

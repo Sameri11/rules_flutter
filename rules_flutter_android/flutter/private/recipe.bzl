@@ -38,12 +38,12 @@ library.
 """
 
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain", "use_cc_toolchain")
-load("@rules_flutter_core//flutter/private:hook_packages.bzl", "FlutterHookOutputsInfo")
-load(":abis.bzl", "MIN_SDK")
+load("@rules_flutter_core//flutter:composition.bzl", "FlutterHookOutputsInfo")
 load(":android.bzl", "android_assets_platform_transition")
 
 visibility(["//flutter"])
 AndroidLinkToolchainInfo = provider(
+    doc = "Tools and inputs for Android native linking.",
     fields = ["compiler", "linker", "archiver", "files"],
 )
 
@@ -61,7 +61,6 @@ android_link_toolchain = rule(
     fragments = ["cpp"],
     toolchains = use_cc_toolchain(),
 )
-
 
 # `dart_aot_kernel`'s `target_os` names, not a second vocabulary. The list grows
 # with the platform table; macOS is absent until there is something to build for
@@ -235,8 +234,6 @@ bundle already carries the authoritative mapping -- but checked against
     },
 )
 
-
-
 def _flutter_hook_outputs_impl(ctx):
     packages = {}
     link_inputs = []
@@ -299,8 +296,8 @@ def _flutter_hook_outputs_impl(ctx):
     output = ctx.actions.declare_file(ctx.label.name + ".json")
     manifest = (
         '{"target_os":' + json.encode(ctx.attr.target_os) +
-        ',"slices":{' + ", ".join(slice_entries) + '}' +
-        ',"packages":' + json.encode(packages) + '}\n'
+        ',"slices":{' + ", ".join(slice_entries) + "}" +
+        ',"packages":' + json.encode(packages) + "}\n"
     )
     ctx.actions.write(output, manifest)
     link_toolchain = None
@@ -348,4 +345,3 @@ flutter_hook_outputs = rule(
     fragments = ["cpp"],
     toolchains = use_cc_toolchain(),
 )
-

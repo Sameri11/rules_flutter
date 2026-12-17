@@ -24,12 +24,12 @@ flutter_core(
     name = "app",
     srcs = glob(["lib/**/*.dart"]) + [":lib/gen_info.dart"],
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
+    experimental_standalone_assets = True,
+    hook_outputs = {"android": "@flutter_plugins//:hook_outputs"},
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     path_deps = ["//packages/mylib:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
-    experimental_standalone_assets = True,
-    hook_outputs = {"android": "@flutter_plugins//:hook_outputs"},
 )
 
 # The special tests below need their own settings, so they are declared by hand

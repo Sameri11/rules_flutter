@@ -1,6 +1,6 @@
 """Hand-written fake-platform implementation of core's native outputs contract."""
 
-load("@rules_flutter_core//flutter:defs.bzl", "FlutterHookOutputsInfo")
+load("@rules_flutter_core//flutter:composition.bzl", "FlutterHookOutputsInfo")
 
 def _fake_hook_outputs_impl(ctx):
     manifest = ctx.file.manifest

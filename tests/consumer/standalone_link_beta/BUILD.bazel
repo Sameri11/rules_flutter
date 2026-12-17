@@ -6,13 +6,13 @@ package(default_visibility = ["//visibility:public"])
 
 flutter_core(
     name = "core",
+    srcs = ["lib/main.dart"],
+    entrypoint = "lib/main.dart",
     experimental_standalone_assets = True,
     hook_outputs = {"android": "@standalone_link_plugins//:hook_outputs"},
     path_deps = ["//fixtures/link_fixture:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@standalone_link_beta_pub",
-    entrypoint = "lib/main.dart",
-    srcs = ["lib/main.dart"],
 )
 
 flutter_android_app(
@@ -25,7 +25,12 @@ flutter_android_app(
 sh_test(
     name = "beta_symbols_test",
     srcs = ["//standalone_link:check_symbols.sh"],
-    args = ["$(rootpath //standalone_link:check_symbols.py)", "standalone_link_beta", "beta_apk", "retained_beta"],
+    args = [
+        "$(rootpath //standalone_link:check_symbols.py)",
+        "standalone_link_beta",
+        "beta_apk",
+        "retained_beta",
+    ],
     data = [
         ":beta_apk",
         "//standalone_link:check_symbols.py",

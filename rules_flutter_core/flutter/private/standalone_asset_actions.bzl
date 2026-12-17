@@ -236,15 +236,15 @@ export PATH=/usr/bin:/bin
         ] + args,
         inputs = depset(
             direct = [
-                ctx.file._asset_hooks,
-                hook_outputs.manifest,
-                toolchain.tools_package_config,
-            ] + ([
-                package_config,
-                pubspec,
-                graph,
-            ] + ([recordings] if recordings else []) if hook_info.link_hook_packages else []) +
-                hook_outputs.link_inputs.to_list() + link_sources + toolchain_inputs,
+                         ctx.file._asset_hooks,
+                         hook_outputs.manifest,
+                         toolchain.tools_package_config,
+                     ] + ([
+                         package_config,
+                         pubspec,
+                         graph,
+                     ] + ([recordings] if recordings else []) if hook_info.link_hook_packages else []) +
+                     hook_outputs.link_inputs.to_list() + link_sources + toolchain_inputs,
             transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages, toolchain.tools_packages],
         ),
         tools = [toolchain.dart],

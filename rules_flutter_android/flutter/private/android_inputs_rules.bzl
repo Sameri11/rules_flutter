@@ -16,8 +16,7 @@ load("@rules_android//rules:rules.bzl", "android_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterCoreInfo")
-load("@rules_flutter_core//flutter/private:hook_packages.bzl", "FlutterHookOutputsInfo")
+load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterCoreInfo", "FlutterHookOutputsInfo")
 load("@rules_java//java:defs.bzl", "java_import")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:proguard_spec_info.bzl", "ProguardSpecInfo")
@@ -151,7 +150,6 @@ def _split_providers(ctx, cc_toolchain, libraries, split):
         )),
         split,
     ]
-
 
 def _split_native_impl(ctx):
     cc_toolchain = find_cpp_toolchain(ctx)
