@@ -13,7 +13,12 @@ def planted(text, feature):
         raise RuntimeError("expected a top-level flutter: section in pubspec.yaml")
     if feature in ("platforms", "flavors-asset", "transformers-asset"):
         key = feature.removesuffix("-asset")
-        addition = f"  assets:\n    - path: lib/\n      {key}: []\n"
+        asset_section = text.find("  assets:\n", position + len(marker))
+        addition = f"    - path: lib/\n      {key}: []\n"
+        if asset_section >= 0:
+            insert_at = asset_section + len("  assets:\n")
+            return text[:insert_at] + addition + text[insert_at:]
+        addition = "  assets:\n" + addition
     elif feature == "default-flavor":
         addition = "  default-flavor: standalone-rejection\n"
     else:
@@ -79,7 +84,15 @@ def with_uncovered_assets(text):
     return text + _UNCOVERED_ASSETS
 
 
-def check(bazel, lockfile_mode, flags, target, plants, label, expected):
+def without_path_package_pubspecs(text):
+    original = 'srcs = glob(["fixtures/parity_font_*/**"]),'
+    replacement = 'srcs = glob(["fixtures/parity_font_*/**"], exclude = ["fixtures/parity_font_*/pubspec.yaml"]),'
+    if original not in text:
+        raise RuntimeError("expected parity_font_srcs to declare every path-package file")
+    return text.replace(original, replacement)
+
+
+def check(bazel, lockfile_mode, flags, target, plants, label, expected, clean_user_error=False):
     """Builds `target` with each `(path, plant)` applied; a missing path is created, then removed."""
     originals = {path: path.read_text() if path.exists() else None for path, _ in plants}
     try:
@@ -106,8 +119,12 @@ def check(bazel, lockfile_mode, flags, target, plants, label, expected):
                 path.write_text(original)
     if result.returncode == 0:
         raise SystemExit(f"{target}: standalone build unexpectedly succeeded")
-    if expected not in result.stdout:
-        raise SystemExit(f"{target}: expected {expected!r}; build output:\n{result.stdout}")
+    expected = (expected,) if isinstance(expected, str) else expected
+    missing = [fragment for fragment in expected if fragment not in result.stdout]
+    if missing:
+        raise SystemExit(f"{target}: expected {missing!r}; build output:\n{result.stdout}")
+    if clean_user_error and ("unexpected error:" in result.stdout or "#0 " in result.stdout):
+        raise SystemExit(f"{target}: expected a concise user error; build output:\n{result.stdout}")
     print(f"{target} {label}: rejected with {expected}")
 
 
@@ -119,6 +136,20 @@ def main():
     args = parser.parse_args()
     root = pathlib.Path.cwd()
     if root.name == "consumer":
+        for target in (
+            "//standalone_parity:standalone_assets",
+            "//standalone_parity:standalone_test_assets",
+        ):
+            check(
+                args.bazel,
+                args.lockfile_mode,
+                args.bazel_flags,
+                target,
+                [(root / "BUILD.bazel", without_path_package_pubspecs)],
+                "path dependency pubspec missing in " + target,
+                "FormatException: package parity_font_b is missing its declared pubspec.yaml input at fixtures/parity_font_b/pubspec.yaml; add pubspec.yaml to the filegroup passed in path_deps",
+                clean_user_error=True,
+            )
         check(
             args.bazel,
             args.lockfile_mode,

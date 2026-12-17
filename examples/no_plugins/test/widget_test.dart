@@ -6,11 +6,19 @@
 // tree, read text, and verify that the values of widget properties are correct.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:no_plugins/main.dart';
 
 void main() {
+  test('includes standalone asset content', () async {
+    expect(
+      await rootBundle.loadString('assets/standalone_test.txt'),
+      'host test asset content\n',
+    );
+  });
+
   testWidgets('Counter increments smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.
     await tester.pumpWidget(const MyApp());

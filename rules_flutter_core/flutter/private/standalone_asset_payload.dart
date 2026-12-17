@@ -395,17 +395,23 @@ class _Bundle {
     final notices = _notices();
     final compressed = ZLibEncoder(dictionary: utf8.encode(_zlibDictionary), gzip: true, level: 9).convert(utf8.encode(notices));
     File(p.join(output.path, 'NOTICES.Z')).writeAsBytesSync(compressed);
-    File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
+    if (options['test-bundle'] != 'true') {
+      File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
+    }
   }
 
   File _pubspec(String name) {
     final package = packages[name];
     if (package == null || package.root.scheme != 'file') {
-      throw StateError('package_config.json has no file package named $name');
+      throw FormatException('package_config.json has no file package named $name');
     }
     final pubspec = File(p.join(Directory.fromUri(package.root).path, 'pubspec.yaml'));
     if (!inputs.isFile(pubspec.path)) {
-      throw StateError('package $name is missing its declared pubspec.yaml input');
+      final workspacePath = p.relative(pubspec.path);
+      throw FormatException(
+        'package $name is missing its declared pubspec.yaml input at $workspacePath; '
+        'add pubspec.yaml to the filegroup passed in path_deps',
+      );
     }
     return pubspec;
   }
@@ -420,7 +426,7 @@ class _Bundle {
       dependencies[name] = _strings(value['dependencies']);
       devDependencies[name] = _strings(value['devDependencies']);
     }
-    if (!dependencies.containsKey(rootName)) throw StateError('package_graph missing $rootName');
+    if (!dependencies.containsKey(rootName)) throw FormatException('package_graph missing $rootName');
     final order = <String>{rootName};
     final pending = <String>[
       ...dependencies[rootName]!,
@@ -430,11 +436,14 @@ class _Bundle {
       final name = pending.removeLast();
       if (!order.add(name)) continue;
       final children = dependencies[name];
-      if (children == null) throw StateError('package_graph missing $name');
+      if (children == null) throw FormatException('package_graph missing $name');
       pending.addAll(children);
     }
     final reachable = <String>{};
     pending.add(rootName);
+    if (options['test-bundle'] == 'true') {
+      pending.addAll(devDependencies[rootName]!);
+    }
     while (pending.isNotEmpty) {
       final name = pending.removeLast();
       if (!reachable.add(name)) continue;
@@ -504,13 +513,15 @@ class _Bundle {
         }
       }
     }
-    for (final entry in hookPackages.entries) {
-      final recipeVersion = coveredVersions[entry.key];
-      if (recipeVersion == null) {
-        throw FormatException('hook package ${entry.key} has no empty = True recipe for Target OS ${options['target-os']}');
-      }
-      if (entry.value != recipeVersion) {
-        throw FormatException('hook package ${entry.key} version ${entry.value} is not covered by its empty = True recipe (checked $recipeVersion)');
+    if (options['test-bundle'] != 'true') {
+      for (final entry in hookPackages.entries) {
+        final recipeVersion = coveredVersions[entry.key];
+        if (recipeVersion == null) {
+          throw FormatException('hook package ${entry.key} has no empty = True recipe for Target OS ${options['target-os']}');
+        }
+        if (entry.value != recipeVersion) {
+          throw FormatException('hook package ${entry.key} version ${entry.value} is not covered by its empty = True recipe (checked $recipeVersion)');
+        }
       }
     }
   }
@@ -773,7 +784,7 @@ Uint8List _encodeMessageCodec(Object? value) {
 
 (Map<String, String>, List<String>, _Inputs) _arguments(List<String> args) {
   const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out'];
-  const optional = ['hook-recipe-coverage'];
+  const optional = ['hook-recipe-coverage', 'test-bundle'];
   final result = <String, String>{};
   final shaders = <String>[];
   final inputFiles = [for (final arg in args) if (arg.startsWith('--inputs=')) arg.substring('--inputs='.length)];

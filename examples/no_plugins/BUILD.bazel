@@ -13,8 +13,7 @@ flutter_run(
 flutter_core(
     name = "core",
     srcs = glob(["lib/**/*.dart"]),
-    # flutter create declares no assets.
-    assets = [],
+    assets = ["assets/standalone_test.txt"],
     experimental_standalone_assets = True,
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     platforms = [FLUTTER_ANDROID],
@@ -23,7 +22,7 @@ flutter_core(
 
 flutter_assets(
     name = "tar_parity_assets",
-    assets = [],
+    assets = ["assets/standalone_test.txt"],
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     package_config = "@pub//:project_package_config.json",
     path_deps = [],

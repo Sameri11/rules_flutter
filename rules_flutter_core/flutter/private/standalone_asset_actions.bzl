@@ -97,7 +97,9 @@ def _standalone_asset_bundle_impl(ctx):
     args.add("--package-config-base", pubspec.dirname + "/.dart_tool")
     args.add("--hook-packages", json.encode(hook_info.hook_packages))
     args.add("--target-os", ctx.attr.target_os)
-    coverage = ctx.file.hook_recipe_coverage
+    if ctx.attr.test_bundle:
+        args.add("--test-bundle", "true")
+    coverage = ctx.file.hook_recipe_coverage if not ctx.attr.test_bundle else None
     if coverage:
         args.add("--hook-recipe-coverage", coverage)
     args.add("--material-font", font)
@@ -144,7 +146,9 @@ standalone_asset_bundle_rule = rule(
 
 The output matches `flutter_assets` for eligible apps, without running `flutter build bundle`
 or any package hook. Eligible only when `hook_recipe_coverage` covers every hook package at its
-locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
+locked version, except for tester bundles. Tester bundles include root dev dependencies, skip the
+hook gate, omit `NativeAssetsManifest.json`; pass the tester shader flags through `shader_args`.
+Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
 `transformers:`, and asset keys other than `path`. No stability promise.""",
     implementation = _standalone_asset_bundle_impl,
     attrs = {
@@ -172,6 +176,10 @@ locked version. Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-com
         ),
         "shader_args": attr.string_list(doc = "The platform's impellerc backend flags for `shader_targets`."),
         "target_os": attr.string(mandatory = True, doc = "The Target OS the bundle is for; named in eligibility errors."),
+        "test_bundle": attr.bool(
+            default = False,
+            doc = "Build host-test assets: include dev dependencies, skip hook coverage, and omit the native manifest.",
+        ),
         "hook_recipe_coverage": attr.label(
             allow_single_file = [".json"],
             doc = """`{"target_os": ..., "packages": {name: version}}`: the hook packages whose Package Recipe

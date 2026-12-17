@@ -681,6 +681,17 @@ jobs:
         working-directory: tests/consumer
         run: |
           python3 ../../tools/ci/standalone_assets_parity.py //standalone_parity:core_android_assets_action //standalone_parity:standalone_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
+      - name: Compare standalone tester asset trees
+        if: matrix.example == 'pub_plugins'
+        working-directory: examples/pub_plugins
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py //:app_test_assets //:standalone_test_assets -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+
+      - name: Compare standalone tester asset trees (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py --absent-from //standalone_parity:standalone_assets --absent packages/dev_assets_pkg/assets/dev.txt --absent packages/dev_assets_pkg/fonts/dev_fixture.ttf --absent-license "Dev fixture license." --require-in //standalone_parity:standalone_test_assets --require packages/dev_assets_pkg/assets/dev.txt --require packages/dev_assets_pkg/fonts/dev_fixture.ttf --require-license "Dev fixture license." //standalone_parity:core_test_assets //standalone_parity:standalone_test_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
 
       - name: Run eligibility rejection checks
         working-directory: examples/${{ matrix.example }}

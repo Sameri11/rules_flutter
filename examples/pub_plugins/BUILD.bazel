@@ -38,6 +38,26 @@ flutter_standalone_assets(
     target_os = "android",
 )
 
+flutter_standalone_assets(
+    name = "standalone_test_assets",
+    assets = [],
+    package_config = "@pub//:project_package_config.json",
+    path_deps = [],
+    pub_srcs = ["@pub//:all"],
+    pubspec = ":pubspec",
+    shader_args = [
+        "--sksl",
+        "--runtime-stage-vulkan",
+    ],
+    shader_targets = [
+        "@rules_flutter_core//flutter:ink_sparkle_frag",
+        "@rules_flutter_core//flutter:stretch_effect_frag",
+    ],
+    tags = ["manual"],
+    target_os = "tester",
+    test_bundle = True,
+)
+
 flutter_core(
     name = "app",
     srcs = glob(["lib/**/*.dart"]) + [":lib/run_generated.dart"],
