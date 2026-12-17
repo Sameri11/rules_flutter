@@ -6,10 +6,47 @@ import 'package:file/local.dart';
 import 'package:flutter_tools/src/isolated/native_assets/native_assets.dart'
     show FlutterCodeAsset;
 import 'package:flutter_tools/src/isolated/native_assets/native_assets_manifest.dart';
+import 'package:hooks/hooks.dart';
 import 'package:hooks_runner/hooks_runner.dart';
 import 'package:logging/logging.dart';
 import 'package:package_config/package_config.dart';
 import 'package:yaml/yaml.dart';
+
+final class _CodeProtocolExtension extends ProtocolExtension {
+  _CodeProtocolExtension(this.delegate, this.config);
+
+  final CodeAssetExtension delegate;
+  final Map<String, dynamic> config;
+
+  @override
+  void setupLogger(Logger logger) {
+    super.setupLogger(logger);
+    delegate.setupLogger(logger);
+  }
+
+  @override
+  void setupLinkInput(LinkInputBuilder input) {
+    delegate.setupLinkInput(input);
+    final extensions = input.config.json['extensions'] as Map<String, Object?>;
+    final code = extensions['code_assets'] as Map<String, Object?>;
+    code.addAll(config);
+  }
+
+  @override
+  Future<ValidationErrors> validateLinkInput(LinkInput input) =>
+      delegate.validateLinkInput(input);
+
+  @override
+  Future<ValidationErrors> validateLinkOutput(LinkInput input, LinkOutput output) =>
+      delegate.validateLinkOutput(input, output);
+
+  @override
+  Future<ValidationErrors> validateApplicationAssets(List<EncodedAsset> assets) =>
+      delegate.validateApplicationAssets(assets);
+
+  @override
+  Iterable<Uri> outputFiles(List<EncodedAsset> assets) => delegate.outputFiles(assets);
+}
 
 Future<void> main(List<String> args) async {
   final recipe = jsonDecode(File(args[0]).readAsStringSync()) as Map<String, dynamic>;
@@ -17,7 +54,7 @@ Future<void> main(List<String> args) async {
   final packages = recipe['packages'] as Map<String, dynamic>;
   final output = File(args[1]);
   final linkPackages = jsonDecode(args[6]) as Map<String, dynamic>;
-  final linkOutputs = jsonDecode(args[7]) as List<dynamic>;
+  final linkOutputs = jsonDecode(args[7]) as Map<String, dynamic>;
   final toolchain = jsonDecode(args[8]) as Map<String, dynamic>;
   final release = args[9] == 'true';
   final recordedUses = args[5].isEmpty ? null : File(args[5]).absolute.uri;
@@ -56,8 +93,8 @@ Future<void> main(List<String> args) async {
   for (var sliceIndex = 0; sliceIndex < slices.length; sliceIndex++) {
     final slice = slices.entries.elementAt(sliceIndex);
     final config = (slice.value as Map<String, dynamic>)['code_config'] as Map<String, dynamic>;
-    final osName = config['os'] as String;
-    final architectureName = config['architecture'] as String;
+    final osName = config['target_os'] as String;
+    final architectureName = config['target_architecture'] as String;
     final os = OS.values.firstWhere(
       (value) => value.name == osName,
       orElse: () => throw FormatException('Unsupported Target OS $osName in slice ${slice.key}'),
@@ -70,7 +107,9 @@ Future<void> main(List<String> args) async {
     final encodedAssetsForLinking = <String, List<Map<String, Object?>>>{};
     for (final package in packages.entries) {
       final details = package.value as Map<String, dynamic>;
-      final assets = details['assets'] as List<dynamic>? ?? const [];
+      final assets = (!release && details.containsKey('debug_assets')
+          ? details['debug_assets']
+          : details['assets']) as List<dynamic>? ?? const [];
       for (final rawAsset in assets) {
         final asset = rawAsset as Map<String, dynamic>;
         final id = asset['id'] as String;
@@ -117,8 +156,7 @@ Future<void> main(List<String> args) async {
         'encodedAssetsForLinking': encodedAssetsForLinking,
         'dependencies': const <String>[],
       });
-      final androidConfig = config['android'] as Map<String, dynamic>?;
-      final extension = CodeAssetExtension(
+      final extension = _CodeProtocolExtension(CodeAssetExtension(
         targetArchitecture: architecture,
         targetOS: os,
         linkModePreference: LinkModePreference.dynamic,
@@ -127,20 +165,18 @@ Future<void> main(List<String> args) async {
           linker: Uri.file('${Directory.current.path}/${toolchain['linker']}'),
           archiver: Uri.file('${Directory.current.path}/${toolchain['archiver']}'),
         ),
-        android: androidConfig == null
-            ? null
-            : AndroidCodeConfig(targetNdkApi: androidConfig['targetNdkApi'] as int),
-      );
+      ), config);
       final linked = await runner!.link(
         extensions: [extension],
         buildResult: buildResult,
+        // The replacement requires entry points and compiler data unavailable here.
         // ignore: deprecated_member_use
         resourceIdentifiers: recordedUses,
       );
       if (linked.isFailure) {
         throw StateError('Native link hook failed for ${slice.key}: ${linked.failure}');
       }
-      final expected = (linkOutputs[sliceIndex] as List<dynamic>).cast<Map<String, dynamic>>();
+      final expected = (linkOutputs[slice.key] as List<dynamic>).cast<Map<String, dynamic>>();
       final expectedById = {for (final item in expected) item['id'] as String: item};
       for (final encoded in linked.success.encodedAssets) {
         final asset = CodeAsset.fromEncoded(encoded);

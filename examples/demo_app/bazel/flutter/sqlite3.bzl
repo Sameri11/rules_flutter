@@ -39,7 +39,7 @@ def sqlite3_recipe(name, info):
         code_assets = {
             "package:sqlite3/src/ffi/libsqlite3.g.dart": "libsqlite3.so",
         },
-        package_version = info.version,
+        package_version = "3.5.0",
     )
 
     # The aggregate expects every recipe package to provide this target.

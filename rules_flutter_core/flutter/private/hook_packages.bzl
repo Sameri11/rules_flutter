@@ -1,4 +1,4 @@
-"""Private package identities for analysis-time native hook checks."""
+"""Package identities and platform-neutral native hook outputs."""
 
 visibility("public")
 
@@ -7,15 +7,15 @@ FlutterHookOutputsInfo = provider(
 
 The manifest JSON contains `target_os`, `slices` (`slice id` to opaque
 `code_config` JSON), and `packages` (package name to version plus either
-`empty: true` or supplied code assets with id, file and link mode). A package
-may also name a link hook and per-slice link inputs. `link_outputs` maps each
-slice id to declared output paths by asset id, so analysis can declare the
-files without reading the generated manifest.""",
+`empty: true` or `assets` with id, file and `link_mode` (`static` or
+`dynamic_bundled`). A routed package also has `link_to`, per-slice
+`link_inputs` and `debug_assets` for the unlinked form. `link_outputs` maps slice ids and asset ids to file names, so
+analysis can declare files without reading the generated manifest.""",
     fields = {
         "target_os": "Target OS represented by the manifest.",
         "manifest": "Recipe manifest for this Target OS.",
         "link_inputs": "Native files consumed by link hooks.",
-        "link_outputs": "Expected dynamic outputs keyed by slice, package, asset id and filename.",
+        "link_outputs": "Expected dynamic output filenames keyed by slice id and asset id.",
         "link_toolchain": "Platform-provided link toolchain inputs.",
     },
 )

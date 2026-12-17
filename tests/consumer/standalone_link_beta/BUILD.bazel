@@ -27,12 +27,11 @@ sh_test(
     srcs = ["//standalone_link:check_symbols.sh"],
     args = [
         "$(rootpath //standalone_link:check_symbols.py)",
-        "standalone_link_beta",
-        "beta_apk",
+        "$(rootpath :beta_apk_unsigned.apk)",
         "retained_beta",
     ],
     data = [
-        ":beta_apk",
+        ":beta_apk_unsigned.apk",
         "//standalone_link:check_symbols.py",
     ],
     tags = ["manual"],

@@ -25,7 +25,7 @@ def _inputs(action):
         if line.strip().startswith(("Outputs:", "Mnemonic:", "Command Line:")):
             break
         values.append(line)
-    return "\\n".join(values)
+    return "\n".join(values)
 
 
 def _input_paths(action):
@@ -59,7 +59,7 @@ def _platform_surface(action):
             in_command = False
         if line == lines[0] or stripped.startswith(("Mnemonic:", "Configuration:", "ActionKey:")) or in_command:
             surface.append(line)
-    return "\\n".join(surface)
+    return "\n".join(surface)
 
 
 def check(output, returncode, target, expected_count, manifest_only=False):
@@ -118,6 +118,7 @@ def main():
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--manifest-only", action="store_true")
     parser.add_argument("--no-platform-terms", action="store_true")
+    parser.add_argument("--fixture-compiles", action="store_true")
     parser.add_argument("--selftest", action="store_true")
     args, bazel_args = parser.parse_known_args()
     if bazel_args[:1] == ["--"]:
@@ -127,19 +128,54 @@ def main():
         return
     if not args.target:
         parser.error("--target is required unless --selftest is used")
-    expression = "mnemonic(FlutterStandaloneHooks, deps({}))".format(args.target)
+    mnemonic = "FlutterStandalone(Hooks|Payload)" if args.no_platform_terms else "FlutterStandaloneHooks"
+    expression = "mnemonic('{}', deps({}))".format(mnemonic, args.target)
     result = subprocess.run(
         [args.bazel, "aquery", expression, "--output=text", "--include_artifacts", *bazel_args],
         stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+        stderr=subprocess.PIPE,
         text=True,
     )
+    if result.returncode:
+        raise GuardError("aquery failed for {} with status {}: {}".format(args.target, result.returncode, result.stderr.strip()))
     count = check(result.stdout, result.returncode, args.target, args.count, args.manifest_only)
     if args.no_platform_terms:
-        for action in _actions(result.stdout):
+        actions = result.stdout.split("action '")[1:]
+        if not any(action.startswith("FlutterStandalonePayload ") for action in actions):
+            raise GuardError("{} has no FlutterStandalonePayload action".format(args.target))
+        for action in actions:
+            if not action.startswith(("FlutterStandaloneHooks ", "FlutterStandalonePayload ")):
+                continue
             match = re.search(r"\b(?:android|arm64|armeabi|x86_64|ndk|abi)\b", _platform_surface(action), re.IGNORECASE)
             if match:
                 raise GuardError("{} hooks action contains platform term {!r}".format(args.target, match.group()))
+    if args.fixture_compiles:
+        expression = "mnemonic('CppCompile', deps({}))".format(args.target)
+        result = subprocess.run(
+            [args.bazel, "aquery", expression, "--output=text", "--include_artifacts", *bazel_args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if result.returncode:
+            raise GuardError("fixture compile aquery failed: {}".format(result.stderr.strip()))
+        compiles = [
+            action for action in result.stdout.split("action '")[1:]
+            if action.startswith("Compiling fixtures/link_fixture/src/fixture.c")
+        ]
+        configurations = set()
+        for action in compiles:
+            inputs = _inputs(action)
+            if "fixtures/link_fixture/src/fixture.c" not in inputs or not re.search(r"external/[^/]*androidndk/.*clang", inputs):
+                raise GuardError("fixture compile does not declare its source and NDK compiler")
+            if re.search(r"/(?:Users|home)/|ANDROID_(?:HOME|NDK_HOME|SDK_ROOT)", action):
+                raise GuardError("fixture compile depends on a host path or SDK environment")
+            match = re.search(r"^\s*Configuration:\s*(.+)$", action, re.MULTILINE)
+            if match:
+                configurations.add(match.group(1))
+        if len(configurations) < 3:
+            raise GuardError("fixture compiles do not cover three slice configurations")
+        print("PASS: fixture compiles declare their source and toolchain in {} configurations".format(len(configurations)))
     print("PASS: {} has {} FlutterStandaloneHooks action(s)".format(args.target, count))
 
 

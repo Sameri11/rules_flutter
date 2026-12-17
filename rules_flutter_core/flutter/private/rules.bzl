@@ -415,7 +415,7 @@ dart_aot_kernel = rule(
     implementation = _dart_aot_kernel_impl,
     doc = "Compiles Dart sources to an AOT kernel (.dill) for gen_snapshot. Release only; debug uses dart_jit_kernel.",
     attrs = {
-        "pub_hook_packages": attr.label_list(allow_files = True),
+        "pub_hook_packages": attr.label_list(allow_files = True, doc = "Package metadata used to determine whether release link hooks need recorded uses."),
         "srcs": attr.label_list(
             allow_files = [".dart"],
             doc = "Dart sources. Used for change detection, not passed directly.",

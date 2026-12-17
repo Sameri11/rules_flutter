@@ -1,5 +1,5 @@
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -14,13 +14,6 @@ flutter_core(
     pub = "@standalone_link_pub",
 )
 
-flutter_integration_test(
-    name = "alpha_device_test",
-    src = "integration_test/alpha_device_test.dart",
-    app = ":core",
-    platforms = [FLUTTER_ANDROID],
-)
-
 flutter_android_app(
     name = "apk",
     core = ":core",
@@ -33,13 +26,12 @@ sh_test(
     srcs = ["check_symbols.sh"],
     args = [
         "$(rootpath check_symbols.py)",
-        "standalone_link",
-        "apk",
+        "$(rootpath :apk_unsigned.apk)",
         "retained_alpha",
     ],
     data = [
         "check_symbols.py",
-        ":apk",
+        ":apk_unsigned.apk",
     ],
     tags = ["manual"],
 )

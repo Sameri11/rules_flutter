@@ -38,6 +38,7 @@ def link_fixture_recipe(name, info):
         info: Package metadata.
     """
     link_inputs = {}
+    libraries = {}
     for abi in info.abis:
         target = name + "_archive_" + abi.replace("-", "_")
         _archive_for_platform(
@@ -46,10 +47,18 @@ def link_fixture_recipe(name, info):
             src = _ARCHIVE,
         )
         link_inputs[abi] = ":" + target
+        library = name + "_library_" + abi.replace("-", "_")
+        _archive_for_platform(
+            name = library,
+            platform = _ABI_PLATFORMS[abi],
+            src = Label("//fixtures/link_fixture:liblink_fixture.so"),
+        )
+        libraries[abi] = ":" + library
     flutter_native_contribution(
         name = name + "_flutter_native",
         code_assets = {"package:link_fixture/link_fixture.dart": "liblink_fixture.so"},
         link_inputs = link_inputs,
-        package_version = info.version,
+        libraries = libraries,
+        package_version = "1.0.0+1",
         platform = "android",
     )

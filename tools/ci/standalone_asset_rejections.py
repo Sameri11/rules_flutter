@@ -37,13 +37,13 @@ def without_recipe(text):
     if _OBJECTIVE_C_RECIPE not in text:
         raise RuntimeError("expected the objective_c recipe registration in config.MODULE.bazel")
     return text.replace(_OBJECTIVE_C_RECIPE, "")
+
+
 def with_wrong_recipe_version(text):
-    original = "package_version = info.version"
+    original = 'package_version = "3.5.0"'
     if original not in text:
-        raise RuntimeError("expected the recipe to use the resolved package version")
+        raise RuntimeError("expected the pinned sqlite3 recipe version")
     return text.replace(original, 'package_version = "0.0.0"', 1)
-
-
 
 
 _UNCOVERED_ASSETS = """

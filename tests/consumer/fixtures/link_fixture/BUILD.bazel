@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -15,4 +16,10 @@ cc_library(
     name = "archive",
     srcs = ["src/fixture.c"],
     linkstatic = True,
+)
+
+cc_binary(
+    name = "liblink_fixture.so",
+    srcs = ["src/fixture.c"],
+    linkshared = True,
 )

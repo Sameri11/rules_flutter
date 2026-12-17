@@ -2147,9 +2147,9 @@ def _flutter_plugins_impl(ctx):
     hook_slices = {
         abi: json.encode({
             "code_config": {
-                "os": "android",
-                "architecture": architectures[abi],
-                "android": {"targetNdkApi": MIN_SDK},
+                "target_os": "android",
+                "target_architecture": architectures[abi],
+                "android": {"target_ndk_api": MIN_SDK},
             },
         })
         for abi in ctx.attr.abis
@@ -2158,6 +2158,11 @@ def _flutter_plugins_impl(ctx):
         name: _package_version(ctx, root, name)
         for name, root in roots.items()
         if ctx.path("{}/hook/link.dart".format(root)).exists
+    }
+    hook_package_names = {
+        name: True
+        for name, root in roots.items()
+        if ctx.path("{}/hook/build.dart".format(root)).exists or ctx.path("{}/hook/link.dart".format(root)).exists
     }
     hook_outputs_src = """
 flutter_hook_outputs(
@@ -2172,7 +2177,7 @@ flutter_hook_outputs(
 """.format(
         slices = repr(hook_slices),
         contributions = ", ".join(['"//{n}:{n}_flutter_native": {r}'.format(n = name, r = repr(name)) for name in recipe_names]),
-        versions = ", ".join(["{}: {}".format(repr(name), repr(recipe_versions[name])) for name in recipe_names]),
+        versions = ", ".join(["{}: {}".format(repr(name), repr(recipe_versions[name])) for name in recipe_names if name in hook_package_names]),
         link_hook_packages = ", ".join(["{}: {}".format(repr(name), repr(version)) for name, version in link_hook_packages.items()]),
         link_toolchain = repr(str(Label("//flutter/private:android_link_toolchain"))) if link_hook_packages else "None",
     )

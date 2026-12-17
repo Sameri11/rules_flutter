@@ -1,22 +1,7 @@
-import os
+import json
 import struct
 import sys
 import zipfile
-
-
-def apk_runfile(package, target):
-    apk_name = f"{target}_unsigned.apk"
-    manifest = os.environ.get("RUNFILES_MANIFEST_FILE")
-    if manifest:
-        with open(manifest, encoding="utf-8") as entries:
-            for line in entries:
-                runfile, resolved = line.rstrip("\\n").split(" ", 1)
-                if runfile.endswith(f"/{package}/{apk_name}"):
-                    return resolved
-    for root, _, files in os.walk(os.environ["TEST_SRCDIR"]):
-        if apk_name in files and root.endswith(f"/{package}"):
-            return os.path.join(root, apk_name)
-    raise AssertionError(f"{package}/{apk_name} not present in test runfiles")
 
 
 def exported_dynamic_symbols(data):
@@ -61,11 +46,30 @@ def exported_dynamic_symbols(data):
     return symbols
 
 
-apk = apk_runfile(sys.argv[1], sys.argv[2])
-expected = {sys.argv[3]}
+apk = sys.argv[1]
+expected = {sys.argv[2]}
 with zipfile.ZipFile(apk) as archive:
-    for abi in ("armeabi-v7a", "arm64-v8a", "x86_64"):
+    manifest = json.loads(archive.read("assets/flutter_assets/NativeAssetsManifest.json"))["native-assets"]
+    for abi, architecture, machine in (
+        ("armeabi-v7a", "arm", 40),
+        ("arm64-v8a", "arm64", 183),
+        ("x86_64", "x64", 62),
+    ):
+        entries = manifest[f"android_{architecture}"]
+        names = {value[1] for value in entries.values() if value[0] == "absolute"}
+        if names != {"liblink_fixture.so"}:
+            raise AssertionError(f"{abi}: unexpected manifest libraries {names}")
+        packaged = {
+            entry.removeprefix(f"lib/{abi}/")
+            for entry in archive.namelist()
+            if entry.startswith(f"lib/{abi}/") and entry.endswith(".so")
+        } - {"libapp.so", "libflutter.so"}
+        if packaged != names:
+            raise AssertionError(f"{abi}: manifest libraries {names} differ from APK libraries {packaged}")
         library = archive.read(f"lib/{abi}/liblink_fixture.so")
+        actual_machine = struct.unpack_from("<H", library, 18)[0]
+        if actual_machine != machine:
+            raise AssertionError(f"{abi}: expected e_machine {machine}, got {actual_machine}")
         actual = exported_dynamic_symbols(library)
         if actual != expected:
             raise AssertionError(

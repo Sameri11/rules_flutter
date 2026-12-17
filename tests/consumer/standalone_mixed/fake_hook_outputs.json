@@ -1,1 +1,1 @@
-{"target_os":"fake","slices":{"fake-slice":{"code_config":{"os":"linux","architecture":"x64"}}},"packages":{"hook_package":{"version":"1.0.0","empty":true}}}
+{"target_os":"fake","slices":{"fake-slice":{"code_config":{"target_os":"linux","target_architecture":"x64"}}},"packages":{"hook_package":{"version":"1.0.0","empty":true}}}

@@ -9,6 +9,7 @@ package(default_visibility = ["//visibility:public"])
 flutter_android_app(
     name = "demo_app",
     core = "//:app",
+    integration_tests = {"//:sqlite_device_test": {}},
     manifest_values = {"applicationId": "com.example.demo_app"},
     plugins = "@flutter_plugins",
     # Keep dependency order stable: native library order affects ZIP alignment.

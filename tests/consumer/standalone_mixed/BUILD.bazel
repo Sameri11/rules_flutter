@@ -38,9 +38,9 @@ flutter_hook_outputs(
     name = "android_hook_outputs",
     contributions = {":hook_package_flutter_native": "hook_package"},
     slices = {
-        "armeabi-v7a": '{"code_config":{"os":"android","architecture":"arm","android":{"targetNdkApi":21}}}',
-        "arm64-v8a": '{"code_config":{"os":"android","architecture":"arm64","android":{"targetNdkApi":21}}}',
-        "x86_64": '{"code_config":{"os":"android","architecture":"x64","android":{"targetNdkApi":21}}}',
+        "armeabi-v7a": '{"code_config":{"target_os":"android","target_architecture":"arm","android":{"target_ndk_api":21}}}',
+        "arm64-v8a": '{"code_config":{"target_os":"android","target_architecture":"arm64","android":{"target_ndk_api":21}}}',
+        "x86_64": '{"code_config":{"target_os":"android","target_architecture":"x64","android":{"target_ndk_api":21}}}',
     },
     target_os = "android",
     versions = {"hook_package": "1.0.0"},
@@ -54,7 +54,7 @@ fake_hook_outputs(
 flutter_standalone_assets(
     name = "hand_written_fake_assets",
     assets = ["assets/standalone-marker.txt"],
-    hook_outputs = [":fake_hook_outputs_provider"],
+    hook_outputs = ":fake_hook_outputs_provider",
     package_config = "@standalone_mixed_pub//:project_package_config.json",
     path_deps = ["//:hook_package_srcs"],
     pub_srcs = ["@standalone_mixed_pub//:all"],

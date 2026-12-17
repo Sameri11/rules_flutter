@@ -531,8 +531,7 @@ class _Bundle {
     }
   }
 
-
-
+  /// Reads recipe versions from the platform manifest.
   Map<String, dynamic> _hookOutputs() {
     final path = options['hook-outputs-manifest'];
     if (path == null) return {};

@@ -72,6 +72,7 @@ FlutterCoreInfo = provider(
         "lib": "str: the app's lib/ prefix in the execroot; an entrypoint under it compiles as package:, under its own name.",
         "mode_free_assets": "File: the mode-free neutral asset tree for the selected platform configuration.",
         "workspace_path": "str: workspace member path, or empty for root semantics.",
+        "native_link_outputs": "Linked native outputs for the selected platform.",
     },
 )
 
@@ -93,6 +94,8 @@ def _platform_neutral_files_impl(ctx):
     result = [DefaultInfo(files = src[DefaultInfo].files)]
     if FlutterRunSourcesInfo in src:
         result.append(src[FlutterRunSourcesInfo])
+    if OutputGroupInfo in src and hasattr(src[OutputGroupInfo], "native_link_outputs"):
+        result.append(OutputGroupInfo(native_link_outputs = src[OutputGroupInfo].native_link_outputs))
     return result
 
 def platform_neutral_files_rule(configuration_transition):
@@ -261,6 +264,7 @@ def _flutter_core_impl(ctx):
             lib = lib_root(ctx.label),
             mode_free_assets = mode_free_assets[0],
             workspace_path = workspace_path,
+            native_link_outputs = ctx.attr.mode_free_assets[OutputGroupInfo].native_link_outputs if OutputGroupInfo in ctx.attr.mode_free_assets and hasattr(ctx.attr.mode_free_assets[OutputGroupInfo], "native_link_outputs") else depset(),
         ),
         ctx.attr.pubspec[FlutterPubspecInfo],
     ]
@@ -411,7 +415,7 @@ def flutter_core(
             entrypoint = entrypoint,
             package_config = package_config,
             pub_srcs = [pub_lib],
-            pub_hook_packages = [pub_all],
+            pub_hook_packages = [pub_all] if experimental_standalone_assets else [],
             path_deps = path_deps,
             dart_plugin_registrant = aot_registrant,
             dart_defines = dart_defines,
@@ -488,7 +492,7 @@ def flutter_core(
                 shader_targets = platform.shader_targets,
                 shader_args = platform.shader_compiler_args,
                 target_os = platform.name,
-                hook_outputs = [hook_outputs[platform.name]] if platform.name in (hook_outputs or {}) else [],
+                hook_outputs = hook_outputs.get(platform.name) if hook_outputs else None,
                 native_recorded_uses = select({
                     Label("//flutter:mode_release"): [":" + name + "_" + platform.name + "_kernel_recorded_uses"],
                     "//conditions:default": [],

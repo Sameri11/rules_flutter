@@ -37,7 +37,6 @@ void main(List<String> args) => link(args, (input, output) async {
     output: output,
     sources: input.assets.code
         .map((asset) => asset.file!.toFilePath())
-        .toSet()
         .toList(),
   );
 });
