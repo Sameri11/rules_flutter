@@ -37,20 +37,13 @@ def without_recipe(text):
     if _OBJECTIVE_C_RECIPE not in text:
         raise RuntimeError("expected the objective_c recipe registration in config.MODULE.bazel")
     return text.replace(_OBJECTIVE_C_RECIPE, "")
+def with_wrong_recipe_version(text):
+    original = "package_version = info.version"
+    if original not in text:
+        raise RuntimeError("expected the recipe to use the resolved package version")
+    return text.replace(original, 'package_version = "0.0.0"', 1)
 
 
-_COVERAGE = 'hook_recipe_coverage = "@flutter_plugins//:hook_recipe_coverage"'
-_PLANTED_COVERAGE = "standalone_rejection_coverage.json"
-
-
-def with_planted_coverage(text):
-    if _COVERAGE not in text:
-        raise RuntimeError("expected the hub's hook recipe coverage in BUILD.bazel")
-    return text.replace(_COVERAGE, f'hook_recipe_coverage = "{_PLANTED_COVERAGE}"')
-
-
-def stale_coverage(_):
-    return '{"target_os": "android", "packages": {"objective_c": "9.4.0"}}\n'
 
 
 _HOOKLESS_SRCS = """
@@ -157,11 +150,15 @@ def main():
             "//standalone_mixed:standalone_rejection_hook",
             [(root / "BUILD.bazel", with_hookless_srcs), (root / "standalone_mixed" / "BUILD.bazel", with_uncovered_assets)],
             "hook files missing from path_deps",
-            "hook package hook_package has no empty = True recipe for Target OS android",
+            "hook package hook_package has no recipe for Target OS android",
         )
         return
     pubspec = root / "pubspec.yaml"
-    target = "//:core_android_assets_action" if root.name == "no_plugins" else "//:standalone_parity_assets"
+    target = (
+        "//:app_android_assets_action" if root.name == "demo_app" else
+        "//:core_android_assets_action" if root.name == "no_plugins" else
+        "//:standalone_parity_assets"
+    )
     for feature, expected in (
         ("shaders", "shaders: is not supported"),
         ("flavors", "flavors: is not supported"),
@@ -190,16 +187,18 @@ def main():
             target,
             [(root / "android" / "config.MODULE.bazel", without_recipe)],
             "objective_c recipe removed",
-            "hook package objective_c has no empty = True recipe for Target OS android",
+            "hook package objective_c has no recipe for Target OS android",
         )
+    if root.name == "demo_app":
         check(
             args.bazel,
             args.lockfile_mode,
             args.bazel_flags,
             target,
-            [(root / "BUILD.bazel", with_planted_coverage), (root / _PLANTED_COVERAGE, stale_coverage)],
-            "objective_c coverage at an older version",
-            "hook package objective_c version 9.5.0 is not covered by its empty = True recipe (checked 9.4.0)",
+            [(root / "bazel" / "flutter" / "sqlite3.bzl", with_wrong_recipe_version)],
+            "sqlite3 recipe version mismatch",
+            "hook package sqlite3 recipe version 0.0.0 does not match lock version 3.5.0",
+            clean_user_error=True,
         )
 
 

@@ -261,6 +261,25 @@ jobs:
           bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:consumer_rules_r8
           python3 ../../tools/ci/consumer_rules_check.py
 
+      - name: Fat standalone native link fixture
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel test -c opt --@rules_flutter_core//flutter:mode=release \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
+
+      - name: Standalone hooks action graph guards
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --selftest
+          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
       - name: Plugin hub guard against private loads
         run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
 
@@ -551,6 +570,17 @@ jobs:
             --golden tools/ci/example_hashes_${{ matrix.os == 'ubuntu-latest' && 'linux' || 'macos' }}.txt \
             2>&1 | tee bazel_example_hash_${{ matrix.example.name }}.log
 
+      - name: Standalone demo hooks graph guard
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
+        working-directory: examples/demo_app
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/standalone_hook_graph_guard.py \
+            --target //android/app:demo_app --count 1 --manifest-only \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            -c opt --@rules_flutter_core//flutter:mode=release
+
       - name: Android signing command guard
         if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app_debug'
         working-directory: examples/demo_app
@@ -752,6 +782,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: BAZEL_LOCKFILE_MODE=${{ env.BAZEL_LOCKFILE_MODE }} bash tools/ci/run_pub_plugins_device_test.sh
+
+      - name: Run standalone native hook device tests
+        run: BAZEL_LOCKFILE_MODE=${{ env.BAZEL_LOCKFILE_MODE }} bash tools/ci/run_standalone_native_device_tests.sh
 
       - name: Upload device logcat
         if: failure()

@@ -1345,7 +1345,7 @@ class Checker:
                 for item in (
                     "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders",
                     "ctx.files._sdk_packages", "ctx.files.assets",
-                    "ctx.files.pub_srcs", "ctx.files.path_deps", "ctx.files.hook_recipe_coverage",
+                    "ctx.files.pub_srcs", "ctx.files.path_deps", "hook_outputs.manifest",
                 ):
                     if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
                         self.fail("V", "the standalone payload must declare {} as an input".format(item))
