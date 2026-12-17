@@ -1,5 +1,5 @@
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -12,6 +12,13 @@ flutter_core(
     platforms = [FLUTTER_ANDROID],
     pub = "@standalone_link_pub",
     srcs = ["lib/main.dart"],
+)
+
+flutter_integration_test(
+    name = "alpha_device_test",
+    src = "integration_test/alpha_device_test.dart",
+    app = ":core",
+    platforms = [FLUTTER_ANDROID],
 )
 
 flutter_android_app(
