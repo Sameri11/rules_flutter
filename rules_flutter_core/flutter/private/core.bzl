@@ -315,7 +315,7 @@ def flutter_core(
         native_build_env = None,
         dart_plugin_registrant = None,
         experimental_standalone_assets = False,
-        hook_recipe_coverage = None,
+        hook_outputs = None,
         **kwargs):
     """Declares an app's Flutter artifacts and host-test inputs.
 
@@ -338,24 +338,19 @@ def flutter_core(
       dart_plugin_registrant: an optional plugin registrant Dart file to compile.
       platforms: platform descriptors returned by flutter_platform.
       experimental_standalone_assets: opt into an experimental asset generator that
-        builds each platform's asset bundle from declared inputs, without running
-        `flutter build bundle` or any package hook. It is eligible only when every
-        hook package (one with `hook/build.dart` or `hook/link.dart`) is covered by
-        `hook_recipe_coverage`; otherwise the build fails, naming the package and
-        the Target OS. It rejects, in the app or any package: `shaders:`,
+        builds each platform's asset bundle from declared inputs. Build hooks never
+        run; each hook package's outputs come from a recipe, and link hooks run.
+        Asset ids are not checked at build time; an incorrect id fails when loaded.
+        It rejects, in the app or any package: `shaders:`,
         `flavors:`, `default-flavor:`, `deferred-components:`, `transformers:`, and
         asset entries with keys other than `path` (such as `flavors`, `platforms`
         or `transformers`). Host-test assets also use this generator: their bundle
         includes dev dependencies, skips the hook gate, omits the native manifest,
         and uses tester shaders. The same pubspec rejections apply. The option is
         experimental, with no stability promise.
-      hook_recipe_coverage: with `experimental_standalone_assets`, a dict from
-        platform name to a hook recipe coverage file: a JSON object
-        `{"target_os": ..., "packages": {name: version}}` listing the packages
-        whose Package Recipe declares `empty = True` for that Target OS, at the
-        locked version. A plugin hub generates one. A platform
-        without an entry covers no hook package. Must be unset when the option
-        is off.
+      hook_outputs: with `experimental_standalone_assets`, a dict from platform
+        name to a `FlutterHookOutputsInfo` target. A platform without an entry
+        supplies no native outputs. Must be unset when the option is off.
       **kwargs: visibility and tags passed to declared targets.
     """
     if srcs == None:
@@ -459,15 +454,15 @@ def flutter_core(
 
     if type(experimental_standalone_assets) != "bool":
         fail("flutter_core: experimental_standalone_assets must be True or False.")
-    if hook_recipe_coverage != None:
+    if hook_outputs != None:
         if not experimental_standalone_assets:
-            fail("flutter_core: hook_recipe_coverage applies only with experimental_standalone_assets = True.")
-        if type(hook_recipe_coverage) != "dict":
-            fail("flutter_core: hook_recipe_coverage must be a dict from platform name to a coverage file.")
+            fail("flutter_core: hook_outputs applies only with experimental_standalone_assets = True.")
+        if type(hook_outputs) != "dict":
+            fail("flutter_core: hook_outputs must be a dict from platform name to a provider target.")
         platform_names = [platform.name for platform in platforms]
-        for platform_name in hook_recipe_coverage:
+        for platform_name in hook_outputs:
             if platform_name not in platform_names:
-                fail("flutter_core: hook_recipe_coverage names {}, which is not one of the platforms {}.".format(repr(platform_name), platform_names))
+                fail("flutter_core: hook_outputs names {}, which is not one of the platforms {}.".format(repr(platform_name), platform_names))
 
     platform_asset_actions = {}
     for platform in platforms:
@@ -487,7 +482,7 @@ def flutter_core(
                 shader_targets = platform.shader_targets,
                 shader_args = platform.shader_compiler_args,
                 target_os = platform.name,
-                hook_recipe_coverage = (hook_recipe_coverage or {}).get(platform.name),
+                hook_outputs = [hook_outputs[platform.name]] if platform.name in (hook_outputs or {}) else [],
             )
         else:
             flutter_assets(

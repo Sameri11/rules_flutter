@@ -8,7 +8,7 @@ load("//flutter/private:abis.bzl", "bazel_platform")
 load("//flutter/private:android.bzl", "android_assets_platform_transition")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app")
 load("//flutter/private:plugin_deps_guards.bzl", _flutter_plugin_deps_guards = "flutter_plugin_deps_guards")
-load("//flutter/private:recipe.bzl", _flutter_native_contribution = "flutter_native_contribution")
+load("//flutter/private:recipe.bzl", _flutter_hook_outputs = "flutter_hook_outputs", _flutter_native_contribution = "flutter_native_contribution")
 
 # Clear outer split settings so each descriptor applies exactly its own target slice.
 # rules_android's bytecode_transformer option is not an output: a consumer that
@@ -149,4 +149,5 @@ flutter_android_deployable = rule(
 
 flutter_plugin_deps_guards = _flutter_plugin_deps_guards
 flutter_native_contribution = _flutter_native_contribution
+flutter_hook_outputs = _flutter_hook_outputs
 FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS

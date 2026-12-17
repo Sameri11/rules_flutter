@@ -2,6 +2,21 @@
 
 visibility("public")
 
+FlutterHookOutputsInfo = provider(
+    doc = """Platform-neutral native outputs for one Target OS.
+
+The manifest JSON contains `target_os`, `slices` (`slice id` to opaque
+`code_config` JSON), and `packages` (package name to version plus either
+`empty: true` or supplied code assets with id, file and link mode). A package
+may also name a link hook and per-slice link inputs.""",
+    fields = {
+        "target_os": "Target OS represented by the manifest.",
+        "manifest": "Recipe manifest for this Target OS.",
+        "link_inputs": "Native files consumed by link hooks.",
+        "link_toolchain": "Platform-provided link toolchain inputs.",
+    },
+)
+
 FlutterHookPackagesInfo = provider(
     doc = "Production package identities and directories for staged native build hooks.",
     fields = {

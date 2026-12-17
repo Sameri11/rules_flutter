@@ -7,9 +7,12 @@ load("//flutter/private:pubspec.bzl", _flutter_pubspec = "flutter_pubspec")
 load("//flutter/private:rules.bzl", _FlutterRunSourcesInfo = "FlutterRunSourcesInfo", _flutter_default_target_slices = "flutter_target_slices", _flutter_package = "flutter_package", _flutter_target_slices_rule = "flutter_target_slices_rule")
 load("//flutter/private:run.bzl", _FlutterDeployInfo = "FlutterDeployInfo", _flutter_run = "flutter_run", _flutter_run_rule = "flutter_run_rule")
 load("//flutter/private:standalone_asset_actions.bzl", _flutter_standalone_assets = "standalone_asset_bundle_rule")
+load("//flutter/private:hook_packages.bzl", _FlutterHookOutputsInfo = "FlutterHookOutputsInfo")
 
 flutter_core = _flutter_core
 flutter_standalone_assets = _flutter_standalone_assets
+FlutterHookOutputsInfo = _FlutterHookOutputsInfo
+
 
 def flutter_platform(
         name,

@@ -37,6 +37,8 @@ a fixed value set, a typo names itself instead of surfacing later as a missing
 library.
 """
 
+load("@rules_flutter_core//flutter/private:hook_packages.bzl", "FlutterHookOutputsInfo")
+
 visibility(["//flutter"])
 
 
@@ -56,6 +58,8 @@ FlutterNativeInfo = provider(
         "platform": "str, one of PLATFORMS.",
         "libraries": "dict[str, depset[File]] keyed by slice.",
         "empty": "bool, True when the recipe declared `empty = True` and contributed no library.",
+        "package_version": "The version supplied by the recipe for hook outputs.",
+        "code_assets": "Dart native-asset ids and the file basenames supplied in each slice.",
     },
 )
 
@@ -142,6 +146,8 @@ def _flutter_native_contribution_impl(ctx):
             platform = ctx.attr.platform,
             libraries = {s: depset(f) for s, f in libraries.items()},
             empty = ctx.attr.empty and not libs,
+            package_version = ctx.attr.package_version,
+            code_assets = ctx.attr.code_assets,
         ),
         DefaultInfo(files = depset(libs)),
     ]
@@ -184,21 +190,72 @@ bundle already carries the authoritative mapping -- but checked against
             default = False,
             doc = "Assert deliberately that this package contributes no library.",
         ),
+        "package_version": attr.string(
+            doc = "Resolved package version. Required when this recipe supplies native outputs.",
+        ),
     },
 )
 
 
-flutter_hook_recipe_coverage = rule(
-    implementation = _hook_recipe_coverage_impl,
-    doc = """Writes the packages whose recipe declares `empty = True` for one Target OS.
 
+def _flutter_hook_outputs_impl(ctx):
+    packages = {}
+    for target, package_name in ctx.attr.contributions.items():
+        info = target[FlutterNativeInfo]
+        if info.platform != ctx.attr.target_os:
+            continue
+        if info.empty:
+            packages[package_name] = {"version": ctx.attr.versions[package_name], "empty": True}
+            continue
+        if not info.code_assets:
+            continue
+        if not info.package_version:
+            fail("{}: package_version is required for supplied outputs for {}".format(ctx.label, package_name))
+        assets = []
+        for asset_id, file_name in info.code_assets.items():
+            for slice_id in ctx.attr.slices:
+                files = info.libraries.get(slice_id, depset())
+                matches = [file for file in files.to_list() if file.basename == file_name]
+                if len(matches) != 1:
+                    fail("{}: expected exactly one {} file for {} in slice {}; found {}".format(ctx.label, file_name, asset_id, slice_id, len(matches)))
+            assets.append({"id": asset_id, "file": file_name, "link_mode": "dynamic_bundled"})
+        packages[package_name] = {
+            "version": info.package_version,
+            "assets": assets,
+        }
+    slice_order = [slice_id for slice_id in _ANDROID_HOOK_SLICE_ORDER if slice_id in ctx.attr.slices]
+    if len(slice_order) != len(ctx.attr.slices):
+        fail("{}: slices contain an unsupported Android architecture".format(ctx.label))
+    slice_entries = [
+        "{}:{}".format(json.encode(slice_id), ctx.attr.slices[slice_id])
+        for slice_id in slice_order
+    ]
+    output = ctx.actions.declare_file(ctx.label.name + ".json")
+    manifest = (
+        '{"target_os":' + json.encode(ctx.attr.target_os) +
+        ',"slices":{' + ", ".join(slice_entries) + '}' +
+        ',"packages":' + json.encode(packages) + '}\n'
+    )
+    ctx.actions.write(output, manifest)
+
+    return [
+        DefaultInfo(files = depset([output])),
+        FlutterHookOutputsInfo(
+            target_os = ctx.attr.target_os,
+            manifest = output,
+            link_inputs = depset(),
+            link_toolchain = None,
+        ),
+    ]
+
+flutter_hook_outputs = rule(
+    implementation = _flutter_hook_outputs_impl,
     doc = "Generates one platform's native-output manifest from package recipes.",
     attrs = {
-        "contributions": attr.label_keyed_string_dict(
-            providers = [FlutterNativeInfo],
-            doc = "Each recipe's `<package>_flutter_native` contribution -> its package name.",
-        ),
-        "versions": attr.string_dict(doc = "Package name -> its `PACKAGE_INFO.version`."),
-        "target_os": attr.string(mandatory = True, values = PLATFORMS, doc = "The Target OS the coverage is for."),
+        "contributions": attr.label_keyed_string_dict(providers = [FlutterNativeInfo]),
+        "slices": attr.string_dict(doc = "Slice id -> platform-owned code configuration JSON."),
+        "versions": attr.string_dict(doc = "Package name -> resolved package version."),
+        "target_os": attr.string(mandatory = True, values = PLATFORMS),
     },
 )
+
