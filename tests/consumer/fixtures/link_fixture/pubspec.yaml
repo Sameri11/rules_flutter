@@ -1,0 +1,12 @@
+name: link_fixture
+description: Native link fixture.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.12.2
+dependencies:
+  code_assets: 1.2.1
+  hooks: 2.0.2
+  meta: 1.19.0
+  native_toolchain_c: 0.19.2
+  record_use: 0.6.0

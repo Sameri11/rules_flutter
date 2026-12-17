@@ -17,11 +17,12 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain", "use_cc_toolch
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_flutter_core//flutter:composition.bzl", "FlutterArtifactInfo", "FlutterCoreInfo")
+load("@rules_flutter_core//flutter/private:hook_packages.bzl", "FlutterHookOutputsInfo")
 load("@rules_java//java:defs.bzl", "java_import")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:proguard_spec_info.bzl", "ProguardSpecInfo")
 load("//flutter:abis.bzl", "ABIS", "ABI_PLATFORM_ATTRS", "abi_from_platform")
-load(":android.bzl", "flutter_android_assets")
+load(":android.bzl", "android_assets_platform_transition", "flutter_android_assets")
 load(":embedding.bzl", "ANNOTATION_JVM", "flutter_embedding_deps")
 load(":maven_identity.bzl", "check_flutter_maven_repository", "flutter_maven_repository")
 load(":native_files.bzl", "FlutterNativeFilesByAbiInfo")
@@ -212,6 +213,33 @@ def _split_native_impl(ctx):
             ))
         libraries.extend(project.files[abi].to_list())
 
+    if ctx.attr.native_hooks != None:
+        hook_target = ctx.attr.native_hooks
+        if type(hook_target) == "list":
+            if len(hook_target) != 1:
+                fail("{}: expected one native hook action, got {}".format(ctx.label, len(hook_target)))
+            hook_target = hook_target[0]
+        if FlutterHookOutputsInfo in hook_target:
+            hook_outputs = hook_target[FlutterHookOutputsInfo]
+            if abi in hook_outputs.link_outputs:
+                slice_ids = hook_outputs.link_outputs.keys()
+                slice_index = slice_ids.index(abi)
+                expected = hook_outputs.link_outputs[abi]
+                group = hook_target[OutputGroupInfo]
+                linked = [
+                    file
+                    for file in group.native_link_outputs.to_list()
+                    if "/slice_{}/".format(slice_index) in file.path
+                ]
+                if len(linked) != len(expected):
+                    fail("{}: expected {} linked native outputs for {}, found {}.".format(
+                        ctx.label,
+                        len(expected),
+                        abi,
+                        len(linked),
+                    ))
+                libraries.extend(linked)
+
     seen = {}
     for f in libraries:
         if f.basename in seen:
@@ -250,6 +278,10 @@ platform. The ABI comes from that platform.""",
             "native_files": attr.label(
                 providers = [FlutterNativeFilesByAbiInfo],
                 doc = "The plugin repository's flutter_native_files_by_abi. None for an app without plugins.",
+            ),
+            "native_hooks": attr.label(
+                cfg = android_assets_platform_transition,
+                doc = "The core's single manifest and link-output action.",
             ),
             "_mode": attr.label(
                 default = Label("@rules_flutter_core//flutter:mode"),
@@ -370,10 +402,12 @@ def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], vi
             tags = helper_tags,
         )
 
+    core_label = native.package_relative_label(core)
     _split_native(
         name = name + "_native",
         core = core,
         native_files = plugin_native_files,
+        native_hooks = core_label.same_package_label(core_label.name + "_android_assets_action"),
         tags = helper_tags,
         # Split-native inputs exist only in Android split configurations.
         target_compatible_with = [Label("@platforms//os:android")],

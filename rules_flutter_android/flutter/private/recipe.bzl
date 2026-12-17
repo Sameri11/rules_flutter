@@ -37,9 +37,30 @@ a fixed value set, a typo names itself instead of surfacing later as a missing
 library.
 """
 
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cpp_toolchain", "use_cc_toolchain")
 load("@rules_flutter_core//flutter/private:hook_packages.bzl", "FlutterHookOutputsInfo")
+load(":abis.bzl", "MIN_SDK")
+load(":android.bzl", "android_assets_platform_transition")
 
 visibility(["//flutter"])
+AndroidLinkToolchainInfo = provider(
+    fields = ["compiler", "linker", "archiver", "files"],
+)
+
+def _android_link_toolchain_impl(ctx):
+    cc_toolchain = find_cpp_toolchain(ctx)
+    return [AndroidLinkToolchainInfo(
+        compiler = cc_toolchain.compiler_executable,
+        linker = cc_toolchain.ld_executable,
+        archiver = cc_toolchain.ar_executable,
+        files = cc_toolchain.all_files,
+    )]
+
+android_link_toolchain = rule(
+    implementation = _android_link_toolchain_impl,
+    fragments = ["cpp"],
+    toolchains = use_cc_toolchain(),
+)
 
 
 # `dart_aot_kernel`'s `target_os` names, not a second vocabulary. The list grows
@@ -60,6 +81,8 @@ FlutterNativeInfo = provider(
         "empty": "bool, True when the recipe declared `empty = True` and contributed no library.",
         "package_version": "The version supplied by the recipe for hook outputs.",
         "code_assets": "Dart native-asset ids and the file basenames supplied in each slice.",
+        "link_inputs": "dict[str, depset[File]] keyed by slice.",
+        "link_to": "Package name of the hook/link.dart that consumes link inputs, or empty for this package.",
     },
 )
 
@@ -67,6 +90,10 @@ def _flutter_native_contribution_impl(ctx):
     libraries = {
         slice_id: target[DefaultInfo].files.to_list()
         for slice_id, target in ctx.attr.libraries.items()
+    }
+    link_inputs = {
+        slice_id: target[DefaultInfo].files.to_list()
+        for slice_id, target in ctx.attr.link_inputs.items()
     }
 
     # An Apple slice identifier already begins with its platform name, so
@@ -83,12 +110,15 @@ def _flutter_native_contribution_impl(ctx):
     libs = []
     for files in libraries.values():
         libs.extend(files)
+    linked_files = []
+    for files in link_inputs.values():
+        linked_files.extend(files)
 
     # A recipe that produces a well-formed target and no library is the exact
     # failure this milestone exists to prevent: it builds green and dies on the
     # first FFI call. Declaring emptiness is allowed; arriving at it silently is
     # not.
-    if not libs and not ctx.attr.empty:
+    if not libs and not linked_files and not ctx.attr.empty:
         fail(
             ("Recipe for {} contributed no native library.\n" +
              "If that is correct -- the package builds entirely from source, or " +
@@ -116,8 +146,8 @@ def _flutter_native_contribution_impl(ctx):
     # A basename or a trailing path, because platforms name an asset
     # differently: a bare soname on Android, a path into a bundle on Apple.
     # Comparing basenames alone rejects the latter.
-    names = [f.basename for f in libs]
-    paths = [f.path for f in libs]
+    names = [f.basename for f in libs + linked_files]
+    paths = [f.path for f in libs + linked_files]
 
     def _contributed(expected):
         if expected in names:
@@ -128,7 +158,7 @@ def _flutter_native_contribution_impl(ctx):
         return False
 
     for asset_id, expected in ctx.attr.code_assets.items():
-        if not _contributed(expected):
+        if not _contributed(expected) and not linked_files:
             fail(
                 ("Recipe for {} declares code asset\n  {}\n  -> {}\n" +
                  "but contributed no library with that name. Got: {}.\n" +
@@ -145,11 +175,13 @@ def _flutter_native_contribution_impl(ctx):
         FlutterNativeInfo(
             platform = ctx.attr.platform,
             libraries = {s: depset(f) for s, f in libraries.items()},
-            empty = ctx.attr.empty and not libs,
+            empty = ctx.attr.empty and not libs and not linked_files,
             package_version = ctx.attr.package_version,
             code_assets = ctx.attr.code_assets,
+            link_inputs = {s: depset(f) for s, f in link_inputs.items()},
+            link_to = ctx.attr.link_to,
         ),
-        DefaultInfo(files = depset(libs)),
+        DefaultInfo(files = depset(libs + linked_files)),
     ]
 
 flutter_native_contribution = rule(
@@ -184,7 +216,14 @@ the key matches the directory the artifact ships in.""",
 
 Only for packages with a build hook. Not used to *generate* anything -- the
 bundle already carries the authoritative mapping -- but checked against
-`jni_libs`, so a renamed or missing library is caught here.""",
+            `jni_libs`, so a renamed or missing library is caught here.""",
+        ),
+        "link_inputs": attr.string_keyed_label_dict(
+            allow_files = True,
+            doc = "Slice -> one static input file consumed by a link hook.",
+        ),
+        "link_to": attr.string(
+            doc = "Package with hook/link.dart that consumes the link inputs; defaults to this package.",
         ),
         "empty": attr.bool(
             default = False,
@@ -200,6 +239,9 @@ bundle already carries the authoritative mapping -- but checked against
 
 def _flutter_hook_outputs_impl(ctx):
     packages = {}
+    link_inputs = []
+    link_outputs = {slice_id: {} for slice_id in ctx.attr.slices}
+    has_link_inputs = False
     for target, package_name in ctx.attr.contributions.items():
         info = target[FlutterNativeInfo]
         if info.platform != ctx.attr.target_os:
@@ -212,17 +254,41 @@ def _flutter_hook_outputs_impl(ctx):
         if not info.package_version:
             fail("{}: package_version is required for supplied outputs for {}".format(ctx.label, package_name))
         assets = []
-        for asset_id, file_name in info.code_assets.items():
+        if info.link_inputs:
+            has_link_inputs = True
+            link_to = info.link_to or package_name
+            if link_to not in ctx.attr.link_hook_packages:
+                fail("{}: link_to package {} does not provide hook/link.dart".format(ctx.label, link_to))
+            package_link_inputs = {}
             for slice_id in ctx.attr.slices:
-                files = info.libraries.get(slice_id, depset())
-                matches = [file for file in files.to_list() if file.basename == file_name]
-                if len(matches) != 1:
-                    fail("{}: expected exactly one {} file for {} in slice {}; found {}".format(ctx.label, file_name, asset_id, slice_id, len(matches)))
-            assets.append({"id": asset_id, "file": file_name, "link_mode": "dynamic_bundled"})
-        packages[package_name] = {
-            "version": info.package_version,
-            "assets": assets,
-        }
+                files = info.link_inputs.get(slice_id, depset()).to_list()
+                if len(files) != 1:
+                    fail("{}: expected exactly one link input for {} in slice {}; found {}".format(ctx.label, package_name, slice_id, len(files)))
+                package_link_inputs[slice_id] = [files[0].path]
+                link_inputs.extend(files)
+                for asset_id, file_name in info.code_assets.items():
+                    if asset_id in link_outputs[slice_id]:
+                        fail("{}: duplicate link output for {} in slice {}".format(ctx.label, asset_id, slice_id))
+                    link_outputs[slice_id][asset_id] = file_name
+                    assets.append({"id": asset_id, "file": file_name, "link_mode": "static"})
+            packages[package_name] = {
+                "version": info.package_version,
+                "assets": assets,
+                "link_to": link_to,
+                "link_inputs": package_link_inputs,
+            }
+        else:
+            for asset_id, file_name in info.code_assets.items():
+                for slice_id in ctx.attr.slices:
+                    files = info.libraries.get(slice_id, depset()).to_list()
+                    matches = [file for file in files if file.basename == file_name]
+                    if len(matches) != 1:
+                        fail("{}: expected exactly one {} file for {} in slice {}; found {}".format(ctx.label, file_name, asset_id, slice_id, len(matches)))
+                assets.append({"id": asset_id, "file": file_name, "link_mode": "dynamic_bundled"})
+            packages[package_name] = {
+                "version": info.package_version,
+                "assets": assets,
+            }
     slice_order = [slice_id for slice_id in _ANDROID_HOOK_SLICE_ORDER if slice_id in ctx.attr.slices]
     if len(slice_order) != len(ctx.attr.slices):
         fail("{}: slices contain an unsupported Android architecture".format(ctx.label))
@@ -237,14 +303,30 @@ def _flutter_hook_outputs_impl(ctx):
         ',"packages":' + json.encode(packages) + '}\n'
     )
     ctx.actions.write(output, manifest)
-
+    link_toolchain = None
+    if has_link_inputs:
+        if ctx.attr.link_toolchain == None:
+            fail("{}: link inputs require an Android C/C++ toolchain".format(ctx.label))
+        toolchain_target = ctx.attr.link_toolchain
+        if type(toolchain_target) == "list":
+            if len(toolchain_target) != 1:
+                fail("{}: expected one Android C/C++ toolchain provider".format(ctx.label))
+            toolchain_target = toolchain_target[0]
+        toolchain = toolchain_target[AndroidLinkToolchainInfo]
+        link_toolchain = struct(
+            compiler = toolchain.compiler,
+            linker = toolchain.linker,
+            archiver = toolchain.archiver,
+            files = toolchain.files,
+        )
     return [
-        DefaultInfo(files = depset([output])),
+        DefaultInfo(files = depset([output] + link_inputs)),
         FlutterHookOutputsInfo(
             target_os = ctx.attr.target_os,
             manifest = output,
-            link_inputs = depset(),
-            link_toolchain = None,
+            link_inputs = depset(link_inputs),
+            link_outputs = link_outputs,
+            link_toolchain = link_toolchain,
         ),
     ]
 
@@ -255,7 +337,15 @@ flutter_hook_outputs = rule(
         "contributions": attr.label_keyed_string_dict(providers = [FlutterNativeInfo]),
         "slices": attr.string_dict(doc = "Slice id -> platform-owned code configuration JSON."),
         "versions": attr.string_dict(doc = "Package name -> resolved package version."),
+        "link_hook_packages": attr.string_dict(doc = "Package names that provide hook/link.dart."),
+        "link_toolchain": attr.label(
+            cfg = android_assets_platform_transition,
+            providers = [AndroidLinkToolchainInfo],
+            doc = "Android NDK tools used by link hooks.",
+        ),
         "target_os": attr.string(mandatory = True, values = PLATFORMS),
     },
+    fragments = ["cpp"],
+    toolchains = use_cc_toolchain(),
 )
 

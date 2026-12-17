@@ -411,11 +411,17 @@ def flutter_core(
             entrypoint = entrypoint,
             package_config = package_config,
             pub_srcs = [pub_lib],
+            pub_hook_packages = [pub_all],
             path_deps = path_deps,
             dart_plugin_registrant = aot_registrant,
             dart_defines = dart_defines,
             target_slices = [platform_slices[platform.name]],
             target_compatible_with = aot_target_compatible_with(),
+        )
+        native.filegroup(
+            name = kernel + "_recorded_uses",
+            srcs = [":" + kernel],
+            output_group = "recorded_uses",
         )
         neutral = kernel + "_neutral"
         platform.neutral_files_rule(name = neutral, src = ":" + kernel)
@@ -483,6 +489,14 @@ def flutter_core(
                 shader_args = platform.shader_compiler_args,
                 target_os = platform.name,
                 hook_outputs = [hook_outputs[platform.name]] if platform.name in (hook_outputs or {}) else [],
+                native_recorded_uses = select({
+                    Label("//flutter:mode_release"): [":" + name + "_" + platform.name + "_kernel_recorded_uses"],
+                    "//conditions:default": [],
+                }),
+                native_release = select({
+                    Label("//flutter:mode_release"): True,
+                    "//conditions:default": False,
+                }),
             )
         else:
             flutter_assets(

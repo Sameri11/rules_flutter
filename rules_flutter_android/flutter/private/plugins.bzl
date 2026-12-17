@@ -2149,9 +2149,15 @@ def _flutter_plugins_impl(ctx):
             "code_config": {
                 "os": "android",
                 "architecture": architectures[abi],
+                "android": {"targetNdkApi": MIN_SDK},
             },
         })
         for abi in ctx.attr.abis
+    }
+    link_hook_packages = {
+        name: _package_version(ctx, root, name)
+        for name, root in roots.items()
+        if ctx.path("{}/hook/link.dart".format(root)).exists
     }
     hook_outputs_src = """
 flutter_hook_outputs(
@@ -2160,11 +2166,15 @@ flutter_hook_outputs(
     slices = {slices},
     contributions = {{{contributions}}},
     versions = {{{versions}}},
+    link_hook_packages = {{{link_hook_packages}}},
+    link_toolchain = {link_toolchain},
 )
 """.format(
         slices = repr(hook_slices),
         contributions = ", ".join(['"//{n}:{n}_flutter_native": {r}'.format(n = name, r = repr(name)) for name in recipe_names]),
         versions = ", ".join(["{}: {}".format(repr(name), repr(recipe_versions[name])) for name in recipe_names]),
+        link_hook_packages = ", ".join(["{}: {}".format(repr(name), repr(version)) for name, version in link_hook_packages.items()]),
+        link_toolchain = repr(str(Label("//flutter/private:android_link_toolchain"))) if link_hook_packages else "None",
     )
 
     ctx.file(

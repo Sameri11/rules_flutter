@@ -759,6 +759,8 @@ def _pub_hub_impl(rctx):
     }
     package_dirs_src = ", ".join(["{}: {}".format(repr(name), repr(path)) for name, path in package_dirs.items()])
     hook_packages = []
+    link_hook_packages = []
+    link_hook_closures = {}
     for name in sorted(reached.keys()):
         hook_files = [entries[name]["root"].get_child("hook", hook_file) for hook_file in ("build.dart", "link.dart")]
         if name in local_packages:
@@ -766,7 +768,13 @@ def _pub_hub_impl(rctx):
                 rctx.watch(hook_file)
         if [hook_file for hook_file in hook_files if hook_file.exists]:
             hook_packages.append(name)
+        if hook_files[1].exists:
+            link_hook_packages.append(name)
+            _, closure = _plugin_dependency_graph(entries, name)
+            link_hook_closures[name] = sorted(closure.keys())
     hook_packages_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in hook_packages])
+    link_hook_packages_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in link_hook_packages])
+    link_hook_closures_src = ", ".join(["{}: {}".format(repr(name), repr(link_hook_closures[name])) for name in link_hook_packages])
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
@@ -828,6 +836,8 @@ flutter_hook_packages(
     srcs = [{all}],
     package_dirs = {{{package_dirs}}},
     hook_packages = {{{hook_packages}}},
+    link_hook_packages = {{{link_hook_packages}}},
+    link_hook_closures = {{{link_hook_closures}}},
 )
 
 {generator_targets}
@@ -857,6 +867,8 @@ dart_test_deps(
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
         hook_packages = hook_packages_src,
+        link_hook_packages = link_hook_packages_src,
+        link_hook_closures = link_hook_closures_src,
         generated_files = generated_files_src,
         sdk_config = '\n    "sdk_package_config.json",' if rctx.attr.lock_name == "flutter_tools" else "",
         git_cache = git_cache_srcs,

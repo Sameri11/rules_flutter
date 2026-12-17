@@ -8,11 +8,14 @@ FlutterHookOutputsInfo = provider(
 The manifest JSON contains `target_os`, `slices` (`slice id` to opaque
 `code_config` JSON), and `packages` (package name to version plus either
 `empty: true` or supplied code assets with id, file and link mode). A package
-may also name a link hook and per-slice link inputs.""",
+may also name a link hook and per-slice link inputs. `link_outputs` maps each
+slice id to declared output paths by asset id, so analysis can declare the
+files without reading the generated manifest.""",
     fields = {
         "target_os": "Target OS represented by the manifest.",
         "manifest": "Recipe manifest for this Target OS.",
         "link_inputs": "Native files consumed by link hooks.",
+        "link_outputs": "Expected dynamic outputs keyed by slice, package, asset id and filename.",
         "link_toolchain": "Platform-provided link toolchain inputs.",
     },
 )
@@ -22,6 +25,8 @@ FlutterHookPackagesInfo = provider(
     fields = {
         "package_dirs": "dict from production package names to execroot-relative directories",
         "hook_packages": "dict from production package names with hook/build.dart or hook/link.dart to locked versions",
+        "link_hook_packages": "dict from production package names with hook/link.dart to locked versions",
+        "link_hook_closures": "dict from link-hook package names to their transitive production dependency names",
     },
 )
 
@@ -39,6 +44,8 @@ def _flutter_hook_packages_impl(ctx):
         FlutterHookPackagesInfo(
             package_dirs = ctx.attr.package_dirs,
             hook_packages = ctx.attr.hook_packages,
+            link_hook_packages = ctx.attr.link_hook_packages,
+            link_hook_closures = ctx.attr.link_hook_closures,
         ),
     ]
 
@@ -48,5 +55,7 @@ flutter_hook_packages = rule(
         "srcs": attr.label_list(allow_files = True),
         "package_dirs": attr.string_dict(),
         "hook_packages": attr.string_dict(),
+        "link_hook_packages": attr.string_dict(),
+        "link_hook_closures": attr.string_list_dict(),
     },
 )

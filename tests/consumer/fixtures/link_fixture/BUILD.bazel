@@ -1,0 +1,14 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "srcs",
+    srcs = glob(["hook/**", "lib/**", "src/**"]) + ["pubspec.yaml"],
+)
+
+cc_library(
+    name = "archive",
+    srcs = ["src/fixture.c"],
+    linkstatic = True,
+)

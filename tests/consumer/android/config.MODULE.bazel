@@ -225,4 +225,16 @@ plugins.project(
     maven_repo = "@flutter_maven//:pin",
     pub = "@workspace_pub",
 )
-use_repo(plugins, "workspace_plugins")
+plugins.project(
+    name = "standalone_link_plugins",
+    abis = ["arm64-v8a"],
+    maven_repo = "@flutter_maven//:pin",
+    pub = "@standalone_link_pub",
+)
+plugins.package(
+    name = "link_fixture",
+    bzl_file = "//standalone_link:recipe.bzl",
+    macro = "link_fixture_recipe",
+    project = "standalone_link_plugins",
+)
+use_repo(plugins, "standalone_link_plugins", "workspace_plugins")
