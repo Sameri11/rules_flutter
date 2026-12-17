@@ -350,7 +350,7 @@ class _Bundle {
       appName,
       appPubspec,
       _mapValue(jsonDecode(options['hook-packages']!), 'hook package versions'),
-      _hookRecipeCoverage(),
+      _hookOutputs(),
     );
     final appErrors = _validate(appDocument);
     if (appErrors.isNotEmpty) {
@@ -396,7 +396,12 @@ class _Bundle {
     final compressed = ZLibEncoder(dictionary: utf8.encode(_zlibDictionary), gzip: true, level: 9).convert(utf8.encode(notices));
     File(p.join(output.path, 'NOTICES.Z')).writeAsBytesSync(compressed);
     if (options['test-bundle'] != 'true') {
-      File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
+      final nativeManifest = options['native-assets-manifest'];
+      if (nativeManifest == null) {
+        File(p.join(output.path, 'NativeAssetsManifest.json')).writeAsStringSync('{"format-version":[1,0,0],"native-assets":{}}');
+      } else {
+        File(nativeManifest).copySync(p.join(output.path, 'NativeAssetsManifest.json'));
+      }
     }
   }
 
@@ -487,7 +492,7 @@ class _Bundle {
     String appName,
     File appPubspec,
     Map<String, dynamic> hookPackages,
-    Map<String, dynamic> coveredVersions,
+    Map<String, dynamic> recipeVersions,
   ) {
     for (final entry in documents.entries) {
       final document = entry.value;
@@ -515,27 +520,28 @@ class _Bundle {
     }
     if (options['test-bundle'] != 'true') {
       for (final entry in hookPackages.entries) {
-        final recipeVersion = coveredVersions[entry.key];
+        final recipeVersion = recipeVersions[entry.key];
         if (recipeVersion == null) {
-          throw FormatException('hook package ${entry.key} has no empty = True recipe for Target OS ${options['target-os']}');
+          throw FormatException('hook package ${entry.key} has no recipe for Target OS ${options['target-os']}');
         }
         if (entry.value != recipeVersion) {
-          throw FormatException('hook package ${entry.key} version ${entry.value} is not covered by its empty = True recipe (checked $recipeVersion)');
+          throw FormatException('hook package ${entry.key} recipe version $recipeVersion does not match lock version ${entry.value} for Target OS ${options['target-os']}');
         }
       }
     }
   }
 
-  /// Package name to its locked version covered by an `empty = True` recipe; none without a coverage file.
-  Map<String, dynamic> _hookRecipeCoverage() {
-    final path = options['hook-recipe-coverage'];
+
+
+  Map<String, dynamic> _hookOutputs() {
+    final path = options['hook-outputs-manifest'];
     if (path == null) return {};
-    final coverage = _readJson(File(path));
-    final targetOs = _requiredString(coverage['target_os'], '$path: target_os');
-    if (targetOs != options['target-os']) {
-      throw FormatException('$path: hook recipe coverage is for Target OS $targetOs, not ${options['target-os']}');
-    }
-    return _mapValue(coverage['packages'], '$path: packages');
+    final manifest = _readJson(File(path));
+    final packages = _mapValue(manifest['packages'], '$path: packages');
+    return {
+      for (final entry in packages.entries)
+        entry.key: _mapValue(entry.value, '$path: ${entry.key}')['version'],
+    };
   }
 
   Map<String, dynamic> _flutter(Object? document) {
@@ -784,7 +790,7 @@ Uint8List _encodeMessageCodec(Object? value) {
 
 (Map<String, String>, List<String>, _Inputs) _arguments(List<String> args) {
   const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out'];
-  const optional = ['hook-recipe-coverage', 'test-bundle'];
+  const optional = ['hook-outputs-manifest', 'native-assets-manifest', 'test-bundle'];
   final result = <String, String>{};
   final shaders = <String>[];
   final inputFiles = [for (final arg in args) if (arg.startsWith('--inputs=')) arg.substring('--inputs='.length)];

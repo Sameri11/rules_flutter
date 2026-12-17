@@ -16,12 +16,9 @@ Two halves, and they are deliberately not symmetrical:
 
   * **Out** is `FlutterNativeInfo`, returned by a real target the recipe defines.
 
-What a recipe contributes turned out to be smaller than it first looked. Both the
-"downloaded jniLibs" and "Dart build hook" cases reduce to the same thing on
-Android: get a `.so` into `lib/<abi>/` under a particular filename. Native assets
-need no kernel flag and no generated manifest -- `flutter build bundle` already
-writes a correct `NativeAssetsManifest.json`, and the engine reads it at runtime.
-Measured; see the L5 section of the design note.
+A recipe may supply native outputs for Flutter's native-asset manifest and
+optional link hooks. Build hooks do not run on the standalone path; the
+manifest writer comes from flutter_tools.
 
 The shape
 ---------
@@ -42,12 +39,16 @@ library.
 
 visibility(["//flutter"])
 
+
 # `dart_aot_kernel`'s `target_os` names, not a second vocabulary. The list grows
 # with the platform table; macOS is absent until there is something to build for
 # it, and is named separately rather than folded into an `apple` -- flutter_tools
 # keys the native-assets manifest that way, and the two resolve a code asset by
 # different paths, so one entry covering both would have to be split later.
 PLATFORMS = ["android", "ios"]
+
+# Match flutter_tools build_apk.dart's default AOT target order.
+_ANDROID_HOOK_SLICE_ORDER = ["armeabi-v7a", "arm64-v8a", "x86_64"]
 
 FlutterNativeInfo = provider(
     doc = "Native libraries a package contributes to one platform's bundle.",
@@ -147,11 +148,12 @@ def _flutter_native_contribution_impl(ctx):
 
 flutter_native_contribution = rule(
     implementation = _flutter_native_contribution_impl,
-    doc = """Declares what a recipe adds to the app beyond ordinary Java/Kotlin.
+    doc = """Declares native outputs supplied by a package recipe.
 
-Every recipe must define one of these, named `<package>_flutter_native`. The
-generated aggregate collects them by that name, so a recipe that forgets one
-fails at analysis rather than producing a target nothing depends on.""",
+`package_version` is required when `code_assets` supplies a hook package's
+outputs and is checked against the resolved package version. Every recipe must
+define one of these, named `<package>_flutter_native`; the generated aggregate
+collects them by that name.""",
     attrs = {
         "platform": attr.string(
             default = "android",
@@ -185,26 +187,12 @@ bundle already carries the authoritative mapping -- but checked against
     },
 )
 
-def _hook_recipe_coverage_impl(ctx):
-    packages = {}
-    for target, name in ctx.attr.contributions.items():
-        info = target[FlutterNativeInfo]
-        if info.platform == ctx.attr.target_os and info.empty:
-            packages[name] = ctx.attr.versions[name]
-    output = ctx.actions.declare_file(ctx.label.name + ".json")
-    ctx.actions.write(output, json.encode({
-        "target_os": ctx.attr.target_os,
-        "packages": {name: packages[name] for name in sorted(packages)},
-    }) + "\n")
-    return [DefaultInfo(files = depset([output]))]
 
 flutter_hook_recipe_coverage = rule(
     implementation = _hook_recipe_coverage_impl,
     doc = """Writes the packages whose recipe declares `empty = True` for one Target OS.
 
-The output is `{"target_os": ..., "packages": {name: version}}`, the hook recipe
-coverage file `flutter_core`'s standalone assets read. Each version is the
-recipe's `PACKAGE_INFO.version`; the asset generator checks it against the lock.""",
+    doc = "Generates one platform's native-output manifest from package recipes.",
     attrs = {
         "contributions": attr.label_keyed_string_dict(
             providers = [FlutterNativeInfo],

@@ -61,7 +61,7 @@ load("@rules_android//rules:rules.bzl", "android_library")
 load("@rules_java//java:defs.bzl", "java_import", "java_library")
 load("{composition}", "android_native_files", "flutter_build_config", "flutter_maven_repository", "flutter_native_files", "flutter_native_files_by_abi", "flutter_plugin_registrant"{root_symbol})
 """
-_ROOT_BUILD_SYMBOL = ', "flutter_hook_recipe_coverage", "workspace_plugin_targets"'
+_ROOT_BUILD_SYMBOL = ', "flutter_hook_outputs", "workspace_plugin_targets"'
 
 _MAVEN_TARGETS_TEMPLATE = """
 flutter_maven_repository(
@@ -2138,17 +2138,33 @@ def _flutter_plugins_impl(ctx):
         registrants = ", ".join(['":generated_plugin_registrant_{}"'.format(suffix) for suffix in member_suffixes]),
         native_files = ", ".join(['":flutter_native_files_by_abi_{}"'.format(suffix) for suffix in member_suffixes]),
     )
-    coverage_names = sorted([p["name"] for p in root_manifest if p["strategy"].startswith("recipe:")])
-    hook_recipe_coverage_src = """
-flutter_hook_recipe_coverage(
-    name = "hook_recipe_coverage",
+    recipe_names = sorted([p["name"] for p in root_manifest if p["strategy"].startswith("recipe:")])
+    architectures = {
+        "arm64-v8a": "arm64",
+        "armeabi-v7a": "arm",
+        "x86_64": "x64",
+    }
+    hook_slices = {
+        abi: json.encode({
+            "code_config": {
+                "os": "android",
+                "architecture": architectures[abi],
+            },
+        })
+        for abi in ctx.attr.abis
+    }
+    hook_outputs_src = """
+flutter_hook_outputs(
+    name = "hook_outputs",
     target_os = "android",
+    slices = {slices},
     contributions = {{{contributions}}},
     versions = {{{versions}}},
 )
 """.format(
-        contributions = ", ".join(['"//{n}:{n}_flutter_native": {r}'.format(n = name, r = repr(name)) for name in coverage_names]),
-        versions = ", ".join(["{}: {}".format(repr(name), repr(recipe_versions[name])) for name in coverage_names]),
+        slices = repr(hook_slices),
+        contributions = ", ".join(['"//{n}:{n}_flutter_native": {r}'.format(n = name, r = repr(name)) for name in recipe_names]),
+        versions = ", ".join(["{}: {}".format(repr(name), repr(recipe_versions[name])) for name in recipe_names]),
     )
 
     ctx.file(
@@ -2197,7 +2213,7 @@ flutter_hook_recipe_coverage(
         "".join([
             _native_files_target(ctx, root_manifest, abi, root_dev)
             for abi in ctx.attr.abis
-        ]) + _native_files_by_abi_target(ctx) + workspace_targets + workspace_plugin_targets_src + hook_recipe_coverage_src,
+        ]) + _native_files_by_abi_target(ctx) + workspace_targets + workspace_plugin_targets_src + hook_outputs_src,
     )
     _write_maven_aliases(
         ctx,

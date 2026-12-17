@@ -27,7 +27,7 @@ flutter_assets(
 flutter_standalone_assets(
     name = "standalone_parity_assets",
     assets = [],
-    hook_recipe_coverage = "@flutter_plugins//:hook_recipe_coverage",
+    hook_outputs = ["@flutter_plugins//:hook_outputs"],
     package_config = "@pub//:project_package_config.json",
     path_deps = [],
     pub_srcs = ["@pub//:all"],

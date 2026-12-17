@@ -21,6 +21,8 @@ flutter_core(
     path_deps = ["//packages/mylib:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
+    experimental_standalone_assets = True,
+    hook_outputs = {"android": "@flutter_plugins//:hook_outputs"},
 )
 
 # The special tests below need their own settings, so they are declared by hand

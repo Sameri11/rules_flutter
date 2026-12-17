@@ -102,6 +102,7 @@ def _standalone_asset_bundle_impl(ctx):
     coverage = ctx.file.hook_recipe_coverage if not ctx.attr.test_bundle else None
     if coverage:
         args.add("--hook-recipe-coverage", coverage)
+        args.add("--hook-outputs-manifest", hook_outputs.manifest)
     args.add("--material-font", font)
     args.add("--out", out.path)
     shaders = []
@@ -124,6 +125,7 @@ def _standalone_asset_bundle_impl(ctx):
         args.add("--shader", compiled)
     inputs = depset(
         direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_packages,
+        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ([native_manifest, hook_outputs.manifest] if hook_outputs != None else []) + ctx.files._sdk_packages,
         transitive = [depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps)],
     )
     input_list = ctx.actions.args()
@@ -145,8 +147,8 @@ standalone_asset_bundle_rule = rule(
     doc = """Experimental: builds one Target OS's `flutter_assets` tree from declared inputs.
 
 The output matches `flutter_assets` for eligible apps, without running `flutter build bundle`
-or any package hook. Eligible only when `hook_recipe_coverage` covers every hook package at its
-locked version, except for tester bundles. Tester bundles include root dev dependencies, skip the
+or any build hook. Every hook package needs a recipe at its locked version. Tester bundles
+include root dev dependencies, skip the
 hook gate, omit `NativeAssetsManifest.json`; pass the tester shader flags through `shader_args`.
 Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
 `transformers:`, and asset keys other than `path`. No stability promise.""",
@@ -193,5 +195,7 @@ declares `empty = True` for `target_os`, at the locked version. Unset covers non
         "_shader_includes": attr.label_list(allow_files = True, default = ["@flutter_sdk//:shader_lib"]),
         "_impellerc": attr.label(default = "@flutter_sdk//:impellerc", executable = True, cfg = "exec", allow_single_file = True),
         "_dartvm": attr.label(default = "@flutter_sdk//:dartvm", executable = True, cfg = "exec", allow_single_file = True),
+        "_asset_hooks": attr.label(default = Label("//flutter/private:standalone_native_hooks.dart"), allow_single_file = True),
     },
+    toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
