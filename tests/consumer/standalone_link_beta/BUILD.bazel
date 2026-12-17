@@ -1,0 +1,33 @@
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:public"])
+
+flutter_core(
+    name = "core",
+    experimental_standalone_assets = True,
+    hook_outputs = {"android": "@standalone_link_plugins//:hook_outputs"},
+    path_deps = ["//fixtures/link_fixture:srcs"],
+    platforms = [FLUTTER_ANDROID],
+    pub = "@standalone_link_beta_pub",
+    entrypoint = "lib/main.dart",
+    srcs = ["lib/main.dart"],
+)
+
+flutter_android_app(
+    name = "beta_apk",
+    core = ":core",
+    manifest_values = {"applicationId": "com.example.standalone_link.beta"},
+    plugins = "@standalone_link_plugins",
+)
+
+sh_test(
+    name = "beta_symbols_test",
+    srcs = ["//standalone_link:check_symbols.sh"],
+    args = ["$(rootpath //standalone_link:check_symbols.py)", "standalone_link_beta", "beta_apk", "retained_beta"],
+    data = [
+        ":beta_apk",
+        "//standalone_link:check_symbols.py",
+    ],
+)

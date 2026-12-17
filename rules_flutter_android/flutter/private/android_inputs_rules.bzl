@@ -228,7 +228,7 @@ def _split_native_impl(ctx):
             ))
         libraries.extend(project.files[abi].to_list())
 
-    if ctx.attr.native_hooks != None:
+    if ctx.attr.native_hooks != None and mode == "release":
         hook_target = ctx.attr.native_hooks
         if type(hook_target) == "list":
             if len(hook_target) != 1:

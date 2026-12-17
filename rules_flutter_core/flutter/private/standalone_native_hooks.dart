@@ -78,6 +78,9 @@ Future<void> main(List<String> args) async {
         if (!id.startsWith(prefix)) {
           throw FormatException('Native asset $id does not belong to package ${package.key}');
         }
+        if (asset['link_mode'] != 'static' && asset['link_mode'] != 'dynamic_bundled') {
+          throw FormatException('Unsupported link mode ${asset['link_mode']} for $id');
+        }
         if (asset['link_mode'] == 'static') {
           if (!release) continue;
           final paths = (details['link_inputs'] as Map<String, dynamic>? ?? const {})[slice.key] as List<dynamic>? ?? const [];

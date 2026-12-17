@@ -186,19 +186,20 @@ def _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_conf
 
     link_outputs = []
     output_files = []
-    for slice_index, assets in enumerate(hook_outputs.link_outputs.values()):
-        slice_outputs = []
-        for asset_id, file_name in assets.items():
-            output = ctx.actions.declare_file(
-                ctx.label.name + "/hooks/native/slice_{}/{}".format(slice_index, file_name),
-            )
-            output_files.append(output)
-            slice_outputs.append({
-                "id": asset_id,
-                "file": file_name,
-                "path": output.path,
-            })
-        link_outputs.append(slice_outputs)
+    if release:
+        for slice_index, assets in enumerate(hook_outputs.link_outputs.values()):
+            slice_outputs = []
+            for asset_id, file_name in assets.items():
+                output = ctx.actions.declare_file(
+                    ctx.label.name + "/hooks/native/slice_{}/{}".format(slice_index, file_name),
+                )
+                output_files.append(output)
+                slice_outputs.append({
+                    "id": asset_id,
+                    "file": file_name,
+                    "path": output.path,
+                })
+            link_outputs.append(slice_outputs)
 
     link_toolchain = hook_outputs.link_toolchain
     toolchain_args = {}

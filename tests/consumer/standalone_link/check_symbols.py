@@ -4,18 +4,19 @@ import sys
 import zipfile
 
 
-def apk_runfile():
+def apk_runfile(package, target):
+    apk_name = f"{target}_unsigned.apk"
     manifest = os.environ.get("RUNFILES_MANIFEST_FILE")
     if manifest:
         with open(manifest, encoding="utf-8") as entries:
             for line in entries:
                 runfile, resolved = line.rstrip("\\n").split(" ", 1)
-                if runfile.endswith("/standalone_link/apk_unsigned.apk"):
+                if runfile.endswith(f"/{package}/{apk_name}"):
                     return resolved
     for root, _, files in os.walk(os.environ["TEST_SRCDIR"]):
-        if "apk_unsigned.apk" in files and root.endswith("/standalone_link"):
-            return os.path.join(root, "apk_unsigned.apk")
-    raise AssertionError("unsigned APK not present in test runfiles")
+        if apk_name in files and root.endswith(f"/{package}"):
+            return os.path.join(root, apk_name)
+    raise AssertionError(f"{package}/{apk_name} not present in test runfiles")
 
 
 def exported_dynamic_symbols(data):
@@ -60,8 +61,8 @@ def exported_dynamic_symbols(data):
     return symbols
 
 
-apk = apk_runfile()
-expected = {"retained_alpha"}
+apk = apk_runfile(sys.argv[1], sys.argv[2])
+expected = {sys.argv[3]}
 with zipfile.ZipFile(apk) as archive:
     for abi in ("armeabi-v7a", "arm64-v8a", "x86_64"):
         library = archive.read(f"lib/{abi}/liblink_fixture.so")

@@ -21,12 +21,14 @@ flutter_android_app(
     plugins = "@standalone_link_plugins",
 )
 
+
 sh_test(
     name = "alpha_symbols_test",
     srcs = ["check_symbols.sh"],
-    args = ["$(rootpath check_symbols.py)"],
+    args = ["$(rootpath check_symbols.py)", "standalone_link", "apk", "retained_alpha"],
     data = [
         ":apk",
         "check_symbols.py",
     ],
 )
+
