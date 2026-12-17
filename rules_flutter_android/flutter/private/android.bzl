@@ -10,25 +10,38 @@ load("//flutter/private:abis.bzl", "bazel_platform")
 visibility(["//flutter"])
 _ANDROID_DEFAULT_PLATFORM = bazel_platform(ABIS.keys()[0])
 
+def _android_neutral_transition_impl(_settings, _attr):
+    return {
+        "//command_line_option:Android configuration distinguisher": "main",
+        "//command_line_option:android_compiler": None,
+        "//command_line_option:android_platforms": [],
+        "//command_line_option:compiler": None,
+        "//command_line_option:dynamic_mode": "default",
+        "//command_line_option:platforms": ["@platforms//host:host"],
+    }
+
+android_neutral_transition = transition(
+    implementation = _android_neutral_transition_impl,
+    inputs = [],
+    outputs = [
+        "//command_line_option:Android configuration distinguisher",
+        "//command_line_option:android_compiler",
+        "//command_line_option:android_platforms",
+        "//command_line_option:compiler",
+        "//command_line_option:dynamic_mode",
+        "//command_line_option:platforms",
+    ],
+)
+
 def _android_assets_platform_transition_impl(settings, _attr):
     android_platforms = settings["//command_line_option:android_platforms"]
     platforms = android_platforms[:1] if android_platforms else [_ANDROID_DEFAULT_PLATFORM]
-    return {
-        "//command_line_option:Android configuration distinguisher": "android",
-        "//command_line_option:android_platforms": [],
-        "//command_line_option:dynamic_mode": "off",
-        "//command_line_option:platforms": platforms,
-    }
+    return {"//command_line_option:platforms": platforms}
 
 android_assets_platform_transition = transition(
     implementation = _android_assets_platform_transition_impl,
     inputs = ["//command_line_option:android_platforms"],
-    outputs = [
-        "//command_line_option:Android configuration distinguisher",
-        "//command_line_option:android_platforms",
-        "//command_line_option:dynamic_mode",
-        "//command_line_option:platforms",
-    ],
+    outputs = ["//command_line_option:platforms"],
 )
 
 _KernelFreeBundleInfo = provider(

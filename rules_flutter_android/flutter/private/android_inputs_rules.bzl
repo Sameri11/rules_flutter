@@ -21,7 +21,7 @@ load("@rules_java//java:defs.bzl", "java_import")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:proguard_spec_info.bzl", "ProguardSpecInfo")
 load("//flutter:abis.bzl", "ABIS", "ABI_PLATFORM_ATTRS", "abi_from_platform")
-load(":android.bzl", "android_assets_platform_transition", "flutter_android_assets")
+load(":android.bzl", "android_assets_platform_transition", "android_neutral_transition", "flutter_android_assets")
 load(":embedding.bzl", "ANNOTATION_JVM", "flutter_embedding_deps")
 load(":maven_identity.bzl", "check_flutter_maven_repository", "flutter_maven_repository")
 load(":native_files.bzl", "FlutterNativeFilesByAbiInfo")
@@ -293,7 +293,7 @@ platform. The ABI comes from that platform.""",
                 doc = "The plugin repository's flutter_native_files_by_abi. None for an app without plugins.",
             ),
             "native_hooks": attr.label(
-                cfg = android_assets_platform_transition,
+                cfg = android_neutral_transition,
                 doc = "The core's single manifest and link-output action.",
             ),
             "_mode": attr.label(
