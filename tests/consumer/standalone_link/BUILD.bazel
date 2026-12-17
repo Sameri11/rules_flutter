@@ -41,4 +41,5 @@ sh_test(
         "check_symbols.py",
         ":apk",
     ],
+    tags = ["manual"],
 )

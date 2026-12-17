@@ -46,20 +46,12 @@ def with_wrong_recipe_version(text):
 
 
 
-_HOOKLESS_SRCS = """
-filegroup(
-    name = "standalone_rejection_hook_package_srcs",
-    srcs = glob(["fixtures/hook_package/**"], exclude = ["fixtures/hook_package/hook/**"]),
-    visibility = ["//standalone_mixed:__pkg__"],
-)
-"""
-
 _UNCOVERED_ASSETS = """
 flutter_standalone_assets(
     name = "standalone_rejection_hook",
     assets = ["assets/standalone-marker.txt"],
     package_config = "@standalone_mixed_pub//:project_package_config.json",
-    path_deps = ["//:standalone_rejection_hook_package_srcs"],
+    path_deps = ["//:hook_package_srcs"],
     pub_srcs = ["@standalone_mixed_pub//:all"],
     pubspec = ":pubspec",
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
@@ -67,10 +59,6 @@ flutter_standalone_assets(
     target_os = "android",
 )
 """
-
-
-def with_hookless_srcs(text):
-    return text + _HOOKLESS_SRCS
 
 
 def with_uncovered_assets(text):
@@ -148,9 +136,9 @@ def main():
             args.lockfile_mode,
             args.bazel_flags,
             "//standalone_mixed:standalone_rejection_hook",
-            [(root / "BUILD.bazel", with_hookless_srcs), (root / "standalone_mixed" / "BUILD.bazel", with_uncovered_assets)],
-            "hook files missing from path_deps",
-            "hook package hook_package has no recipe for Target OS android",
+            [(root / "standalone_mixed" / "BUILD.bazel", with_uncovered_assets)],
+            "hook outputs provider missing",
+            "hook_outputs has no provider for Target OS android",
         )
         return
     pubspec = root / "pubspec.yaml"

@@ -5,7 +5,7 @@ Discovers test labels with unconfigured `bazel query`, then reads an
 `aquery --output=jsonproto` graph for exactly those targets and their closure.
 fails when an action reads a file under the Android SDK or NDK repositories,
 names an Android SDK or NDK environment variable, or when the closure has no
-FlutterTestAssets action (so the check cannot pass on an empty graph).
+FlutterTestAssets or FlutterStandalonePayload action (so the check cannot pass on an empty graph).
 """
 
 from __future__ import annotations
@@ -125,7 +125,7 @@ def main(argv):
     assets = 0
     for action in actions:
         mnemonic = action.get("mnemonic", "")
-        if mnemonic == "FlutterTestAssets":
+        if mnemonic in ("FlutterTestAssets", "FlutterStandalonePayload"):
             assets += 1
         for path in sorted(inputs(action)):
             if SDK_INPUT.search(path):
@@ -140,7 +140,7 @@ def main(argv):
 
     print(
         "host test closure: {} actions, {} Android SDK/NDK inputs, {} Android environment mentions, "
-        "{} FlutterTestAssets actions".format(len(actions), len(sdk_inputs), len(sdk_env), assets)
+        "{} Flutter asset actions".format(len(actions), len(sdk_inputs), len(sdk_env), assets)
     )
     failures = []
     if not actions:
@@ -150,7 +150,7 @@ def main(argv):
     if sdk_env:
         failures.append("Android environment mentions:\n  " + "\n  ".join(sdk_env[:SAMPLE]))
     if assets == 0:
-        failures.append("no FlutterTestAssets action; the check would pass vacuously")
+        failures.append("no Flutter asset action; the check would pass vacuously")
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1

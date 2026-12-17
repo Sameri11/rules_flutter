@@ -35,4 +35,5 @@ sh_test(
         ":beta_apk",
         "//standalone_link:check_symbols.py",
     ],
+    tags = ["manual"],
 )

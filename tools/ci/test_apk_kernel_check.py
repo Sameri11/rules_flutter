@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import zipfile
@@ -45,8 +46,9 @@ def apk_path(bazel: str, module: Path, root: Path, label: str, bazel_args: list[
     return files[0]
 
 
-def kernel_path(bazel: str, module: Path, root: Path, label: str, bazel_args: list[str]) -> Path:
-    files = [path for path in outputs(bazel, module, root, label, bazel_args) if path.suffix == ".dill"]
+def kernel_path(bazel: str, module: Path, root: Path, label: str, apk_label: str, bazel_args: list[str]) -> Path:
+    expression = 'filter("^{}$", deps({}))'.format(re.escape(label), apk_label)
+    files = [path for path in outputs(bazel, module, root, expression, bazel_args) if path.suffix == ".dill"]
     if not files:
         raise RuntimeError("{} has no .dill output".format(label))
     missing = [path for path in files if not path.is_file()]
@@ -114,7 +116,7 @@ def main() -> int:
         for item in args.test:
             apk_label, kernel_label = item.split("=", 1)
             apk = apk_path(args.bazel, module, root, apk_label, args.bazel_arg)
-            kernel = kernel_path(args.bazel, module, root, kernel_label, args.bazel_arg)
+            kernel = kernel_path(args.bazel, module, root, kernel_label, apk_label, args.bazel_arg)
             with zipfile.ZipFile(apk) as archive:
                 embedded = archive.read("assets/flutter_assets/kernel_blob.bin")
             if embedded != kernel.read_bytes():
