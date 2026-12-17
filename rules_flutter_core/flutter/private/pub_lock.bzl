@@ -766,7 +766,12 @@ def _pub_hub_impl(rctx):
                 rctx.watch(hook_file)
         if [hook_file for hook_file in hook_files if hook_file.exists]:
             hook_packages.append(name)
+    link_hook_packages = []
+    for name in sorted(reached.keys()):
+        if entries[name]["root"].get_child("hook", "link.dart").exists:
+            link_hook_packages.append(name)
     hook_packages_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in hook_packages])
+    link_hook_packages_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in link_hook_packages])
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
@@ -828,6 +833,7 @@ flutter_hook_packages(
     srcs = [{all}],
     package_dirs = {{{package_dirs}}},
     hook_packages = {{{hook_packages}}},
+    link_hook_packages = {{{link_hook_packages}}},
 )
 
 {generator_targets}
@@ -857,6 +863,7 @@ dart_test_deps(
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
         hook_packages = hook_packages_src,
+        link_hook_packages = link_hook_packages_src,
         generated_files = generated_files_src,
         sdk_config = '\n    "sdk_package_config.json",' if rctx.attr.lock_name == "flutter_tools" else "",
         git_cache = git_cache_srcs,

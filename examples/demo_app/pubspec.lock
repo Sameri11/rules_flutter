@@ -320,6 +320,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.2"
+  link_fixture:
+    dependency: "direct main"
+    description:
+      path: "packages/link_fixture"
+      relative: true
+    source: path
+    version: "0.0.0"
   lints:
     dependency: transitive
     description:

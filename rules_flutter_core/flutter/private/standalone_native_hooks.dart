@@ -24,11 +24,17 @@ Future<void> main(List<String> args) async {
   final dart = File(args[4]).absolute.uri;
   final manifest = File(args[5]);
   final outputRoot = manifest.parent.uri.resolve('libraries/');
-  final expected = args[6].split(',').toSet();
+  final expected = (jsonDecode(args[6]) as Map<String, dynamic>).cast<String, String>();
   final hookFiles = jsonDecode(args[7]) as Map<String, dynamic>;
   final hookVersions = jsonDecode(args[8]) as Map<String, dynamic>;
   final sourceFile = args[9];
   final targetNdkApi = int.parse(args[10]);
+  final recordings = args[11].isEmpty ? null : File(args[11]).absolute.uri;
+  final linkPackages = jsonDecode(args[12]) as Map<String, dynamic>;
+  final release = args[13] == 'release';
+  if (release && linkPackages.isNotEmpty && recordings == null) {
+    throw StateError('Link hook package ${linkPackages.keys.first} requires recorded uses');
+  }
   final appDocument = loadYaml(pubspec.readAsStringSync()) as YamlMap;
   final hooks = appDocument['hooks'];
   final userDefines = hooks is YamlMap ? hooks['user_defines'] : null;
@@ -70,7 +76,7 @@ Future<void> main(List<String> args) async {
     archiver: Uri.file(Platform.environment['FLUTTER_HOOK_AR']!),
   );
   final entries = <KernelAsset>[];
-  final slices = args.skip(11).toList()
+  final slices = args.skip(14).toList()
     ..sort(
       (a, b) => _architectures[a]!.name.compareTo(_architectures[b]!.name),
     );
@@ -98,17 +104,18 @@ Future<void> main(List<String> args) async {
       packageLayout: packageLayout,
       userDefines: UserDefines(workspacePubspec: stagedPubspec.uri),
     );
+    final extensions = [
+      CodeAssetExtension(
+        targetArchitecture: architecture,
+        targetOS: OS.android,
+        linkModePreference: LinkModePreference.dynamic,
+        cCompiler: compiler,
+        android: AndroidCodeConfig(targetNdkApi: targetNdkApi),
+      ),
+    ];
     final result = await runner.build(
-      linkingEnabled: true,
-      extensions: [
-        CodeAssetExtension(
-          targetArchitecture: architecture,
-          targetOS: OS.android,
-          linkModePreference: LinkModePreference.dynamic,
-          cCompiler: compiler,
-          android: AndroidCodeConfig(targetNdkApi: targetNdkApi),
-        ),
-      ],
+      linkingEnabled: release,
+      extensions: extensions,
     );
     if (result.isFailure) {
       throw StateError(
@@ -116,12 +123,25 @@ Future<void> main(List<String> args) async {
       );
     }
     final build = result.success;
-    if (build.encodedAssetsForLinking.isNotEmpty) {
+    if (recordings == null && build.encodedAssetsForLinking.isNotEmpty) {
       throw UnsupportedError('Link hook inputs require recorded uses: $slice');
+    }
+    final assets = [...build.encodedAssets];
+    if (release && recordings != null) {
+      final linked = await runner.link(
+        extensions: extensions,
+        buildResult: build,
+        // ignore: deprecated_member_use
+        resourceIdentifiers: recordings,
+      );
+      if (linked.isFailure) {
+        throw StateError('Native link hook failed for $slice: ${linked.failure}');
+      }
+      assets.addAll(linked.success.encodedAssets);
     }
     final byId = SplayTreeMap<String, String>();
     final seen = <String>{};
-    for (final encoded in build.encodedAssets) {
+    for (final encoded in assets) {
       final asset = CodeAsset.fromEncoded(encoded);
       if (asset.linkMode is! DynamicLoadingBundled) {
         throw UnsupportedError(
@@ -130,21 +150,23 @@ Future<void> main(List<String> args) async {
       }
       final uri = asset.file!;
       final soname = uri.pathSegments.last;
-      if (!seen.add(soname) ||
-          !expected.contains(soname) ||
-          byId.containsKey(asset.id)) {
-        throw StateError(
-          'Duplicate or undeclared native output: $slice/$soname (${asset.id})',
-        );
+      final declaredName = expected[asset.id];
+      if (declaredName == null || declaredName != soname) {
+        throw StateError('Unexpected native asset ${asset.id} ($soname) for package ${asset.id.split('/').first}; expected ${declaredName ?? 'no asset'}');
+      }
+      if (!seen.add(soname) || byId.containsKey(asset.id)) {
+        throw StateError('Duplicate native asset ${asset.id} for $slice');
       }
       final out = File.fromUri(outputRoot.resolve('$slice/$soname'));
       out.parent.createSync(recursive: true);
       File.fromUri(uri).copySync(out.path);
       byId[asset.id] = soname;
     }
-    final missing = expected.difference(seen);
-    if (missing.isNotEmpty)
-      throw StateError('Missing native outputs in $slice: $missing');
+    final missing = expected.keys.toSet().difference(byId.keys.toSet());
+    if (missing.isNotEmpty) {
+      final asset = missing.first;
+      throw StateError('Missing native asset $asset for package ${asset.split('/').first} in $slice');
+    }
     for (final mapping in byId.entries) {
       entries.add(
         KernelAsset(

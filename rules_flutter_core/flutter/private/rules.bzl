@@ -277,6 +277,12 @@ def _dart_aot_kernel_impl(ctx):
     args.add("--no-print-incremental-dependencies")
     args.add("--aot")
     args.add("--tfa")
+    recordings = None
+    for target in ctx.attr.pub_hook_packages:
+        if FlutterHookPackagesInfo in target and target[FlutterHookPackagesInfo].link_hook_packages:
+            recordings = ctx.actions.declare_file(ctx.label.name + ".recorded_uses.json")
+            args.add("--recorded-uses=" + recordings.path)
+            break
     args.add("-Ddart.vm.product=true")
 
     target_os = ctx.attr.target_os
@@ -395,17 +401,18 @@ exec "$@" --output-dill "$DILL" "package:$PKG/$ENTRYPOINT"
                 toolchain.sdk_packages,
             ],
         ),
-        outputs = [dill],
+        outputs = [dill] + ([recordings] if recordings else []),
         mnemonic = "DartAotKernel",
         progress_message = "Compiling Dart AOT kernel %{label}",
     )
 
-    return [DefaultInfo(files = depset([dill]))]
+    return [DefaultInfo(files = depset([dill]))] + ([OutputGroupInfo(recorded_uses = depset([recordings]))] if recordings else [])
 
 dart_aot_kernel = rule(
     implementation = _dart_aot_kernel_impl,
     doc = "Compiles Dart sources to an AOT kernel (.dill) for gen_snapshot. Release only; debug uses dart_jit_kernel.",
     attrs = {
+        "pub_hook_packages": attr.label_list(allow_files = True),
         "srcs": attr.label_list(
             allow_files = [".dart"],
             doc = "Dart sources. Used for change detection, not passed directly.",

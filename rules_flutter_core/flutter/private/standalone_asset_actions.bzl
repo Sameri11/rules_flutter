@@ -105,7 +105,7 @@ def _standalone_asset_bundle_impl(ctx):
         args.add("--hook-recipe-coverage", coverage)
     native_manifest = None
     if (ctx.attr.hook_files or ctx.attr.hook_source) and not ctx.attr.test_bundle:
-        native_manifest = _standalone_native_hooks(ctx, package_config_input, pubspec, graph)
+        native_manifest = _standalone_native_hooks(ctx, package_config_input, pubspec, graph, hook_info)
         args.add("--native-assets-manifest", native_manifest.manifest)
     args.add("--material-font", font)
     args.add("--out", out.path)
@@ -146,10 +146,14 @@ def _standalone_asset_bundle_impl(ctx):
     )
     return [DefaultInfo(files = depset([out]))] + ([native_manifest.groups] if native_manifest else [])
 
-def _standalone_native_hooks(ctx, package_config, pubspec, graph):
+def _standalone_native_hooks(ctx, package_config, pubspec, graph, hook_info):
     toolchain = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
+    recording_files = ctx.files.native_recorded_uses
+    if len(recording_files) > 1:
+        fail("{}: expected at most one recorded uses file".format(ctx.label))
+    recordings = recording_files[0] if recording_files else None
     slices = ["arm64-v8a", "armeabi-v7a", "x86_64"]
-    names = ["libsqlite3.so"]
+    names = ctx.attr.hook_outputs.values()
     outputs = {
         abi: [ctx.actions.declare_file(ctx.label.name + "/hooks/libraries/" + abi + "/" + name) for name in names]
         for abi in slices
@@ -197,14 +201,17 @@ export FLUTTER_HOOK_AR="$PWD/$ar"
             graph.path,
             toolchain.dart.path,
             manifest.path,
-            ",".join(names),
+            json.encode(ctx.attr.hook_outputs),
             json.encode(hook_inputs),
             json.encode(ctx.attr.hook_versions),
             source.path if source else "",
             str(build_env.target_ndk_api) if build_env else "",
+            recordings.path if recordings else "",
+            json.encode(hook_info.link_hook_packages),
+            "release" if ctx.attr.native_release else "debug",
         ] + slices,
         inputs = depset(
-            direct = [ctx.file._asset_hooks, pubspec, package_config, graph, toolchain.tools_package_config] + ctx.files.pub_srcs + ctx.files.path_deps + files + ([source] if source else []),
+            direct = [ctx.file._asset_hooks, pubspec, package_config, graph, toolchain.tools_package_config] + ctx.files.pub_srcs + ctx.files.path_deps + files + ([source] if source else []) + ([recordings] if recordings else []),
             transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages, toolchain.tools_packages] + ([build_env.files] if build_env else []),
         ),
         tools = [toolchain.dart] + ([build_env.compiler, build_env.linker, build_env.archiver] if build_env else []),
@@ -267,7 +274,10 @@ declares `empty = True` for `target_os`, at the locked version. Unset covers non
         "hook_files": attr.label_keyed_string_dict(allow_files = True),
         "hook_source": attr.label(allow_single_file = True),
         "hook_versions": attr.string_dict(doc = "Package name -> recipe's checked version."),
+        "hook_outputs": attr.string_dict(doc = "Code asset id -> staged library basename."),
         "native_build_env": attr.label(cfg = "exec"),
+        "native_recorded_uses": attr.label(allow_files = True),
+        "native_release": attr.bool(),
         "_asset_hooks": attr.label(default = Label(":standalone_native_hooks.dart"), allow_single_file = True),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
         "_sdk_packages": attr.label_list(

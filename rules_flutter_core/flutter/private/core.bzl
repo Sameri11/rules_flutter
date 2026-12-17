@@ -319,6 +319,7 @@ def flutter_core(
         hook_files = {},
         hook_source = None,
         hook_versions = {},
+        hook_outputs = {},
         **kwargs):
     """Declares an app's Flutter artifacts and host-test inputs.
 
@@ -419,6 +420,7 @@ def flutter_core(
             entrypoint = entrypoint,
             package_config = package_config,
             pub_srcs = [pub_lib],
+            pub_hook_packages = [pub_all],
             path_deps = path_deps,
             dart_plugin_registrant = aot_registrant,
             dart_defines = dart_defines,
@@ -480,6 +482,13 @@ def flutter_core(
         else:
             platform_native_build_env = native_build_env if native_build_env != None else platform.native_build_env
         if experimental_standalone_assets:
+            record_target = asset_action + "_recorded_uses"
+            native.filegroup(
+                name = record_target,
+                srcs = [":" + name + "_" + platform.name + "_kernel"],
+                output_group = "recorded_uses",
+                tags = ["manual"],
+            )
             standalone_asset_bundle_rule(
                 name = asset_action,
                 assets = assets,
@@ -493,7 +502,16 @@ def flutter_core(
                 hook_recipe_coverage = (hook_recipe_coverage or {}).get(platform.name),
                 hook_files = hook_files if platform.name == "android" else {},
                 hook_source = hook_source if platform.name == "android" else None,
+                native_recorded_uses = select({
+                    Label("//flutter:mode_release"): ":" + record_target,
+                    "//conditions:default": None,
+                }),
+                native_release = select({
+                    Label("//flutter:mode_release"): True,
+                    "//conditions:default": False,
+                }),
                 hook_versions = hook_versions if platform.name == "android" else {},
+                hook_outputs = hook_outputs if platform.name == "android" else {},
                 native_build_env = platform_native_build_env if platform.name == "android" else None,
             )
         else:

@@ -7,6 +7,7 @@ FlutterHookPackagesInfo = provider(
     fields = {
         "package_dirs": "dict from production package names to execroot-relative directories",
         "hook_packages": "dict from production package names with hook/build.dart or hook/link.dart to locked versions",
+        "link_hook_packages": "dict from production package names with hook/link.dart to locked versions",
     },
 )
 
@@ -24,6 +25,7 @@ def _flutter_hook_packages_impl(ctx):
         FlutterHookPackagesInfo(
             package_dirs = ctx.attr.package_dirs,
             hook_packages = ctx.attr.hook_packages,
+            link_hook_packages = ctx.attr.link_hook_packages,
         ),
     ]
 
@@ -33,5 +35,6 @@ flutter_hook_packages = rule(
         "srcs": attr.label_list(allow_files = True),
         "package_dirs": attr.string_dict(),
         "hook_packages": attr.string_dict(),
+        "link_hook_packages": attr.string_dict(),
     },
 )

@@ -21,11 +21,15 @@ flutter_core(
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     experimental_standalone_assets = True,
-    path_deps = ["//packages/mylib:srcs"],
+    path_deps = ["//packages/mylib:srcs", "//packages/link_fixture:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
     hook_source = "@sqlite_amalgamation_3500200//:sqlite3.c",
-    hook_versions = {"sqlite3": "3.5.0"},
+    hook_versions = {"sqlite3": "3.5.0", "link_fixture": "0.0.0"},
+    hook_outputs = {
+        "package:sqlite3/src/ffi/libsqlite3.g.dart": "libsqlite3.so",
+        "package:link_fixture/link_fixture.dart": "liblink_fixture.so",
+    },
 )
 
 # The special tests below need their own settings, so they are declared by hand
