@@ -6,6 +6,7 @@ import 'package:code_assets/code_assets.dart';
 import 'package:file/local.dart';
 import 'package:hooks_runner/hooks_runner.dart';
 import 'package:logging/logging.dart';
+import 'package:native_toolchain_c/native_toolchain_c.dart';
 import 'package:package_config/package_config.dart';
 import 'package:yaml/yaml.dart';
 
@@ -26,6 +27,8 @@ Future<void> main(List<String> args) async {
   final expected = args[6].split(',').toSet();
   final hookFiles = jsonDecode(args[7]) as Map<String, dynamic>;
   final hookVersions = jsonDecode(args[8]) as Map<String, dynamic>;
+  final sourceFile = args[9];
+  final targetNdkApi = int.parse(args[10]);
   final appDocument = loadYaml(pubspec.readAsStringSync()) as YamlMap;
   final hooks = appDocument['hooks'];
   final userDefines = hooks is YamlMap ? hooks['user_defines'] : null;
@@ -61,8 +64,13 @@ Future<void> main(List<String> args) async {
     (loadYaml(pubspec.readAsStringSync()) as YamlMap)['name'] as String,
     includeDevDependencies: false,
   );
+  final compiler = CCompilerConfig(
+    compiler: Uri.file(Platform.environment['FLUTTER_HOOK_CC']!),
+    linker: Uri.file(Platform.environment['FLUTTER_HOOK_LD']!),
+    archiver: Uri.file(Platform.environment['FLUTTER_HOOK_AR']!),
+  );
   final entries = <KernelAsset>[];
-  final slices = args.skip(9).toList()
+  final slices = args.skip(11).toList()
     ..sort(
       (a, b) => _architectures[a]!.name.compareTo(_architectures[b]!.name),
     );
@@ -74,7 +82,9 @@ Future<void> main(List<String> args) async {
     }
     final stagedPubspec = File.fromUri(scratch.resolve('pubspec_$slice.yaml'))
       ..writeAsStringSync(
-        '${pubspec.readAsStringSync()}\nhooks:\n  user_defines:\n    sqlite3:\n      source: test-sqlite3\n      directory: ${hookDirectory.path}\n',
+        sourceFile.isEmpty
+            ? '${pubspec.readAsStringSync()}\nhooks:\n  user_defines:\n    sqlite3:\n      source: test-sqlite3\n      directory: ${hookDirectory.path}\n'
+            : '${pubspec.readAsStringSync()}\nhooks:\n  user_defines:\n    sqlite3:\n      source: source\n      path: ${File(sourceFile).absolute.path}\n',
       );
     final runner = NativeAssetsBuildRunner(
       logger: Logger('')
@@ -95,7 +105,8 @@ Future<void> main(List<String> args) async {
           targetArchitecture: architecture,
           targetOS: OS.android,
           linkModePreference: LinkModePreference.dynamic,
-          android: AndroidCodeConfig(targetNdkApi: 24),
+          cCompiler: compiler,
+          android: AndroidCodeConfig(targetNdkApi: targetNdkApi),
         ),
       ],
     );

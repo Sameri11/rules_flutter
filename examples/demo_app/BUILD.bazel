@@ -24,11 +24,7 @@ flutter_core(
     path_deps = ["//packages/mylib:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
-    hook_files = {
-        "@libsqlite3_android_arm64_v8a//file": "libsqlite3.arm64.android.so",
-        "@libsqlite3_android_x86_64//file": "libsqlite3.x64.android.so",
-        "@libsqlite3_android_armeabi_v7a//file": "libsqlite3.arm.android.so",
-    },
+    hook_source = "@sqlite_amalgamation_3500200//:sqlite3.c",
     hook_versions = {"sqlite3": "3.5.0"},
 )
 

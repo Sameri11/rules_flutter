@@ -25,6 +25,15 @@ local_path_override(
 
 flutter = use_extension("@rules_flutter_core//flutter:extensions.bzl", "flutter")
 flutter.sdk(version = "3.50.1")
+sqlite_amalgamation_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+sqlite_amalgamation_archive(
+    name = "sqlite_amalgamation_3500200",
+    build_file_content = 'exports_files(["sqlite3.c"], visibility = ["//visibility:public"])',
+    sha256 = "387991de2834b5da2894119ff4173a9ea0779ea55ebcf53d9a40b24d1dc2484e",
+    strip_prefix = "sqlite-amalgamation-3500200",
+    urls = ["https://sqlite.org/2025/sqlite-amalgamation-3500200.zip"],
+)
+
 
 # Fetch hosted dependencies from the lock.
 pub = use_extension("@rules_flutter_core//flutter:extensions.bzl", "pub")

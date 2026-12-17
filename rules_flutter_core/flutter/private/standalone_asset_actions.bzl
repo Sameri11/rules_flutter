@@ -1,5 +1,6 @@
 """Declared standalone asset-generation inputs and actions."""
 
+load(":rules.bzl", "FlutterNativeBuildEnvInfo")
 load(":hook_packages.bzl", "FlutterHookPackagesInfo")
 load(":pubspec.bzl", "FlutterPubspecInfo")
 
@@ -103,7 +104,7 @@ def _standalone_asset_bundle_impl(ctx):
     if coverage:
         args.add("--hook-recipe-coverage", coverage)
     native_manifest = None
-    if ctx.attr.hook_files and not ctx.attr.test_bundle:
+    if (ctx.attr.hook_files or ctx.attr.hook_source) and not ctx.attr.test_bundle:
         native_manifest = _standalone_native_hooks(ctx, package_config_input, pubspec, graph)
         args.add("--native-assets-manifest", native_manifest.manifest)
     args.add("--material-font", font)
@@ -156,6 +157,10 @@ def _standalone_native_hooks(ctx, package_config, pubspec, graph):
     manifest = ctx.actions.declare_file(ctx.label.name + "/hooks/NativeAssetsManifest.json")
     hook_inputs = {abi: {} for abi in slices}
     files = []
+    source = ctx.file.hook_source
+    build_env = ctx.attr.native_build_env[FlutterNativeBuildEnvInfo] if ctx.attr.native_build_env else None
+    if source and build_env == None:
+        fail("{}: native_build_env is required for source-built native hooks".format(ctx.label))
     for target, name in ctx.attr.hook_files.items():
         target_files = target[DefaultInfo].files.to_list()
         if len(target_files) != 1:
@@ -174,13 +179,19 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export HOME="$work/home"
 mkdir -p "$HOME"
-dart=$1; packages=$2; script=$3; shift 3
+dart=$1; packages=$2; script=$3; cc=$4; ld=$5; ar=$6; shift 6
+export FLUTTER_HOOK_CC="$PWD/$cc"
+export FLUTTER_HOOK_LD="$PWD/$ld"
+export FLUTTER_HOOK_AR="$PWD/$ar"
 "$dart" --packages="$packages" "$script" "$work" "$@"
 """,
         arguments = [
             toolchain.dart.path,
             toolchain.tools_package_config.path,
             ctx.file._asset_hooks.path,
+            build_env.compiler.path,
+            build_env.linker.path,
+            build_env.archiver.path,
             pubspec.path,
             package_config.path,
             graph.path,
@@ -189,12 +200,14 @@ dart=$1; packages=$2; script=$3; shift 3
             ",".join(names),
             json.encode(hook_inputs),
             json.encode(ctx.attr.hook_versions),
+            source.path if source else "",
+            str(build_env.target_ndk_api) if build_env else "",
         ] + slices,
         inputs = depset(
-            direct = [ctx.file._asset_hooks, pubspec, package_config, graph, toolchain.tools_package_config] + ctx.files.pub_srcs + ctx.files.path_deps + files,
-            transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages, toolchain.tools_packages],
+            direct = [ctx.file._asset_hooks, pubspec, package_config, graph, toolchain.tools_package_config] + ctx.files.pub_srcs + ctx.files.path_deps + files + ([source] if source else []),
+            transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages, toolchain.tools_packages] + ([build_env.files] if build_env else []),
         ),
-        tools = [toolchain.dart],
+        tools = [toolchain.dart] + ([build_env.compiler, build_env.linker, build_env.archiver] if build_env else []),
         outputs = [manifest] + [output for files in outputs.values() for output in files],
         mnemonic = "FlutterStandaloneHooks",
         execution_requirements = {"block-network": "1"},
@@ -252,7 +265,9 @@ Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
 declares `empty = True` for `target_os`, at the locked version. Unset covers none.""",
         ),
         "hook_files": attr.label_keyed_string_dict(allow_files = True),
+        "hook_source": attr.label(allow_single_file = True),
         "hook_versions": attr.string_dict(doc = "Package name -> recipe's checked version."),
+        "native_build_env": attr.label(cfg = "exec"),
         "_asset_hooks": attr.label(default = Label(":standalone_native_hooks.dart"), allow_single_file = True),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
         "_sdk_packages": attr.label_list(

@@ -1593,6 +1593,10 @@ FlutterNativeBuildEnvInfo = provider(
     fields = {
         "exports": "String: newline-terminated shell statements, or empty.",
         "files": "depset of File: inputs the exports read.",
+        "compiler": "File: declared Android NDK clang compiler.",
+        "linker": "File: declared Android NDK linker.",
+        "archiver": "File: declared Android NDK archiver.",
+        "target_ndk_api": "int: target API level selected from the app's minimum SDK.",
     },
 )
 
