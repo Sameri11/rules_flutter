@@ -19,12 +19,23 @@ def apk_runfile():
 
 
 def exported_dynamic_symbols(data):
-    if data[:4] != b"\x7fELF" or data[4:6] != b"\x02\x01":
-        raise AssertionError("expected a little-endian ELF64 library")
-    section_offset = struct.unpack_from("<Q", data, 40)[0]
-    section_size, section_count = struct.unpack_from("<HH", data, 58)
+    if data[:4] != b"\x7fELF" or data[5] != 1:
+        raise AssertionError("expected a little-endian ELF library")
+    elf_class = data[4]
+    if elf_class == 2:
+        section_offset = struct.unpack_from("<Q", data, 40)[0]
+        section_size, section_count = struct.unpack_from("<HH", data, 58)
+        section_format = "<IIQQQQIIQQ"
+        symbol_format = "<IBBHQQ"
+    elif elf_class == 1:
+        section_offset = struct.unpack_from("<I", data, 32)[0]
+        section_size, section_count = struct.unpack_from("<HH", data, 46)
+        section_format = "<IIIIIIIIII"
+        symbol_format = "<IIIBBH"
+    else:
+        raise AssertionError(f"unsupported ELF class {elf_class}")
     sections = [
-        struct.unpack_from("<IIQQQQIIQQ", data, section_offset + i * section_size)
+        struct.unpack_from(section_format, data, section_offset + i * section_size)
         for i in range(section_count)
     ]
     symbols = set()
@@ -37,7 +48,12 @@ def exported_dynamic_symbols(data):
         strings_section = sections[link]
         strings = data[strings_section[4] : strings_section[4] + strings_section[5]]
         for position in range(offset, offset + size, entry_size):
-            name, info, _, index, _, _ = struct.unpack_from("<IBBHQQ", data, position)
+            symbol = struct.unpack_from(symbol_format, data, position)
+            name, info, index = (
+                (symbol[0], symbol[1], symbol[3])
+                if elf_class == 2
+                else (symbol[0], symbol[3], symbol[5])
+            )
             if name and info >> 4 in (1, 2) and index:
                 end = strings.index(0, name)
                 symbols.add(strings[name:end].decode())
@@ -45,9 +61,12 @@ def exported_dynamic_symbols(data):
 
 
 apk = apk_runfile()
-with zipfile.ZipFile(apk) as archive:
-    library = archive.read("lib/arm64-v8a/liblink_fixture.so")
-actual = exported_dynamic_symbols(library)
 expected = {"retained_alpha"}
-if actual != expected:
-    raise AssertionError(f"expected only {sorted(expected)}, got {sorted(actual)}")
+with zipfile.ZipFile(apk) as archive:
+    for abi in ("armeabi-v7a", "arm64-v8a", "x86_64"):
+        library = archive.read(f"lib/{abi}/liblink_fixture.so")
+        actual = exported_dynamic_symbols(library)
+        if actual != expected:
+            raise AssertionError(
+                f"{abi}: expected only {sorted(expected)}, got {sorted(actual)}"
+            )

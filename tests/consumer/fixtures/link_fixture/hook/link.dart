@@ -35,6 +35,9 @@ void main(List<String> args) => link(args, (input, output) async {
   ).run(
     input: input,
     output: output,
-    sources: input.assets.code.map((asset) => asset.file!.toFilePath()).toList(),
+    sources: input.assets.code
+        .map((asset) => asset.file!.toFilePath())
+        .toSet()
+        .toList(),
   );
 });

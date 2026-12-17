@@ -96,7 +96,12 @@ workspace_plugin_targets = rule(
 )
 
 def _select_workspace_plugins_impl(ctx):
-    info = ctx.attr.core[FlutterCoreInfo]
+    core_target = ctx.attr.core
+    if type(core_target) == "list":
+        if len(core_target) != 1:
+            fail("{}: expected one configured Flutter core target, got {}".format(ctx.label, len(core_target)))
+        core_target = core_target[0]
+    info = core_target[FlutterCoreInfo]
     workspace = ctx.attr.workspace[WorkspacePluginTargetsInfo]
     selected = workspace.members.get(info.workspace_path, workspace.root)
     registrant = selected.registrant
@@ -110,7 +115,11 @@ def _select_workspace_plugins_impl(ctx):
 select_workspace_plugins = rule(
     implementation = _select_workspace_plugins_impl,
     attrs = {
-        "core": attr.label(mandatory = True, providers = [FlutterCoreInfo]),
+        "core": attr.label(
+            mandatory = True,
+            providers = [FlutterCoreInfo],
+            cfg = android_assets_platform_transition,
+        ),
         "workspace": attr.label(mandatory = True, providers = [WorkspacePluginTargetsInfo]),
         "exports": attr.label_list(),
     },
@@ -142,6 +151,7 @@ def _split_providers(ctx, cc_toolchain, libraries, split):
         )),
         split,
     ]
+
 
 def _split_native_impl(ctx):
     cc_toolchain = find_cpp_toolchain(ctx)
@@ -181,7 +191,12 @@ def _split_native_impl(ctx):
             compilation_mode,
         ))
 
-    info = ctx.attr.core[FlutterArtifactInfo]
+    core_target = ctx.attr.core
+    if type(core_target) == "list":
+        if len(core_target) != 1:
+            fail("{}: expected one configured Flutter core target, got {}".format(ctx.label, len(core_target)))
+        core_target = core_target[0]
+    info = core_target[FlutterArtifactInfo]
 
     libraries = []
     if info.aot != None:

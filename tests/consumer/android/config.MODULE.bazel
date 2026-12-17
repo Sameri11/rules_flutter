@@ -227,7 +227,11 @@ plugins.project(
 )
 plugins.project(
     name = "standalone_link_plugins",
-    abis = ["arm64-v8a"],
+    abis = [
+        "arm64-v8a",
+        "x86_64",
+        "armeabi-v7a",
+    ],
     maven_repo = "@flutter_maven//:pin",
     pub = "@standalone_link_pub",
 )
