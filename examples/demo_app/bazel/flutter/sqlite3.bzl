@@ -34,7 +34,10 @@ def sqlite3_recipe(name, info):
 
     flutter_native_contribution(
         name = name + "_flutter_native",
-        libraries = {abi: _LIBRARIES[abi] for abi in info.abis},
+        libraries = select({
+            Label("//:sqlite_source"): {abi: Label("//:sqlite_source_" + abi.replace("-", "_")) for abi in info.abis},
+            "//conditions:default": {abi: _LIBRARIES[abi] for abi in info.abis},
+        }),
         # Verify the filename required by NativeAssetsManifest.
         code_assets = {
             "package:sqlite3/src/ffi/libsqlite3.g.dart": "libsqlite3.so",

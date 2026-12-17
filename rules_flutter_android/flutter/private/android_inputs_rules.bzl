@@ -21,7 +21,7 @@ load("@rules_java//java:defs.bzl", "java_import")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:proguard_spec_info.bzl", "ProguardSpecInfo")
 load("//flutter:abis.bzl", "ABIS", "ABI_PLATFORM_ATTRS", "abi_from_platform")
-load(":android.bzl", "flutter_android_assets")
+load(":android.bzl", "android_assets_platform_transition", "flutter_android_assets")
 load(":embedding.bzl", "ANNOTATION_JVM", "flutter_embedding_deps")
 load(":maven_identity.bzl", "check_flutter_maven_repository", "flutter_maven_repository")
 load(":native_files.bzl", "FlutterNativeFilesByAbiInfo")
@@ -213,7 +213,8 @@ def _split_native_impl(ctx):
         libraries.extend(project.files[abi].to_list())
 
     if ctx.attr.native_hooks != None:
-        hooks = ctx.attr.native_hooks[OutputGroupInfo]
+        (hook_target,) = ctx.attr.native_hooks
+        hooks = hook_target[OutputGroupInfo]
         hook_libraries = getattr(hooks, "standalone_native_" + abi.replace("-", "_"), depset()).to_list()
         hook_by_name = {file.basename: file for file in hook_libraries}
         replaced = {}
@@ -268,6 +269,7 @@ platform. The ABI comes from that platform.""",
                 doc = "The plugin repository's flutter_native_files_by_abi. None for an app without plugins.",
             ),
             "native_hooks": attr.label(
+                cfg = android_assets_platform_transition,
                 doc = "Standalone hook outputs to replace recipe-provided libraries with the same soname.",
             ),
             "_mode": attr.label(

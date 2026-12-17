@@ -153,7 +153,12 @@ def _standalone_native_hooks(ctx, package_config, pubspec, graph, hook_info):
         fail("{}: expected at most one recorded uses file".format(ctx.label))
     recordings = recording_files[0] if recording_files else None
     slices = ["arm64-v8a", "armeabi-v7a", "x86_64"]
-    names = ctx.attr.hook_outputs.values()
+    supplied_ids = [asset for asset in ctx.attr.hook_outputs if asset.startswith("package:sqlite3/")]
+    supplied = bool(ctx.attr.hook_files)
+    if supplied and len(supplied_ids) != 1:
+        fail("{}: expected exactly one supplied sqlite3 asset".format(ctx.label))
+    supplied_id = supplied_ids[0] if supplied else ""
+    names = [name for asset, name in ctx.attr.hook_outputs.items() if not supplied or asset != supplied_id]
     outputs = {
         abi: [ctx.actions.declare_file(ctx.label.name + "/hooks/libraries/" + abi + "/" + name) for name in names]
         for abi in slices
@@ -169,13 +174,39 @@ def _standalone_native_hooks(ctx, package_config, pubspec, graph, hook_info):
         target_files = target[DefaultInfo].files.to_list()
         if len(target_files) != 1:
             fail("{}: each hook input must provide exactly one file".format(ctx.label))
+        if name != ctx.attr.hook_outputs[supplied_id] or target_files[0].basename != name:
+            fail("{}: supplied library {} must be named {}".format(ctx.label, target.label, ctx.attr.hook_outputs[supplied_id]))
         target_label = str(target.label)
         matching_abis = [abi for abi in slices if abi.replace("-", "_") in target_label]
         if len(matching_abis) != 1:
             fail("{}: hook input {} must identify one of {}".format(ctx.label, target.label, slices))
         abi = matching_abis[0]
+        if hook_inputs[abi]:
+            fail("{}: duplicate supplied library for {}".format(ctx.label, abi))
         hook_inputs[abi][target_files[0].path] = name
-        files.extend(target_files)
+    if supplied:
+        for abi in slices:
+            if len(hook_inputs[abi]) != 1:
+                fail("{}: missing supplied library for {}".format(ctx.label, abi))
+    routed = {}
+    if ctx.attr.hook_link_files and ctx.attr.native_release:
+        if ctx.attr.hook_link_to not in hook_info.link_hook_packages:
+            fail("{}: routed asset requires link hook package {}".format(ctx.label, ctx.attr.hook_link_to))
+        if not ctx.attr.hook_link_asset.startswith("package:") or "/" not in ctx.attr.hook_link_asset:
+            fail("{}: invalid routed asset id {}".format(ctx.label, ctx.attr.hook_link_asset))
+        for target, name in ctx.attr.hook_link_files.items():
+            target_files = target[DefaultInfo].files.to_list()
+            matching = [abi for abi in slices if abi.replace("-", "_") in str(target.label)]
+            if len(target_files) != 1 or len(matching) != 1 or target_files[0].basename != name:
+                fail("{}: routed input {} must provide one named file for one ABI".format(ctx.label, target.label))
+            abi = matching[0]
+            if abi in routed:
+                fail("{}: duplicate routed library for {}".format(ctx.label, abi))
+            routed[abi] = target_files[0].path
+            files.extend(target_files)
+        for abi in slices:
+            if abi not in routed:
+                fail("{}: missing routed library for {}".format(ctx.label, abi))
     ctx.actions.run_shell(
         command = """set -eu
 export PATH=/usr/bin:/bin
@@ -202,13 +233,17 @@ export FLUTTER_HOOK_AR="$PWD/$ar"
             toolchain.dart.path,
             manifest.path,
             json.encode(ctx.attr.hook_outputs),
-            json.encode(hook_inputs),
+            json.encode({abi: list(entries.values()) for abi, entries in hook_inputs.items()}),
             json.encode(ctx.attr.hook_versions),
             source.path if source else "",
             str(build_env.target_ndk_api) if build_env else "",
             recordings.path if recordings else "",
             json.encode(hook_info.link_hook_packages),
             "release" if ctx.attr.native_release else "debug",
+            supplied_id,
+            json.encode(routed),
+            ctx.attr.hook_link_asset,
+            ctx.attr.hook_link_to,
         ] + slices,
         inputs = depset(
             direct = [ctx.file._asset_hooks, pubspec, package_config, graph, toolchain.tools_package_config] + ctx.files.pub_srcs + ctx.files.path_deps + files + ([source] if source else []) + ([recordings] if recordings else []),
@@ -275,6 +310,9 @@ declares `empty = True` for `target_os`, at the locked version. Unset covers non
         "hook_source": attr.label(allow_single_file = True),
         "hook_versions": attr.string_dict(doc = "Package name -> recipe's checked version."),
         "hook_outputs": attr.string_dict(doc = "Code asset id -> staged library basename."),
+        "hook_link_files": attr.label_keyed_string_dict(allow_files = True),
+        "hook_link_asset": attr.string(),
+        "hook_link_to": attr.string(),
         "native_build_env": attr.label(cfg = "exec"),
         "native_recorded_uses": attr.label(allow_files = True),
         "native_release": attr.bool(),

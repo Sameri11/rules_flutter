@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:file/local.dart';
+import 'package:flutter_tools/src/isolated/native_assets/native_assets.dart' show FlutterCodeAsset;
+import 'package:flutter_tools/src/isolated/native_assets/native_assets_manifest.dart';
 import 'package:hooks_runner/hooks_runner.dart';
 import 'package:logging/logging.dart';
 import 'package:native_toolchain_c/native_toolchain_c.dart';
@@ -26,6 +28,13 @@ Future<void> main(List<String> args) async {
   final outputRoot = manifest.parent.uri.resolve('libraries/');
   final expected = (jsonDecode(args[6]) as Map<String, dynamic>).cast<String, String>();
   final hookFiles = jsonDecode(args[7]) as Map<String, dynamic>;
+  const suppliedPackage = 'sqlite3';
+  final suppliedId = args[14];
+  final routedFiles = (jsonDecode(args[15]) as Map<String, dynamic>).cast<String, String>();
+  final routedId = args[16];
+  final linkTo = args[17];
+  final routedPackage = routedFiles.isEmpty ? '' : routedId.substring('package:'.length, routedId.indexOf('/'));
+  final supplied = hookFiles.values.any((value) => (value as List).isNotEmpty);
   final hookVersions = jsonDecode(args[8]) as Map<String, dynamic>;
   final sourceFile = args[9];
   final targetNdkApi = int.parse(args[10]);
@@ -50,9 +59,30 @@ Future<void> main(List<String> args) async {
   final configJson = jsonDecode(sourceConfig.readAsStringSync()) as Map;
   final configBase = Directory('${pubspec.parent.path}/.dart_tool').absolute.uri;
   for (final package in configJson['packages'] as List) {
-    package['rootUri'] = configBase
-        .resolve(package['rootUri'] as String)
-        .toString();
+    final root = configBase.resolve(package['rootUri'] as String);
+    if ((supplied && package['name'] == suppliedPackage) || package['name'] == routedPackage) {
+      if (package['name'] == suppliedPackage) {
+        final annotation = RegExp(r"""@(?:\w+\.)?(?:DefaultAsset\s*\(\s*|Native\s*(?:<[^>]+>)?\s*\([^)]*?\bassetId\s*:\s*)['"]([^'"]+)['"]""");
+        final sources = Directory.fromUri(root.resolve('lib/')).listSync(recursive: true).whereType<File>().where((file) => file.path.endsWith('.dart'));
+        if (!sources.any((source) => annotation.allMatches(source.readAsStringSync()).any((match) => match.group(1) == suppliedId))) {
+          throw StateError('Recipe asset id $suppliedId is absent from package annotations');
+        }
+      }
+      final staged = Directory.fromUri(scratch.resolve('supplied/${package['name']}/'))..createSync(recursive: true);
+      for (final entity in Directory.fromUri(root).listSync()) {
+        final name = entity.uri.pathSegments.where((part) => part.isNotEmpty).last;
+        if (name == 'hook') continue;
+        Link('${staged.path}/$name').createSync(entity.path);
+      }
+      final linkHook = File.fromUri(root.resolve('hook/link.dart'));
+      if (linkHook.existsSync()) {
+        Directory('${staged.path}/hook').createSync();
+        Link('${staged.path}/hook/link.dart').createSync(linkHook.path);
+      }
+      package['rootUri'] = staged.absolute.uri.toString();
+    } else {
+      package['rootUri'] = root.toString();
+    }
   }
   config.writeAsStringSync(jsonEncode(configJson));
   final packageGraph = jsonDecode(graph.readAsStringSync()) as Map;
@@ -75,22 +105,21 @@ Future<void> main(List<String> args) async {
     linker: Uri.file(Platform.environment['FLUTTER_HOOK_LD']!),
     archiver: Uri.file(Platform.environment['FLUTTER_HOOK_AR']!),
   );
-  final entries = <KernelAsset>[];
-  final slices = args.skip(14).toList()
+  final locations = <FlutterCodeAsset, FlutterCodeAssetTargetLocation>{};
+  final slices = args.skip(18).toList()
     ..sort(
       (a, b) => _architectures[a]!.name.compareTo(_architectures[b]!.name),
     );
   for (final slice in slices) {
     final architecture = _architectures[slice]!;
     final hookDirectory = Directory.fromUri(scratch.resolve('hook_inputs/$slice/'))..createSync(recursive: true);
-    for (final entry in (hookFiles[slice] as Map<String, dynamic>).entries) {
-      File(entry.key).copySync('${hookDirectory.path}/${entry.value}');
-    }
     final stagedPubspec = File.fromUri(scratch.resolve('pubspec_$slice.yaml'))
       ..writeAsStringSync(
-        sourceFile.isEmpty
-            ? '${pubspec.readAsStringSync()}\nhooks:\n  user_defines:\n    sqlite3:\n      source: test-sqlite3\n      directory: ${hookDirectory.path}\n'
-            : '${pubspec.readAsStringSync()}\nhooks:\n  user_defines:\n    sqlite3:\n      source: source\n      path: ${File(sourceFile).absolute.path}\n',
+        supplied
+            ? pubspec.readAsStringSync()
+            : sourceFile.isEmpty
+                ? '${pubspec.readAsStringSync()}\nhooks:\n  user_defines:\n    sqlite3:\n      source: test-sqlite3\n      directory: ${hookDirectory.path}\n'
+                : '${pubspec.readAsStringSync()}\nhooks:\n  user_defines:\n    sqlite3:\n      source: source\n      path: ${File(sourceFile).absolute.path}\n',
       );
     final runner = NativeAssetsBuildRunner(
       logger: Logger('')
@@ -122,7 +151,33 @@ Future<void> main(List<String> args) async {
         'Native build hook failed for $slice: ${result.failure}',
       );
     }
-    final build = result.success;
+    final original = result.success;
+    final json = original.toJson();
+    if (supplied) {
+      (json['encodedAssets'] as List).add(
+        CodeAsset(
+          package: suppliedPackage,
+          name: suppliedId.substring('package:$suppliedPackage/'.length),
+          linkMode: DynamicLoadingBundled(),
+          file: scratch.resolve('$slice/${expected[suppliedId]}'),
+        ).encode().toJson(),
+      );
+    }
+    if (routedFiles.isNotEmpty) {
+      final routed = <String, List<Map<String, Object?>>>{
+        for (final entry in original.encodedAssetsForLinking.entries)
+          entry.key: [for (final asset in entry.value) asset.toJson()],
+      };
+      final assets = routed.putIfAbsent(linkTo, () => <Map<String, Object?>>[]);
+      assets.add(CodeAsset(
+        package: routedPackage,
+        name: routedId.substring('package:$routedPackage/'.length),
+        linkMode: StaticLinking(),
+        file: File(routedFiles[slice]!).absolute.uri,
+      ).encode().toJson());
+      json['encodedAssetsForLinking'] = routed;
+    }
+    final build = BuildResult.fromJson(json);
     if (recordings == null && build.encodedAssetsForLinking.isNotEmpty) {
       throw UnsupportedError('Link hook inputs require recorded uses: $slice');
     }
@@ -157,27 +212,22 @@ Future<void> main(List<String> args) async {
       if (!seen.add(soname) || byId.containsKey(asset.id)) {
         throw StateError('Duplicate native asset ${asset.id} for $slice');
       }
-      final out = File.fromUri(outputRoot.resolve('$slice/$soname'));
-      out.parent.createSync(recursive: true);
-      File.fromUri(uri).copySync(out.path);
+      if (!supplied || asset.id != suppliedId) {
+        final out = File.fromUri(outputRoot.resolve('$slice/$soname'));
+        out.parent.createSync(recursive: true);
+        File.fromUri(uri).copySync(out.path);
+      }
       byId[asset.id] = soname;
+      locations[FlutterCodeAsset(codeAsset: asset, os: OS.android, architecture: architecture)] =
+          FlutterCodeAssetTargetLocation(runtimePath: NativeAssetAbsolutePath(soname));
     }
     final missing = expected.keys.toSet().difference(byId.keys.toSet());
     if (missing.isNotEmpty) {
       final asset = missing.first;
       throw StateError('Missing native asset $asset for package ${asset.split('/').first} in $slice');
     }
-    for (final mapping in byId.entries) {
-      entries.add(
-        KernelAsset(
-          id: mapping.key,
-          target: Target.fromArchitectureAndOS(architecture, OS.android),
-          path: KernelAssetAbsolutePath(Uri.file(mapping.value)),
-        ),
-      );
-    }
   }
   manifest.writeAsStringSync(
-    jsonEncode(jsonDecode(KernelAssets(entries).toNativeAssetsFile())),
+    jsonEncode(NativeAssetsManifest.fromTargetLocations(locations).toJson()),
   );
 }

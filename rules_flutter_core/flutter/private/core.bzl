@@ -320,6 +320,9 @@ def flutter_core(
         hook_source = None,
         hook_versions = {},
         hook_outputs = {},
+        hook_link_files = {},
+        hook_link_asset = "",
+        hook_link_to = "",
         **kwargs):
     """Declares an app's Flutter artifacts and host-test inputs.
 
@@ -512,6 +515,9 @@ def flutter_core(
                 }),
                 hook_versions = hook_versions if platform.name == "android" else {},
                 hook_outputs = hook_outputs if platform.name == "android" else {},
+                hook_link_files = hook_link_files if platform.name == "android" else {},
+                hook_link_asset = hook_link_asset if platform.name == "android" else "",
+                hook_link_to = hook_link_to if platform.name == "android" else "",
                 native_build_env = platform_native_build_env if platform.name == "android" else None,
             )
         else:

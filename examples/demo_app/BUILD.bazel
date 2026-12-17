@@ -3,6 +3,8 @@
 
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_plugin_deps_guards")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "flutter_test", "flutter_test_suite")
+load("//bazel/flutter:sqlite3_compile.bzl", "sqlite3_compile")
+load("//bazel/flutter:fixture_compile.bzl", "fixture_compile")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -15,6 +17,37 @@ flutter_run(
 
 flutter_plugin_deps_guards(plugins = "@flutter_plugins")
 
+config_setting(
+    name = "sqlite_source",
+    define_values = {"sqlite_source": "1"},
+)
+
+[
+    sqlite3_compile(
+        name = "sqlite_source_" + abi,
+        src = "@sqlite_amalgamation_3500200//:sqlite3.c",
+        target = target,
+    )
+    for abi, target in [
+        ("arm64_v8a", "aarch64-linux-android21"),
+        ("armeabi_v7a", "armv7a-linux-androideabi21"),
+        ("x86_64", "x86_64-linux-android21"),
+    ]
+]
+
+[
+    fixture_compile(
+        name = "fixture_" + abi,
+        src = "//packages/link_fixture:src/fixture.c",
+        target = target,
+    )
+    for abi, target in [
+        ("arm64_v8a", "aarch64-linux-android21"),
+        ("armeabi_v7a", "armv7a-linux-androideabi21"),
+        ("x86_64", "x86_64-linux-android21"),
+    ]
+]
+
 flutter_core(
     name = "app",
     srcs = glob(["lib/**/*.dart"]) + [":lib/gen_info.dart"],
@@ -24,12 +57,30 @@ flutter_core(
     path_deps = ["//packages/mylib:srcs", "//packages/link_fixture:srcs"],
     platforms = [FLUTTER_ANDROID],
     pub = "@pub",
-    hook_source = "@sqlite_amalgamation_3500200//:sqlite3.c",
+    hook_files = select({
+        ":sqlite_source": {
+            ":sqlite_source_arm64_v8a": "libsqlite3.so",
+            ":sqlite_source_x86_64": "libsqlite3.so",
+            ":sqlite_source_armeabi_v7a": "libsqlite3.so",
+        },
+        "//conditions:default": {
+            "@libsqlite3_android_arm64_v8a//file": "libsqlite3.so",
+            "@libsqlite3_android_x86_64//file": "libsqlite3.so",
+            "@libsqlite3_android_armeabi_v7a//file": "libsqlite3.so",
+        },
+    }),
     hook_versions = {"sqlite3": "3.5.0", "link_fixture": "0.0.0"},
     hook_outputs = {
         "package:sqlite3/src/ffi/libsqlite3.g.dart": "libsqlite3.so",
         "package:link_fixture/link_fixture.dart": "liblink_fixture.so",
     },
+    hook_link_files = {
+        ":fixture_arm64_v8a": "liblink_fixture.a",
+        ":fixture_armeabi_v7a": "liblink_fixture.a",
+        ":fixture_x86_64": "liblink_fixture.a",
+    },
+    hook_link_asset = "package:link_fixture/link_fixture.dart",
+    hook_link_to = "link_fixture",
 )
 
 # The special tests below need their own settings, so they are declared by hand
