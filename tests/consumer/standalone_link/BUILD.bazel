@@ -17,6 +17,7 @@ flutter_core(
 flutter_android_app(
     name = "apk",
     core = ":core",
+    manifest = "AndroidManifest.xml",
     manifest_values = {"applicationId": "com.example.standalone_link"},
     plugins = "@standalone_link_plugins",
 )
