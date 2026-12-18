@@ -98,13 +98,14 @@ def selftest():
         pass
     else:
         raise GuardError("guard accepted a planted .so input")
-    for output, status, label in (("query failed", 1, "query error"), ("", 0, "empty result")):
-        try:
-            check(output, status, "demo", 1)
-        except GuardError:
-            pass
-        else:
-            raise GuardError("guard accepted {}".format(label))
+    for count in (1, 0):
+        for output, status, label in (("query failed", 1, "query error"), ("", 0, "empty result")):
+            try:
+                check(output, status, "demo", count)
+            except GuardError:
+                pass
+            else:
+                raise GuardError("guard accepted {} for count {}".format(label, count))
     payload = "action 'FlutterStandalonePayload //empty'\n  Mnemonic: FlutterStandalonePayload\n"
     check(payload, 0, "empty", 0)
     try:
