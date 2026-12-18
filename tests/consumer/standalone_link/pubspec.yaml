@@ -1,0 +1,12 @@
+name: standalone_link
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.12.2
+dependencies:
+  flutter:
+    sdk: flutter
+  link_fixture:
+    path: ../fixtures/link_fixture
+flutter:
+  uses-material-design: true

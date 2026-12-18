@@ -109,7 +109,10 @@ def _select_workspace_plugins_impl(ctx):
 select_workspace_plugins = rule(
     implementation = _select_workspace_plugins_impl,
     attrs = {
-        "core": attr.label(mandatory = True, providers = [FlutterCoreInfo]),
+        "core": attr.label(
+            mandatory = True,
+            providers = [FlutterCoreInfo],
+        ),
         "workspace": attr.label(mandatory = True, providers = [WorkspacePluginTargetsInfo]),
         "exports": attr.label_list(),
     },
@@ -180,7 +183,12 @@ def _split_native_impl(ctx):
             compilation_mode,
         ))
 
-    info = ctx.attr.core[FlutterArtifactInfo]
+    core_target = ctx.attr.core
+    if type(core_target) == "list":
+        if len(core_target) != 1:
+            fail("{}: expected one configured Flutter core target, got {}".format(ctx.label, len(core_target)))
+        core_target = core_target[0]
+    info = core_target[FlutterArtifactInfo]
 
     libraries = []
     if info.aot != None:
@@ -211,6 +219,13 @@ def _split_native_impl(ctx):
                 abi,
             ))
         libraries.extend(project.files[abi].to_list())
+
+    if mode == "release" and FlutterCoreInfo in ctx.attr.core:
+        libraries.extend([
+            file
+            for file in getattr(ctx.attr.core[FlutterCoreInfo], "native_link_outputs", depset()).to_list()
+            if "/hooks/native/{}/".format(abi) in file.path
+        ])
 
     seen = {}
     for f in libraries:

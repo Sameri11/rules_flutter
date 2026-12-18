@@ -36,6 +36,8 @@ def _fake_neutral_files_impl(ctx):
     (target,) = ctx.attr.src
     if not ctx.attr.drop_run_sources and FlutterRunSourcesInfo in target:
         result.append(target[FlutterRunSourcesInfo])
+    if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "native_link_outputs"):
+        result.append(OutputGroupInfo(native_link_outputs = target[OutputGroupInfo].native_link_outputs))
     return result
 
 _fake_neutral_files = rule(

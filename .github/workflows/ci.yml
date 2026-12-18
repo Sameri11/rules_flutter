@@ -242,7 +242,7 @@ jobs:
           set -o pipefail
           bazel test --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_test.log
           kernel_args=(-c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a)
-          bazel build "${kernel_args[@]}" //:inputs_only_apk //:inputs_overlay_apk
+          bazel build "${kernel_args[@]}" //:inputs_only_apk //:inputs_overlay_apk //:app_core_jit_kernel_neutral_android
           for apk in inputs_only_apk inputs_overlay_apk; do
             python3 ../../tools/ci/test_apk_kernel_check.py --hand-wired \
               --bazel-arg=-c --bazel-arg=fastbuild \
@@ -261,6 +261,31 @@ jobs:
           bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:consumer_rules_r8
           python3 ../../tools/ci/consumer_rules_check.py
 
+      - name: Fat standalone native link fixture
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel test -c opt --@rules_flutter_core//flutter:mode=release \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
+          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:debug_packaging_test
+
+      - name: Standalone hooks action graph guards
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --selftest
+          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 --fixture-compiles "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
       - name: Plugin hub guard against private loads
         run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
 
@@ -527,6 +552,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
         run: python3 tools/ci/apk_inventory_probe.py --golden tools/ci/example_hashes_linux.txt
 
+      - name: Check standalone recipe version rejection
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
+        working-directory: examples/demo_app
+        run: python3 ../../tools/ci/standalone_asset_rejections.py --version-only --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
+
       # Runs before the example's first build: cached outputs have no worker spawns to check.
       - name: Test kernel invariants
         working-directory: ${{ matrix.example.directory }}
@@ -551,6 +581,17 @@ jobs:
             --golden tools/ci/example_hashes_${{ matrix.os == 'ubuntu-latest' && 'linux' || 'macos' }}.txt \
             2>&1 | tee bazel_example_hash_${{ matrix.example.name }}.log
 
+      - name: Standalone demo hooks graph guard
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
+        working-directory: examples/demo_app
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/standalone_hook_graph_guard.py \
+            --target //android/app:demo_app --count 1 --manifest-only \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            -c opt --@rules_flutter_core//flutter:mode=release
+
       - name: Android signing command guard
         if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app_debug'
         working-directory: examples/demo_app
@@ -571,7 +612,11 @@ jobs:
             tests=(//android/app:no_plugins_smoke //android/app:no_plugins_prebuilt //android/app:no_plugins_suffix //android/app:no_plugins_flutter_activity)
             checks=(//android/app:no_plugins_smoke_check_test //android/app:no_plugins_prebuilt_check_test //android/app:no_plugins_suffix_check_test //android/app:no_plugins_flutter_activity_check_test)
             runners=(//android/app:no_plugins_integration_pass_test //android/app:no_plugins_integration_fail_test //android/app:no_plugins_integration_lifecycle_test //android/app:no_plugins_integration_timeout_test //android/app:no_plugins_integration_crash_test //android/app:no_plugins_integration_deadline_test)
-            bazel build "${common[@]}" //android/app:no_plugins "${tests[@]}" "${checks[@]}" "${runners[@]}"
+            bazel build "${common[@]}" //android/app:no_plugins "${tests[@]}" "${checks[@]}" "${runners[@]}" \
+              //android/app:no_plugins_smoke_core_kernel_neutral_android \
+              //integration_test:prebuilt_core_kernel_neutral_android \
+              //android/app:no_plugins_suffix_core_kernel_neutral_android \
+              //android/app:no_plugins_flutter_activity_core_kernel_neutral_android
             python3 ../../tools/ci/test_apk_kernel_check.py --bazel-arg=-c --bazel-arg=fastbuild --bazel-arg=--@rules_flutter_core//flutter:mode=debug --app-core //:core --app-apk //android/app:no_plugins \
               --test //android/app:no_plugins_smoke=//android/app:no_plugins_smoke_core_kernel_neutral_android \
               --test //android/app:no_plugins_prebuilt=//integration_test:prebuilt_core_kernel_neutral_android \
@@ -579,7 +624,8 @@ jobs:
               --test //android/app:no_plugins_flutter_activity=//android/app:no_plugins_flutter_activity_core_kernel_neutral_android
           else
             bazel build "${common[@]}" //android/app:pub_plugins //android/app:pub_plugins_smoke //android/app:pub_plugins_smoke_check_test //android/app:pub_plugins_smoke_integration_test \
-              //android/app:permissions //android/app:permissions_permissions_granted_test //android/app:permissions_permissions_ungranted_test
+              //android/app:permissions //android/app:permissions_permissions_granted_test //android/app:permissions_permissions_ungranted_test \
+              //android/app:pub_plugins_smoke_core_kernel_neutral_android
             python3 ../../tools/ci/test_apk_kernel_check.py --bazel-arg=-c --bazel-arg=fastbuild --bazel-arg=--@rules_flutter_core//flutter:mode=debug --app-core //:app --app-apk //android/app:pub_plugins \
               --test //android/app:pub_plugins_smoke=//android/app:pub_plugins_smoke_core_kernel_neutral_android
           fi
@@ -751,14 +797,14 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: BAZEL_LOCKFILE_MODE=${{ env.BAZEL_LOCKFILE_MODE }} bash tools/ci/run_pub_plugins_device_test.sh
+          script: BAZEL_LOCKFILE_MODE=${{ env.BAZEL_LOCKFILE_MODE }} bash tools/ci/run_pub_plugins_device_test.sh && BAZEL_LOCKFILE_MODE=${{ env.BAZEL_LOCKFILE_MODE }} bash tools/ci/run_standalone_native_device_tests.sh
 
       - name: Upload device logcat
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: pub-plugins-device-logcat
-          path: pub_plugins_device_logcat.txt
+          path: '*_device_logcat.txt'
           if-no-files-found: ignore
 
   # Focused conformance lane also checks helper-edit invalidation with caches disabled.

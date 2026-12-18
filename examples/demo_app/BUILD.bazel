@@ -2,7 +2,7 @@
 # layout, and its outputs are composed into Android targets in android/app.
 
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_plugin_deps_guards")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_run", "flutter_test", "flutter_test_suite")
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_integration_test", "flutter_run", "flutter_test", "flutter_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -13,10 +13,19 @@ flutter_run(
 
 flutter_plugin_deps_guards(plugins = "@flutter_plugins")
 
+flutter_integration_test(
+    name = "sqlite_device_test",
+    src = "integration_test/sqlite_device_test.dart",
+    app = ":app",
+    platforms = [FLUTTER_ANDROID],
+)
+
 flutter_core(
     name = "app",
     srcs = glob(["lib/**/*.dart"]) + [":lib/gen_info.dart"],
     dart_plugin_registrant = "lib/dart_plugin_registrant.dart",
+    experimental_standalone_assets = True,
+    hook_outputs = {"android": "@flutter_plugins//:hook_outputs"},
     native_build_env = "@rules_flutter_android//flutter:native_build_env",
     path_deps = ["//packages/mylib:srcs"],
     platforms = [FLUTTER_ANDROID],

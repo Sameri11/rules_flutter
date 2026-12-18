@@ -1,0 +1,1 @@
+{"target_os":"fake","slices":{"fake-slice":{"code_config":{"target_os":"linux","target_architecture":"x64"}}},"packages":{"hook_package":{"version":"1.0.0","assets":[{"id":"package:hook_package/fake.dart","file":"libfake.so","link_mode":"dynamic_bundled"}]}}}

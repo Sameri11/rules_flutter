@@ -32,7 +32,7 @@ submodules. The generated package repositories are named `<hub>-<package>`.
 """
 
 load(":dart_registrant.bzl", "render_dart_registrant")
-load(":pub_lock_parser.bzl", "git_package_path_segments", "language_version", "pubspec_dart_plugins", "pubspec_dependencies", "pubspec_flutter_plugins", "pubspec_version", "pubspec_workspace", "resolve_lock")
+load(":pub_lock_parser.bzl", "git_package_path_segments", "language_version", "native_hooks_supported", "pubspec_dart_plugins", "pubspec_dependencies", "pubspec_flutter_plugins", "pubspec_version", "pubspec_workspace", "resolve_lock")
 load(":sdk_packages.bzl", "sdk_package_root")
 
 def _pub_git_impl(rctx):
@@ -622,6 +622,19 @@ def _pub_hub_impl(rctx):
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
     generator_targets = ""
     if rctx.attr.lock_name == "flutter_tools":
+        versions = {p["name"]: p["version"] for p in lock["hosted"] + lock["git"] + lock["sdk"] + lock["path"]}
+        hooks_runner = versions.get("hooks_runner", "missing")
+        code_assets = versions.get("code_assets", "missing")
+        if native_hooks_supported(hooks_runner, code_assets):
+            hooks_command = "touch $@"
+        else:
+            hooks_command = "echo 'Native assets on the standalone asset path need Flutter 3.50 or newer (found hooks_runner {} and code_assets {}). Upgrade Flutter or set experimental_standalone_assets = False.' >&2; exit 1".format(hooks_runner, code_assets)
+        generator_targets = """genrule(
+    name = "standalone_native_hooks_capability",
+    outs = ["standalone_native_hooks_capability.ok"],
+    cmd = {cmd},
+)
+""".format(cmd = repr(hooks_command))
         closure = {}
         pending = ["yaml", "path"]
         missing = []
@@ -639,7 +652,7 @@ def _pub_hub_impl(rctx):
                     queued[dependency] = True
                     pending.append(dependency)
         if missing:
-            generator_targets = """genrule(
+            generator_targets += """genrule(
     name = "standalone_generator",
     outs = ["standalone_generator.missing"],
     cmd = {cmd},
@@ -665,7 +678,7 @@ def _pub_hub_impl(rctx):
 
             # buildifier: disable=canonical-repository
             generator_srcs = ['"@@{}//:lib"'.format(repo_of[name]) for name in generator_names]
-            generator_targets = """filegroup(
+            generator_targets += """filegroup(
     name = "standalone_generator",
     srcs = ["standalone_generator.packages.json", {}],
 )
@@ -759,6 +772,8 @@ def _pub_hub_impl(rctx):
     }
     package_dirs_src = ", ".join(["{}: {}".format(repr(name), repr(path)) for name, path in package_dirs.items()])
     hook_packages = []
+    link_hook_packages = []
+    link_hook_closures = {}
     for name in sorted(reached.keys()):
         hook_files = [entries[name]["root"].get_child("hook", hook_file) for hook_file in ("build.dart", "link.dart")]
         if name in local_packages:
@@ -766,7 +781,13 @@ def _pub_hub_impl(rctx):
                 rctx.watch(hook_file)
         if [hook_file for hook_file in hook_files if hook_file.exists]:
             hook_packages.append(name)
+        if hook_files[1].exists:
+            link_hook_packages.append(name)
+            _, closure = _plugin_dependency_graph(entries, name)
+            link_hook_closures[name] = sorted(closure.keys())
     hook_packages_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in hook_packages])
+    link_hook_packages_src = ", ".join(["{}: {}".format(repr(name), repr(pubspec_version(entries[name]["pubspec"]))) for name in link_hook_packages])
+    link_hook_closures_src = ", ".join(["{}: {}".format(repr(name), repr(link_hook_closures[name])) for name in link_hook_packages])
     generated_files = workspace_plugin_files + workspace_path_dep_files
     generated_files_src = "".join(['\n    "{}",'.format(name) for name in generated_files])
     git_cache_srcs = ", ".join(["{}: {}".format(repr(str(label)), repr(package)) for label, package in rctx.attr.git_cache.items()])
@@ -828,6 +849,8 @@ flutter_hook_packages(
     srcs = [{all}],
     package_dirs = {{{package_dirs}}},
     hook_packages = {{{hook_packages}}},
+    link_hook_packages = {{{link_hook_packages}}},
+    link_hook_closures = {{{link_hook_closures}}},
 )
 
 {generator_targets}
@@ -857,6 +880,8 @@ dart_test_deps(
         hook_packages_bzl = rctx.attr.hook_packages_bzl,
         package_dirs = package_dirs_src,
         hook_packages = hook_packages_src,
+        link_hook_packages = link_hook_packages_src,
+        link_hook_closures = link_hook_closures_src,
         generated_files = generated_files_src,
         sdk_config = '\n    "sdk_package_config.json",' if rctx.attr.lock_name == "flutter_tools" else "",
         git_cache = git_cache_srcs,

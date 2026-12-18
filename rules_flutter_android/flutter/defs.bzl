@@ -5,7 +5,7 @@ load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flu
 load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", "FlutterRunSourcesInfo", _flutter_platform = "flutter_platform", _flutter_target_slices_rule = "flutter_target_slices_rule", _platform_neutral_files_rule = "platform_neutral_files_rule")
 load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
-load("//flutter/private:android.bzl", "android_assets_platform_transition")
+load("//flutter/private:android.bzl", "android_assets_platform_transition", "android_neutral_transition")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app")
 load("//flutter/private:plugin_deps_guards.bzl", _flutter_plugin_deps_guards = "flutter_plugin_deps_guards")
 load("//flutter/private:recipe.bzl", _flutter_native_contribution = "flutter_native_contribution")
@@ -43,22 +43,7 @@ _android_slice_transition = transition(
 )
 
 # One configuration keeps shared files from being rebuilt for each outer Android split.
-def _android_neutral_transition_impl(_settings, _attr):
-    return {
-        "//command_line_option:Android configuration distinguisher": "main",
-        "//command_line_option:android_compiler": None,
-        "//command_line_option:android_platforms": [],
-        "//command_line_option:compiler": None,
-        "//command_line_option:dynamic_mode": "default",
-        "//command_line_option:platforms": ["@platforms//host:host"],
-    }
-
-_android_neutral_transition = transition(
-    implementation = _android_neutral_transition_impl,
-    inputs = [],
-    outputs = _ANDROID_SLICE_OUTPUTS,
-)
-_android_neutral_files = _platform_neutral_files_rule(_android_neutral_transition)
+_android_neutral_files = _platform_neutral_files_rule(android_neutral_transition)
 
 _android_target_slices = _flutter_target_slices_rule(_android_slice_transition)
 

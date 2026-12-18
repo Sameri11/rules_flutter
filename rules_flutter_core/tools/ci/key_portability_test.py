@@ -1247,6 +1247,9 @@ class Checker:
                 "mode_free_assets": "mode_free_assets[0]",
                 "workspace_path": "workspace_path",
             }
+            link_outputs = fields.pop("native_link_outputs", "")
+            if "ctx.attr.mode_free_assets" not in link_outputs or "native_link_outputs" not in link_outputs:
+                self.fail("S", "FlutterCoreInfo must carry native link outputs from the selected mode-free assets")
             if fields != filled:
                 self.fail("S", "FlutterCoreInfo must carry declared app files and the selected PubWorkspaceInfo member path: {}".format(fields))
         host_variable = re.compile(r"\$\{?(?:HOME|PWD|USER|TMPDIR)\b")
@@ -1345,12 +1348,29 @@ class Checker:
                 for item in (
                     "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders",
                     "ctx.files._sdk_packages", "ctx.files.assets",
-                    "ctx.files.pub_srcs", "ctx.files.path_deps", "ctx.files.hook_recipe_coverage",
+                    "ctx.files.pub_srcs", "ctx.files.path_deps", "hook_outputs.manifest",
                 ):
                     if not (_contains_attr(inputs, item.split(".")) or _contains_name(inputs, item)):
                         self.fail("V", "the standalone payload must declare {} as an input".format(item))
             if not _blocks_network(payload):
                 self.fail("V", "the standalone payload must run without network access")
+        hooks = _function(tree, "_standalone_native_hooks")
+        hooks_action = _action_call(hooks, "run_shell") if hooks else None
+        if hooks_action is None or _keyword_string(hooks_action, "mnemonic") != "FlutterStandaloneHooks":
+            self.fail("V", "the standalone native hooks action must exist")
+        else:
+            if not _blocks_network(hooks_action):
+                self.fail("V", "the standalone native hooks action must block network access")
+            arguments = ast.unparse(_keyword(hooks_action, "arguments"))
+            inputs = ast.unparse(_keyword(hooks_action, "inputs"))
+            command = _keyword_string(hooks_action, "command") or ""
+            if "toolchain.dart.path" not in arguments:
+                self.fail("V", "the standalone native hooks action must use provisioned Dart")
+            for item in ("hook_outputs.manifest", "ctx.file._asset_hooks", "ctx.file._hooks_capability", "toolchain.dart_sdk_files", "toolchain.tools_packages"):
+                if item not in inputs:
+                    self.fail("V", "the standalone native hooks action must declare {}".format(item))
+            if "export PATH=/usr/bin:/bin" not in command:
+                self.fail("V", "the standalone native hooks action must pin PATH")
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and (_call_path(node) or [])[:2] == ["ctx", "actions"] and any(
                 keyword.arg in ("env", "use_default_shell_env") for keyword in node.keywords

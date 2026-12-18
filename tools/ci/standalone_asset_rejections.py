@@ -39,34 +39,19 @@ def without_recipe(text):
     return text.replace(_OBJECTIVE_C_RECIPE, "")
 
 
-_COVERAGE = 'hook_recipe_coverage = "@flutter_plugins//:hook_recipe_coverage"'
-_PLANTED_COVERAGE = "standalone_rejection_coverage.json"
+def with_wrong_recipe_version(text):
+    original = 'package_version = "3.5.0"'
+    if original not in text:
+        raise RuntimeError("expected the pinned sqlite3 recipe version")
+    return text.replace(original, 'package_version = "0.0.0"', 1)
 
-
-def with_planted_coverage(text):
-    if _COVERAGE not in text:
-        raise RuntimeError("expected the hub's hook recipe coverage in BUILD.bazel")
-    return text.replace(_COVERAGE, f'hook_recipe_coverage = "{_PLANTED_COVERAGE}"')
-
-
-def stale_coverage(_):
-    return '{"target_os": "android", "packages": {"objective_c": "9.4.0"}}\n'
-
-
-_HOOKLESS_SRCS = """
-filegroup(
-    name = "standalone_rejection_hook_package_srcs",
-    srcs = glob(["fixtures/hook_package/**"], exclude = ["fixtures/hook_package/hook/**"]),
-    visibility = ["//standalone_mixed:__pkg__"],
-)
-"""
 
 _UNCOVERED_ASSETS = """
 flutter_standalone_assets(
     name = "standalone_rejection_hook",
     assets = ["assets/standalone-marker.txt"],
     package_config = "@standalone_mixed_pub//:project_package_config.json",
-    path_deps = ["//:standalone_rejection_hook_package_srcs"],
+    path_deps = ["//:hook_package_srcs"],
     pub_srcs = ["@standalone_mixed_pub//:all"],
     pubspec = ":pubspec",
     shader_args = FLUTTER_ANDROID.shader_compiler_args,
@@ -74,10 +59,6 @@ flutter_standalone_assets(
     target_os = "android",
 )
 """
-
-
-def with_hookless_srcs(text):
-    return text + _HOOKLESS_SRCS
 
 
 def with_uncovered_assets(text):
@@ -132,6 +113,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bazel", default="bazel")
     parser.add_argument("--lockfile-mode", default="error")
+    parser.add_argument("--version-only", action="store_true")
     parser.add_argument("bazel_flags", nargs="*")
     args = parser.parse_args()
     root = pathlib.Path.cwd()
@@ -155,14 +137,18 @@ def main():
             args.lockfile_mode,
             args.bazel_flags,
             "//standalone_mixed:standalone_rejection_hook",
-            [(root / "BUILD.bazel", with_hookless_srcs), (root / "standalone_mixed" / "BUILD.bazel", with_uncovered_assets)],
-            "hook files missing from path_deps",
-            "hook package hook_package has no empty = True recipe for Target OS android",
+            [(root / "standalone_mixed" / "BUILD.bazel", with_uncovered_assets)],
+            "hook outputs provider missing",
+            "hook_outputs has no provider for Target OS android",
         )
         return
     pubspec = root / "pubspec.yaml"
-    target = "//:core_android_assets_action" if root.name == "no_plugins" else "//:standalone_parity_assets"
-    for feature, expected in (
+    target = (
+        "//:app_android_assets_action" if root.name == "demo_app" else
+        "//:core_android_assets_action" if root.name == "no_plugins" else
+        "//:standalone_parity_assets"
+    )
+    for feature, expected in (() if args.version_only else (
         ("shaders", "shaders: is not supported"),
         ("flavors", "flavors: is not supported"),
         ("default-flavor", "default-flavor: is not supported"),
@@ -172,7 +158,7 @@ def main():
         ("flavors-asset", "flavor-conditional assets are not supported"),
         ("transformers-asset", "asset transformers are not supported"),
         ("standalone-rejection-key", 'Unexpected child "standalone-rejection-key" found under "flutter".'),
-    ):
+    )):
         check(
             args.bazel,
             args.lockfile_mode,
@@ -190,16 +176,18 @@ def main():
             target,
             [(root / "android" / "config.MODULE.bazel", without_recipe)],
             "objective_c recipe removed",
-            "hook package objective_c has no empty = True recipe for Target OS android",
+            "hook package objective_c has no recipe for Target OS android",
         )
+    if root.name == "demo_app":
         check(
             args.bazel,
             args.lockfile_mode,
             args.bazel_flags,
             target,
-            [(root / "BUILD.bazel", with_planted_coverage), (root / _PLANTED_COVERAGE, stale_coverage)],
-            "objective_c coverage at an older version",
-            "hook package objective_c version 9.5.0 is not covered by its empty = True recipe (checked 9.4.0)",
+            [(root / "bazel" / "flutter" / "sqlite3.bzl", with_wrong_recipe_version)],
+            "sqlite3 recipe version mismatch",
+            "hook package sqlite3 recipe version 0.0.0 does not match lock version 3.5.0",
+            clean_user_error=True,
         )
 
 

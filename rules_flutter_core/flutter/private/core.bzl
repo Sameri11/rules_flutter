@@ -72,6 +72,7 @@ FlutterCoreInfo = provider(
         "lib": "str: the app's lib/ prefix in the execroot; an entrypoint under it compiles as package:, under its own name.",
         "mode_free_assets": "File: the mode-free neutral asset tree for the selected platform configuration.",
         "workspace_path": "str: workspace member path, or empty for root semantics.",
+        "native_link_outputs": "depset of File: linked native outputs for the selected platform.",
     },
 )
 
@@ -93,6 +94,8 @@ def _platform_neutral_files_impl(ctx):
     result = [DefaultInfo(files = src[DefaultInfo].files)]
     if FlutterRunSourcesInfo in src:
         result.append(src[FlutterRunSourcesInfo])
+    if OutputGroupInfo in src and hasattr(src[OutputGroupInfo], "native_link_outputs"):
+        result.append(OutputGroupInfo(native_link_outputs = src[OutputGroupInfo].native_link_outputs))
     return result
 
 def platform_neutral_files_rule(configuration_transition):
@@ -261,6 +264,7 @@ def _flutter_core_impl(ctx):
             lib = lib_root(ctx.label),
             mode_free_assets = mode_free_assets[0],
             workspace_path = workspace_path,
+            native_link_outputs = ctx.attr.mode_free_assets[OutputGroupInfo].native_link_outputs if OutputGroupInfo in ctx.attr.mode_free_assets and hasattr(ctx.attr.mode_free_assets[OutputGroupInfo], "native_link_outputs") else depset(),
         ),
         ctx.attr.pubspec[FlutterPubspecInfo],
     ]
@@ -315,7 +319,7 @@ def flutter_core(
         native_build_env = None,
         dart_plugin_registrant = None,
         experimental_standalone_assets = False,
-        hook_recipe_coverage = None,
+        hook_outputs = None,
         **kwargs):
     """Declares an app's Flutter artifacts and host-test inputs.
 
@@ -338,24 +342,20 @@ def flutter_core(
       dart_plugin_registrant: an optional plugin registrant Dart file to compile.
       platforms: platform descriptors returned by flutter_platform.
       experimental_standalone_assets: opt into an experimental asset generator that
-        builds each platform's asset bundle from declared inputs, without running
-        `flutter build bundle` or any package hook. It is eligible only when every
-        hook package (one with `hook/build.dart` or `hook/link.dart`) is covered by
-        `hook_recipe_coverage`; otherwise the build fails, naming the package and
-        the Target OS. It rejects, in the app or any package: `shaders:`,
+        builds each platform's asset bundle from declared inputs. Build hooks never
+        run; each hook package's outputs come from a recipe, and link hooks run.
+        Asset ids are not checked at build time; an incorrect id fails when loaded.
+        It rejects, in the app or any package: `shaders:`,
         `flavors:`, `default-flavor:`, `deferred-components:`, `transformers:`, and
         asset entries with keys other than `path` (such as `flavors`, `platforms`
         or `transformers`). Host-test assets also use this generator: their bundle
         includes dev dependencies, skips the hook gate, omits the native manifest,
         and uses tester shaders. The same pubspec rejections apply. The option is
         experimental, with no stability promise.
-      hook_recipe_coverage: with `experimental_standalone_assets`, a dict from
-        platform name to a hook recipe coverage file: a JSON object
-        `{"target_os": ..., "packages": {name: version}}` listing the packages
-        whose Package Recipe declares `empty = True` for that Target OS, at the
-        locked version. A plugin hub generates one. A platform
-        without an entry covers no hook package. Must be unset when the option
-        is off.
+      hook_outputs: with `experimental_standalone_assets`, a dict from platform
+        name to a `FlutterHookOutputsInfo` target. A platform without an entry
+        supplies no native outputs. Supplied native assets require Flutter 3.50 or newer.
+        Must be unset when the option is off.
       **kwargs: visibility and tags passed to declared targets.
     """
     if srcs == None:
@@ -416,11 +416,17 @@ def flutter_core(
             entrypoint = entrypoint,
             package_config = package_config,
             pub_srcs = [pub_lib],
+            pub_hook_packages = [pub_all] if experimental_standalone_assets else [],
             path_deps = path_deps,
             dart_plugin_registrant = aot_registrant,
             dart_defines = dart_defines,
             target_slices = [platform_slices[platform.name]],
             target_compatible_with = aot_target_compatible_with(),
+        )
+        native.filegroup(
+            name = kernel + "_recorded_uses",
+            srcs = [":" + kernel],
+            output_group = "recorded_uses",
         )
         neutral = kernel + "_neutral"
         platform.neutral_files_rule(name = neutral, src = ":" + kernel)
@@ -459,15 +465,15 @@ def flutter_core(
 
     if type(experimental_standalone_assets) != "bool":
         fail("flutter_core: experimental_standalone_assets must be True or False.")
-    if hook_recipe_coverage != None:
+    if hook_outputs != None:
         if not experimental_standalone_assets:
-            fail("flutter_core: hook_recipe_coverage applies only with experimental_standalone_assets = True.")
-        if type(hook_recipe_coverage) != "dict":
-            fail("flutter_core: hook_recipe_coverage must be a dict from platform name to a coverage file.")
+            fail("flutter_core: hook_outputs applies only with experimental_standalone_assets = True.")
+        if type(hook_outputs) != "dict":
+            fail("flutter_core: hook_outputs must be a dict from platform name to a provider target.")
         platform_names = [platform.name for platform in platforms]
-        for platform_name in hook_recipe_coverage:
+        for platform_name in hook_outputs:
             if platform_name not in platform_names:
-                fail("flutter_core: hook_recipe_coverage names {}, which is not one of the platforms {}.".format(repr(platform_name), platform_names))
+                fail("flutter_core: hook_outputs names {}, which is not one of the platforms {}.".format(repr(platform_name), platform_names))
 
     platform_asset_actions = {}
     for platform in platforms:
@@ -487,7 +493,15 @@ def flutter_core(
                 shader_targets = platform.shader_targets,
                 shader_args = platform.shader_compiler_args,
                 target_os = platform.name,
-                hook_recipe_coverage = (hook_recipe_coverage or {}).get(platform.name),
+                hook_outputs = hook_outputs.get(platform.name) if hook_outputs else None,
+                native_recorded_uses = select({
+                    Label("//flutter:mode_release"): [":" + name + "_" + platform.name + "_kernel_recorded_uses"],
+                    "//conditions:default": [],
+                }),
+                native_release = select({
+                    Label("//flutter:mode_release"): True,
+                    "//conditions:default": False,
+                }),
             )
         else:
             flutter_assets(

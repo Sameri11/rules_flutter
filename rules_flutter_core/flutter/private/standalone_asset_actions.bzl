@@ -1,6 +1,6 @@
 """Declared standalone asset-generation inputs and actions."""
 
-load(":hook_packages.bzl", "FlutterHookPackagesInfo")
+load(":hook_packages.bzl", "FlutterHookOutputsInfo", "FlutterHookPackagesInfo", "native_hooks_required")
 load(":pubspec.bzl", "FlutterPubspecInfo")
 
 visibility(["//flutter", "//flutter:__subpackages__"])
@@ -99,9 +99,24 @@ def _standalone_asset_bundle_impl(ctx):
     args.add("--target-os", ctx.attr.target_os)
     if ctx.attr.test_bundle:
         args.add("--test-bundle", "true")
-    coverage = ctx.file.hook_recipe_coverage if not ctx.attr.test_bundle else None
-    if coverage:
-        args.add("--hook-recipe-coverage", coverage)
+    hook_outputs = None
+    if not ctx.attr.test_bundle:
+        if ctx.attr.hook_outputs:
+            hook_outputs = ctx.attr.hook_outputs[FlutterHookOutputsInfo]
+            if hook_outputs.target_os != ctx.attr.target_os:
+                fail("{}: hook outputs are for Target OS {}, not {}".format(ctx.label, hook_outputs.target_os, ctx.attr.target_os))
+        if hook_info.hook_packages and hook_outputs == None:
+            fail("{}: hook_outputs has no provider for Target OS {}".format(ctx.label, ctx.attr.target_os))
+    native_hooks = None
+    if hook_outputs != None:
+        if native_hooks_required(hook_info.hook_packages, hook_outputs.supplied_packages):
+            native_hooks = _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_config_input, graph)
+        else:
+            manifest = ctx.actions.declare_file(ctx.label.name + "/hooks/NativeAssetsManifest.json")
+            ctx.actions.write(manifest, "{\"format-version\":[1,0,0],\"native-assets\":{}}")
+            native_hooks = struct(manifest = manifest, groups = OutputGroupInfo(native_link_outputs = depset()))
+        args.add("--native-assets-manifest", native_hooks.manifest)
+        args.add("--hook-outputs-manifest", hook_outputs.manifest)
     args.add("--material-font", font)
     args.add("--out", out.path)
     shaders = []
@@ -123,7 +138,7 @@ def _standalone_asset_bundle_impl(ctx):
         shaders.append(compiled)
         args.add("--shader", compiled)
     inputs = depset(
-        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ctx.files.hook_recipe_coverage + ctx.files._sdk_packages,
+        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ([native_hooks.manifest, hook_outputs.manifest] if native_hooks != None else []) + ctx.files._sdk_packages,
         transitive = [depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps)],
     )
     input_list = ctx.actions.args()
@@ -139,15 +154,122 @@ def _standalone_asset_bundle_impl(ctx):
         progress_message = "Generating Flutter assets %{label}",
         execution_requirements = {"block-network": "1"},
     )
-    return [DefaultInfo(files = depset([out]))]
+    result = [DefaultInfo(files = depset([out]))]
+    if native_hooks != None:
+        result.append(native_hooks.groups)
+    return result
+
+def _link_hook_source_files(ctx, hook_info):
+    needed = {}
+    for package in hook_info.link_hook_packages:
+        for dependency in hook_info.link_hook_closures.get(package, []):
+            needed[dependency] = True
+    dirs = [
+        hook_info.package_dirs[name]
+        for name in needed
+        if name in hook_info.package_dirs
+    ]
+    candidates = ctx.files.pub_srcs + ctx.files.path_deps
+    return [
+        file
+        for file in candidates
+        if any([file.path == directory or file.path.startswith(directory + "/") for directory in dirs])
+    ]
+
+def _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_config, graph):
+    toolchain = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
+    manifest = ctx.actions.declare_file(ctx.label.name + "/hooks/NativeAssetsManifest.json")
+    release = ctx.attr.native_release
+    recordings = ctx.files.native_recorded_uses
+    if len(recordings) > 1:
+        fail("{}: expected at most one recorded-uses file".format(ctx.label))
+    recordings = recordings[0] if recordings else None
+    if release and hook_info.link_hook_packages and recordings == None:
+        fail("{}: release link hooks require recorded uses".format(ctx.label))
+
+    link_outputs = {}
+    output_files = []
+    if release:
+        for slice_id, assets in hook_outputs.link_outputs.items():
+            slice_outputs = []
+            for asset_id, file_name in assets.items():
+                output = ctx.actions.declare_file(
+                    ctx.label.name + "/hooks/native/{}/{}".format(slice_id, file_name),
+                )
+                output_files.append(output)
+                slice_outputs.append({
+                    "id": asset_id,
+                    "file": file_name,
+                    "path": output.path,
+                })
+            link_outputs[slice_id] = slice_outputs
+
+    linking = release and bool(hook_info.link_hook_packages)
+    link_toolchain = hook_outputs.link_toolchain if linking else None
+    toolchain_args = {}
+    toolchain_inputs = []
+    if link_toolchain != None:
+        toolchain_args = {
+            "compiler": link_toolchain.compiler,
+            "linker": link_toolchain.linker,
+            "archiver": link_toolchain.archiver,
+        }
+        toolchain_inputs = link_toolchain.files.to_list()
+    link_sources = _link_hook_source_files(ctx, hook_info) if linking else []
+    args = [
+        ctx.file._asset_hooks.path,
+        hook_outputs.manifest.path,
+        manifest.path,
+        package_config.path if linking else "",
+        pubspec.path if linking else "",
+        graph.path if linking else "",
+        recordings.path if linking and recordings else "",
+        json.encode(hook_info.link_hook_packages if linking else {}),
+        json.encode(link_outputs),
+        json.encode(toolchain_args),
+        "true" if release else "false",
+    ]
+    ctx.actions.run_shell(
+        command = """set -eu
+export PATH=/usr/bin:/bin
+"$1" --packages="$2" "$3" "${@:4}"
+""",
+        arguments = [
+            toolchain.dart.path,
+            toolchain.tools_package_config.path,
+        ] + args,
+        inputs = depset(
+            direct = [
+                         ctx.file._asset_hooks,
+                         ctx.file._hooks_capability,
+                         hook_outputs.manifest,
+                         toolchain.tools_package_config,
+                     ] + ([
+                         package_config,
+                         pubspec,
+                         graph,
+                     ] + ([recordings] if recordings else []) if linking else []) +
+                     (hook_outputs.link_inputs.to_list() if linking else []) + link_sources + toolchain_inputs,
+            transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages, toolchain.tools_packages],
+        ),
+        tools = [toolchain.dart],
+        outputs = [manifest] + output_files,
+        mnemonic = "FlutterStandaloneHooks",
+        execution_requirements = {"block-network": "1"},
+    )
+    output_groups = {"native_link_outputs": depset(output_files)}
+    return struct(
+        manifest = manifest,
+        groups = OutputGroupInfo(**output_groups),
+    )
 
 standalone_asset_bundle_rule = rule(
     doc = """Experimental: builds one Target OS's `flutter_assets` tree from declared inputs.
 
 The output matches `flutter_assets` for eligible apps, without running `flutter build bundle`
-or any package hook. Eligible only when `hook_recipe_coverage` covers every hook package at its
-locked version, except for tester bundles. Tester bundles include root dev dependencies, skip the
-hook gate, omit `NativeAssetsManifest.json`; pass the tester shader flags through `shader_args`.
+or any build hook. Every hook package needs a recipe at its locked version. Tester bundles
+include root dev dependencies, skip the hook gate and omit `NativeAssetsManifest.json`;
+pass the tester shader flags through `shader_args`.
 Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
 `transformers:`, and asset keys other than `path`. No stability promise.""",
     implementation = _standalone_asset_bundle_impl,
@@ -178,13 +300,14 @@ Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
         "target_os": attr.string(mandatory = True, doc = "The Target OS the bundle is for; named in eligibility errors."),
         "test_bundle": attr.bool(
             default = False,
-            doc = "Build host-test assets: include dev dependencies, skip hook coverage, and omit the native manifest.",
+            doc = "Build host-test assets: include dev dependencies, skip the hook gate, and omit the native manifest.",
         ),
-        "hook_recipe_coverage": attr.label(
-            allow_single_file = [".json"],
-            doc = """`{"target_os": ..., "packages": {name: version}}`: the hook packages whose Package Recipe
-declares `empty = True` for `target_os`, at the locked version. Unset covers none.""",
+        "hook_outputs": attr.label(
+            providers = [FlutterHookOutputsInfo],
+            doc = "Platform-owned native outputs and manifest recipe.",
         ),
+        "native_recorded_uses": attr.label_list(allow_files = True, doc = "Recorded uses for release link hooks."),
+        "native_release": attr.bool(default = False, doc = "Run link hooks for a release bundle."),
         "_material_font": attr.label(default = "@flutter_sdk//:material_icons_font", allow_single_file = True),
         "_sdk_packages": attr.label_list(
             default = ["@flutter_sdk//:sdk_packages"],
@@ -193,5 +316,8 @@ declares `empty = True` for `target_os`, at the locked version. Unset covers non
         "_shader_includes": attr.label_list(allow_files = True, default = ["@flutter_sdk//:shader_lib"]),
         "_impellerc": attr.label(default = "@flutter_sdk//:impellerc", executable = True, cfg = "exec", allow_single_file = True),
         "_dartvm": attr.label(default = "@flutter_sdk//:dartvm", executable = True, cfg = "exec", allow_single_file = True),
+        "_asset_hooks": attr.label(default = Label("//flutter/private:standalone_native_hooks.dart"), allow_single_file = True),
+        "_hooks_capability": attr.label(default = Label("@flutter_tools//:standalone_native_hooks_capability"), allow_single_file = True),
     },
+    toolchains = ["//flutter/private:flutter_toolchain_type"],
 )

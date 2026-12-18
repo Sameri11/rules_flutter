@@ -1,5 +1,6 @@
 """Plugin native libraries as raw Files, one aggregate per Android ABI."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//flutter:abis.bzl", "ABIS")
 load(":recipe.bzl", "FlutterNativeInfo")
 
@@ -34,7 +35,8 @@ def _flutter_native_files_impl(ctx):
                 abi,
                 sorted(info.libraries),
             ))
-        libs.extend(info.libraries.get(abi, depset()).to_list())
+        if not info.link_inputs or ctx.attr._mode[BuildSettingInfo].value != "release":
+            libs.extend(info.libraries.get(abi, depset()).to_list())
 
     for target in ctx.attr.generated:
         libs.extend(target[DefaultInfo].files.to_list())
@@ -59,6 +61,7 @@ flutter_native_files = rule(
         "slice": attr.string(mandatory = True),
         "deps": attr.label_list(providers = [FlutterNativeInfo]),
         "generated": attr.label_list(allow_files = True),
+        "_mode": attr.label(default = Label("@rules_flutter_core//flutter:mode")),
     },
 )
 

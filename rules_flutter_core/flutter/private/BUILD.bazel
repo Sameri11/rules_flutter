@@ -40,6 +40,7 @@ exports_files(
     [
         "standalone_asset_actions.bzl",
         "standalone_asset_payload.dart",
+        "standalone_native_hooks.dart",
         "check_bundle_pubspec.py",
         "check_path_deps.py",
         "lib_entry.py",

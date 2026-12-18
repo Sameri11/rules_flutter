@@ -1,5 +1,6 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_test")
 load(":integration_test_runner.bzl", "flutter_android_integration_test_kernel", "flutter_android_integration_test_logic_test")
+load(":recipe.bzl", "android_link_toolchain")
 load(":registrant_test.bzl", "registrant_test_suite")
 
 package(default_visibility = ["//visibility:private"])
@@ -110,3 +111,8 @@ flutter_android_integration_test_logic_test(
 )
 
 registrant_test_suite(name = "registrant_test")
+
+android_link_toolchain(
+    name = "android_link_toolchain",
+    visibility = ["//visibility:public"],
+)
