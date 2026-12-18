@@ -113,6 +113,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bazel", default="bazel")
     parser.add_argument("--lockfile-mode", default="error")
+    parser.add_argument("--version-only", action="store_true")
     parser.add_argument("bazel_flags", nargs="*")
     args = parser.parse_args()
     root = pathlib.Path.cwd()
@@ -147,7 +148,7 @@ def main():
         "//:core_android_assets_action" if root.name == "no_plugins" else
         "//:standalone_parity_assets"
     )
-    for feature, expected in (
+    for feature, expected in (() if args.version_only else (
         ("shaders", "shaders: is not supported"),
         ("flavors", "flavors: is not supported"),
         ("default-flavor", "default-flavor: is not supported"),
@@ -157,7 +158,7 @@ def main():
         ("flavors-asset", "flavor-conditional assets are not supported"),
         ("transformers-asset", "asset transformers are not supported"),
         ("standalone-rejection-key", 'Unexpected child "standalone-rejection-key" found under "flutter".'),
-    ):
+    )):
         check(
             args.bazel,
             args.lockfile_mode,

@@ -224,7 +224,7 @@ def _split_native_impl(ctx):
         libraries.extend([
             file
             for file in getattr(ctx.attr.core[FlutterCoreInfo], "native_link_outputs", depset()).to_list()
-            if "/{}/".format(abi) in file.path
+            if "/hooks/native/{}/".format(abi) in file.path
         ])
 
     seen = {}

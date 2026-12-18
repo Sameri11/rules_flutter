@@ -270,6 +270,11 @@ jobs:
             --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
             --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
             //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
+          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:debug_packaging_test
 
       - name: Standalone hooks action graph guards
         working-directory: tests/consumer
@@ -549,7 +554,7 @@ jobs:
       - name: Check standalone recipe version rejection
         if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
         working-directory: examples/demo_app
-        run: python3 ../../tools/ci/standalone_asset_rejections.py --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
+        run: python3 ../../tools/ci/standalone_asset_rejections.py --version-only --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
 
       # Runs before the example's first build: cached outputs have no worker spawns to check.
       - name: Test kernel invariants

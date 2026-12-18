@@ -72,7 +72,7 @@ FlutterCoreInfo = provider(
         "lib": "str: the app's lib/ prefix in the execroot; an entrypoint under it compiles as package:, under its own name.",
         "mode_free_assets": "File: the mode-free neutral asset tree for the selected platform configuration.",
         "workspace_path": "str: workspace member path, or empty for root semantics.",
-        "native_link_outputs": "Linked native outputs for the selected platform.",
+        "native_link_outputs": "depset of File: linked native outputs for the selected platform.",
     },
 )
 

@@ -22,6 +22,21 @@ flutter_android_app(
 )
 
 sh_test(
+    name = "debug_packaging_test",
+    srcs = ["check_symbols.sh"],
+    args = [
+        "$(rootpath check_symbols.py)",
+        "$(rootpath :apk_unsigned.apk)",
+        "--debug",
+    ],
+    data = [
+        "check_symbols.py",
+        ":apk_unsigned.apk",
+    ],
+    tags = ["manual"],
+)
+
+sh_test(
     name = "alpha_symbols_test",
     srcs = ["check_symbols.sh"],
     args = [

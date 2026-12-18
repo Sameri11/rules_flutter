@@ -63,13 +63,15 @@ with zipfile.ZipFile(apk) as archive:
             entry.removeprefix(f"lib/{abi}/")
             for entry in archive.namelist()
             if entry.startswith(f"lib/{abi}/") and entry.endswith(".so")
-        } - {"libapp.so", "libflutter.so"}
+        } - {"libapp.so", "libflutter.so", "libVkLayer_khronos_validation.so"}
         if packaged != names:
             raise AssertionError(f"{abi}: manifest libraries {names} differ from APK libraries {packaged}")
         library = archive.read(f"lib/{abi}/liblink_fixture.so")
         actual_machine = struct.unpack_from("<H", library, 18)[0]
         if actual_machine != machine:
             raise AssertionError(f"{abi}: expected e_machine {machine}, got {actual_machine}")
+        if sys.argv[2] == "--debug":
+            continue
         actual = exported_dynamic_symbols(library)
         if actual != expected:
             raise AssertionError(

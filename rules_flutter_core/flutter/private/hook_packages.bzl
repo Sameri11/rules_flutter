@@ -9,8 +9,9 @@ The manifest JSON contains `target_os`, `slices` (`slice id` to opaque
 `code_config` JSON), and `packages` (package name to version plus either
 `empty: true` or `assets` with id, file and `link_mode` (`static` or
 `dynamic_bundled`). A routed package also has `link_to`, per-slice
-`link_inputs` and `debug_assets` for the unlinked form. `link_outputs` maps slice ids and asset ids to file names, so
-analysis can declare files without reading the generated manifest.""",
+`link_inputs` and `debug_assets` for the unlinked form. `link_outputs` maps
+slice ids and asset ids to file names, so analysis can declare files without
+reading the generated manifest.""",
     fields = {
         "target_os": "Target OS represented by the manifest.",
         "manifest": "Recipe manifest for this Target OS.",

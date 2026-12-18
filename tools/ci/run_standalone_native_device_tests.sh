@@ -25,9 +25,18 @@ run_link_fixture() {
   bazel build -c opt --@rules_flutter_core//flutter:mode=release \
     --lockfile_mode="$mode" --android_platforms=@rules_android//:x86_64 \
     //standalone_link:apk || return
+  local outputs apk
+  outputs="$(bazel cquery -c opt --@rules_flutter_core//flutter:mode=release \
+    --lockfile_mode="$mode" --android_platforms=@rules_android//:x86_64 \
+    --output=files //standalone_link:apk)" || return
+  apk="$(printf '%s\n' "$outputs" | awk -F/ '$NF == "apk.apk"')"
+  if [ "$(printf '%s\n' "$apk" | awk 'NF { count++ } END { print count+0 }')" -ne 1 ]; then
+    echo "expected exactly one signed apk.apk output" >&2
+    return 1
+  fi
   adb logcat -c || return
-  adb install -r bazel-bin/standalone_link/apk_unsigned.apk || return
+  adb install -r "$apk" || return
   adb shell monkey -p com.example.standalone_link 1 || return
-  timeout 60 bash -c 'until adb logcat -d | grep -q STANDALONE_LINK_ALPHA=; do sleep 1; done'
+  timeout 60 bash -c 'until adb logcat -d | grep -q "STANDALONE_LINK_ALPHA=1$"; do sleep 1; done'
 }
 run_test standalone_link_alpha run_link_fixture
