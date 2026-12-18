@@ -69,7 +69,6 @@ android_link_toolchain = rule(
 # different paths, so one entry covering both would have to be split later.
 PLATFORMS = ["android", "ios"]
 
-# Match flutter_tools build_apk.dart's default AOT target order.
 _ANDROID_HOOK_SLICE_ORDER = ["armeabi-v7a", "arm64-v8a", "x86_64"]
 
 FlutterNativeInfo = provider(

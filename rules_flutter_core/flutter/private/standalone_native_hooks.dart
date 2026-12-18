@@ -169,7 +169,6 @@ Future<void> main(List<String> args) async {
       final linked = await runner!.link(
         extensions: [extension],
         buildResult: buildResult,
-        // The replacement requires entry points and compiler data unavailable here.
         // ignore: deprecated_member_use
         resourceIdentifiers: recordedUses,
       );
