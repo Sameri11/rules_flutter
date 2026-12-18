@@ -58,7 +58,8 @@ def _platform_surface(action):
         elif stripped.startswith(("Inputs:", "Outputs:", "Environment Variables:")):
             in_command = False
         if line == lines[0] or stripped.startswith(("Mnemonic:", "Configuration:", "ActionKey:")) or in_command:
-            surface.append(line)
+            if not _is_dart_toolchain_input(stripped.rstrip(" \\").strip("'\"")):
+                surface.append(line)
     return "\n".join(surface)
 
 
@@ -141,10 +142,10 @@ def main():
     count = check(result.stdout, result.returncode, args.target, args.count, args.manifest_only)
     if args.no_platform_terms:
         actions = result.stdout.split("action '")[1:]
-        if not any(action.startswith("FlutterStandalonePayload ") for action in actions):
+        if not any(re.search(r"^\s*Mnemonic:\s*FlutterStandalonePayload\s*$", action, re.MULTILINE) for action in actions):
             raise GuardError("{} has no FlutterStandalonePayload action".format(args.target))
         for action in actions:
-            if not action.startswith(("FlutterStandaloneHooks ", "FlutterStandalonePayload ")):
+            if not re.search(r"^\s*Mnemonic:\s*FlutterStandalone(?:Hooks|Payload)\s*$", action, re.MULTILINE):
                 continue
             match = re.search(r"\b(?:android|arm64|armeabi|x86_64|ndk|abi)\b", _platform_surface(action), re.IGNORECASE)
             if match:
