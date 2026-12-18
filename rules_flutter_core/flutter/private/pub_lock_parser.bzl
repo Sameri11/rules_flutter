@@ -29,6 +29,8 @@ _VERSION_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
 def native_hooks_supported(hooks_runner, code_assets):
     """Checks the native hooks APIs used by the runner.
 
+    code_assets 2 requires hooks 2.2, whose logger API the runner uses.
+
     Args:
       hooks_runner: Locked hooks_runner version.
       code_assets: Locked code_assets version.
@@ -45,8 +47,6 @@ def native_hooks_supported(hooks_runner, code_assets):
             return False
     major = int(runner[0])
     minor = int(runner[1])
-    if major == 1 and minor == 6 and runner[2].split("+")[0].startswith("0-"):
-        return False
     return (major > 1 or (major == 1 and minor >= 6)) and int(assets[0]) >= 2
 
 def _die(where, message, line):

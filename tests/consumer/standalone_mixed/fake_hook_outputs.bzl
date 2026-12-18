@@ -9,6 +9,7 @@ def _fake_hook_outputs_impl(ctx):
         FlutterHookOutputsInfo(
             target_os = "fake",
             manifest = manifest,
+            supplied_packages = [],
             link_inputs = depset(ctx.files.link_inputs),
             link_outputs = {},
             link_toolchain = None,

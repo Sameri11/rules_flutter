@@ -628,7 +628,7 @@ def _pub_hub_impl(rctx):
         if native_hooks_supported(hooks_runner, code_assets):
             hooks_command = "touch $@"
         else:
-            hooks_command = "echo 'Standalone native build hooks need Flutter 3.50 or newer; use the default asset path for this app. Found hooks_runner {} and code_assets {}.' >&2; exit 1".format(hooks_runner, code_assets)
+            hooks_command = "echo 'Native assets on the standalone asset path need Flutter 3.50 or newer (found hooks_runner {} and code_assets {}). Upgrade Flutter or set experimental_standalone_assets = False.' >&2; exit 1".format(hooks_runner, code_assets)
         generator_targets = """genrule(
     name = "standalone_native_hooks_capability",
     outs = ["standalone_native_hooks_capability.ok"],

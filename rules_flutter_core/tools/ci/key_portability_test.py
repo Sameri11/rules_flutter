@@ -1366,7 +1366,7 @@ class Checker:
             command = _keyword_string(hooks_action, "command") or ""
             if "toolchain.dart.path" not in arguments:
                 self.fail("V", "the standalone native hooks action must use provisioned Dart")
-            for item in ("hook_outputs.manifest", "ctx.file._asset_hooks", "toolchain.dart_sdk_files", "toolchain.tools_packages"):
+            for item in ("hook_outputs.manifest", "ctx.file._asset_hooks", "ctx.file._hooks_capability", "toolchain.dart_sdk_files", "toolchain.tools_packages"):
                 if item not in inputs:
                     self.fail("V", "the standalone native hooks action must declare {}".format(item))
             if "export PATH=/usr/bin:/bin" not in command:

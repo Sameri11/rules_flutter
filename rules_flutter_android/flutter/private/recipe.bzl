@@ -331,6 +331,7 @@ def _flutter_hook_outputs_impl(ctx):
         FlutterHookOutputsInfo(
             target_os = ctx.attr.target_os,
             manifest = output,
+            supplied_packages = [name for name, package in packages.items() if not package.get("empty", False)],
             link_inputs = depset(link_inputs),
             link_outputs = link_outputs,
             link_toolchain = link_toolchain,

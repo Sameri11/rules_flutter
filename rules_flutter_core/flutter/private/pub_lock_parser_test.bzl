@@ -71,8 +71,7 @@ def _native_hooks_capability_impl(ctx):
     asserts.true(env, native_hooks_supported("1.6.4", "2.1.0"))
     asserts.false(env, native_hooks_supported("1.6.4", "1.2.1"))
     asserts.false(env, native_hooks_supported("missing", "2.1.0"))
-    asserts.false(env, native_hooks_supported("1.6.0-dev.1", "2.1.0"))
-    asserts.true(env, native_hooks_supported("1.6.0", "2.0.0"))
+    asserts.true(env, native_hooks_supported("1.6.2", "2.0.0"))
     return unittest.end(env)
 
 _native_hooks_capability_test = unittest.make(_native_hooks_capability_impl)

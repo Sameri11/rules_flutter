@@ -1,6 +1,6 @@
 """Declared standalone asset-generation inputs and actions."""
 
-load(":hook_packages.bzl", "FlutterHookOutputsInfo", "FlutterHookPackagesInfo")
+load(":hook_packages.bzl", "FlutterHookOutputsInfo", "FlutterHookPackagesInfo", "native_hooks_required")
 load(":pubspec.bzl", "FlutterPubspecInfo")
 
 visibility(["//flutter", "//flutter:__subpackages__"])
@@ -109,7 +109,12 @@ def _standalone_asset_bundle_impl(ctx):
             fail("{}: hook_outputs has no provider for Target OS {}".format(ctx.label, ctx.attr.target_os))
     native_hooks = None
     if hook_outputs != None:
-        native_hooks = _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_config_input, graph)
+        if native_hooks_required(hook_info.hook_packages, hook_outputs.supplied_packages):
+            native_hooks = _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_config_input, graph)
+        else:
+            manifest = ctx.actions.declare_file(ctx.label.name + "/hooks/NativeAssetsManifest.json")
+            ctx.actions.write(manifest, "{\"format-version\":[1,0,0],\"native-assets\":{}}")
+            native_hooks = struct(manifest = manifest, groups = OutputGroupInfo(native_link_outputs = depset()))
         args.add("--native-assets-manifest", native_hooks.manifest)
         args.add("--hook-outputs-manifest", hook_outputs.manifest)
     args.add("--material-font", font)
@@ -299,7 +304,7 @@ Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
         ),
         "hook_outputs": attr.label(
             providers = [FlutterHookOutputsInfo],
-            doc = "Platform-owned native outputs and manifest recipe. Native hooks require Flutter 3.50 or newer.",
+            doc = "Platform-owned native outputs and manifest recipe.",
         ),
         "native_recorded_uses": attr.label_list(allow_files = True, doc = "Recorded uses for release link hooks."),
         "native_release": attr.bool(default = False, doc = "Run link hooks for a release bundle."),

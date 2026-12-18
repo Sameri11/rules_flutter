@@ -15,11 +15,24 @@ reading the generated manifest.""",
     fields = {
         "target_os": "Target OS represented by the manifest.",
         "manifest": "Recipe manifest for this Target OS.",
+        "supplied_packages": "Package names whose recipes supply native outputs.",
         "link_inputs": "Native files consumed by link hooks.",
         "link_outputs": "Expected dynamic output filenames keyed by slice id and asset id.",
         "link_toolchain": "Platform-provided link toolchain inputs.",
     },
 )
+
+def native_hooks_required(hook_packages, supplied_packages):
+    """Checks whether a hook package supplies native outputs.
+
+    Args:
+      hook_packages: Hook package names and locked versions.
+      supplied_packages: Names of packages supplying native outputs.
+
+    Returns:
+      True if a hook package supplies native outputs.
+    """
+    return any([name in hook_packages for name in supplied_packages])
 
 FlutterHookPackagesInfo = provider(
     doc = "Production package identities and directories for staged native build hooks.",

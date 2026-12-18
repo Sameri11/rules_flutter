@@ -354,7 +354,8 @@ def flutter_core(
         experimental, with no stability promise.
       hook_outputs: with `experimental_standalone_assets`, a dict from platform
         name to a `FlutterHookOutputsInfo` target. A platform without an entry
-        supplies no native outputs. Must be unset when the option is off.
+        supplies no native outputs. Supplied native assets require Flutter 3.50 or newer.
+        Must be unset when the option is off.
       **kwargs: visibility and tags passed to declared targets.
     """
     if srcs == None:
