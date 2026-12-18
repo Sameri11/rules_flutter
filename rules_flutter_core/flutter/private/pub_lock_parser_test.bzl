@@ -8,7 +8,7 @@ shapes instead of producing a repository that fetches unverified content.
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load(":dart_registrant.bzl", "render_dart_registrant")
 load(":pub_lock.bzl", "execroot_package_segments")
-load(":pub_lock_parser.bzl", "git_package_path_segments", "language_version", "pubspec_dart_plugins", "pubspec_dependencies", "pubspec_flutter_plugins", "resolve_lock")
+load(":pub_lock_parser.bzl", "git_package_path_segments", "language_version", "native_hooks_supported", "pubspec_dart_plugins", "pubspec_dependencies", "pubspec_flutter_plugins", "resolve_lock")
 
 visibility(["//flutter"])
 
@@ -64,6 +64,18 @@ _GIT = _lock("""  dep:
     source: git
     version: "1.0.0"
 """)
+
+def _native_hooks_capability_impl(ctx):
+    env = unittest.begin(ctx)
+    asserts.false(env, native_hooks_supported("1.5.0", "1.2.1"))
+    asserts.true(env, native_hooks_supported("1.6.4", "2.1.0"))
+    asserts.false(env, native_hooks_supported("1.6.4", "1.2.1"))
+    asserts.false(env, native_hooks_supported("missing", "2.1.0"))
+    asserts.false(env, native_hooks_supported("1.6.0-dev.1", "2.1.0"))
+    asserts.true(env, native_hooks_supported("1.6.0", "2.0.0"))
+    return unittest.end(env)
+
+_native_hooks_capability_test = unittest.make(_native_hooks_capability_impl)
 
 def _classifies_each_source_impl(ctx):
     env = unittest.begin(ctx)
@@ -235,6 +247,7 @@ def pub_lock_parser_test_suite(name):
         _empty_lock_test,
         _pubspec_readers_test,
         _execroot_package_segments_test,
+        _native_hooks_capability_test,
     )
     tests = [name + "_reads"]
     for case, lock, message in [

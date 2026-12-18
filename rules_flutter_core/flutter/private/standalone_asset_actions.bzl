@@ -236,6 +236,7 @@ export PATH=/usr/bin:/bin
         inputs = depset(
             direct = [
                          ctx.file._asset_hooks,
+                         ctx.file._hooks_capability,
                          hook_outputs.manifest,
                          toolchain.tools_package_config,
                      ] + ([
@@ -298,7 +299,7 @@ Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
         ),
         "hook_outputs": attr.label(
             providers = [FlutterHookOutputsInfo],
-            doc = "Platform-owned native outputs and manifest recipe.",
+            doc = "Platform-owned native outputs and manifest recipe. Native hooks require Flutter 3.50 or newer.",
         ),
         "native_recorded_uses": attr.label_list(allow_files = True, doc = "Recorded uses for release link hooks."),
         "native_release": attr.bool(default = False, doc = "Run link hooks for a release bundle."),
@@ -311,6 +312,7 @@ Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
         "_impellerc": attr.label(default = "@flutter_sdk//:impellerc", executable = True, cfg = "exec", allow_single_file = True),
         "_dartvm": attr.label(default = "@flutter_sdk//:dartvm", executable = True, cfg = "exec", allow_single_file = True),
         "_asset_hooks": attr.label(default = Label("//flutter/private:standalone_native_hooks.dart"), allow_single_file = True),
+        "_hooks_capability": attr.label(default = Label("@flutter_tools//:standalone_native_hooks_capability"), allow_single_file = True),
     },
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )

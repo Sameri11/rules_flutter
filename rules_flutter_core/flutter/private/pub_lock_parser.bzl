@@ -26,6 +26,29 @@ _LOWER_HEX = "0123456789abcdef"
 _NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 _VERSION_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.+-"
 
+def native_hooks_supported(hooks_runner, code_assets):
+    """Checks the native hooks APIs used by the runner.
+
+    Args:
+      hooks_runner: Locked hooks_runner version.
+      code_assets: Locked code_assets version.
+
+    Returns:
+      True if both versions support the runner.
+    """
+    runner = hooks_runner.split(".")
+    assets = code_assets.split(".")
+    if len(runner) < 3 or not assets or not runner[0] or not runner[1] or not assets[0]:
+        return False
+    for part in [runner[0], runner[1], assets[0]]:
+        if not all([c in "0123456789" for c in part.elems()]):
+            return False
+    major = int(runner[0])
+    minor = int(runner[1])
+    if major == 1 and minor == 6 and runner[2].split("+")[0].startswith("0-"):
+        return False
+    return (major > 1 or (major == 1 and minor >= 6)) and int(assets[0]) >= 2
+
 def _die(where, message, line):
     fail("{}: {}: {}".format(where, message, repr(line)))
 

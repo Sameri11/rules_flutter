@@ -32,7 +32,7 @@ submodules. The generated package repositories are named `<hub>-<package>`.
 """
 
 load(":dart_registrant.bzl", "render_dart_registrant")
-load(":pub_lock_parser.bzl", "git_package_path_segments", "language_version", "pubspec_dart_plugins", "pubspec_dependencies", "pubspec_flutter_plugins", "pubspec_version", "pubspec_workspace", "resolve_lock")
+load(":pub_lock_parser.bzl", "git_package_path_segments", "language_version", "native_hooks_supported", "pubspec_dart_plugins", "pubspec_dependencies", "pubspec_flutter_plugins", "pubspec_version", "pubspec_workspace", "resolve_lock")
 load(":sdk_packages.bzl", "sdk_package_root")
 
 def _pub_git_impl(rctx):
@@ -622,6 +622,19 @@ def _pub_hub_impl(rctx):
     all_srcs = ['"@@{}//:all"'.format(repo_of[n]) for n in package_names] + ['"package_graph.json"']
     generator_targets = ""
     if rctx.attr.lock_name == "flutter_tools":
+        versions = {p["name"]: p["version"] for p in lock["hosted"] + lock["git"] + lock["sdk"] + lock["path"]}
+        hooks_runner = versions.get("hooks_runner", "missing")
+        code_assets = versions.get("code_assets", "missing")
+        if native_hooks_supported(hooks_runner, code_assets):
+            hooks_command = "touch $@"
+        else:
+            hooks_command = "echo 'Standalone native build hooks need Flutter 3.50 or newer; use the default asset path for this app. Found hooks_runner {} and code_assets {}.' >&2; exit 1".format(hooks_runner, code_assets)
+        generator_targets = """genrule(
+    name = "standalone_native_hooks_capability",
+    outs = ["standalone_native_hooks_capability.ok"],
+    cmd = {cmd},
+)
+""".format(cmd = repr(hooks_command))
         closure = {}
         pending = ["yaml", "path"]
         missing = []
@@ -639,7 +652,7 @@ def _pub_hub_impl(rctx):
                     queued[dependency] = True
                     pending.append(dependency)
         if missing:
-            generator_targets = """genrule(
+            generator_targets += """genrule(
     name = "standalone_generator",
     outs = ["standalone_generator.missing"],
     cmd = {cmd},
@@ -665,7 +678,7 @@ def _pub_hub_impl(rctx):
 
             # buildifier: disable=canonical-repository
             generator_srcs = ['"@@{}//:lib"'.format(repo_of[name]) for name in generator_names]
-            generator_targets = """filegroup(
+            generator_targets += """filegroup(
     name = "standalone_generator",
     srcs = ["standalone_generator.packages.json", {}],
 )
