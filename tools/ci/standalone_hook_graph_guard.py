@@ -67,7 +67,9 @@ def check(output, returncode, target, expected_count, manifest_only=False):
     if returncode:
         raise GuardError("aquery failed for {} with status {}: {}".format(target, returncode, output.strip()))
     actions = _actions(output)
-    if not actions:
+    if not output.strip():
+        raise GuardError("aquery returned no actions for {}".format(target))
+    if not actions and expected_count:
         raise GuardError("aquery returned no FlutterStandaloneHooks actions for {}".format(target))
     if len(actions) != expected_count:
         raise GuardError("{} has {} FlutterStandaloneHooks actions; expected {}".format(target, len(actions), expected_count))
@@ -103,6 +105,14 @@ def selftest():
             pass
         else:
             raise GuardError("guard accepted {}".format(label))
+    payload = "action 'FlutterStandalonePayload //empty'\n  Mnemonic: FlutterStandalonePayload\n"
+    check(payload, 0, "empty", 0)
+    try:
+        check(valid + payload, 0, "empty", 0)
+    except GuardError:
+        pass
+    else:
+        raise GuardError("guard accepted a hooks action for an empty recipe")
     fake_action = "action 'FlutterStandaloneHooks //fake'\n  Inputs: [native_outputs.json]\n  Command Line: --target-os=fake\n  Outputs:\n    assets.zip\n"
     if re.search(r"\b(?:android|arm64|armeabi|x86_64|ndk|abi)\b", _platform_surface(fake_action), re.IGNORECASE):
         raise GuardError("fake-platform guard rejected a neutral action")
@@ -129,7 +139,7 @@ def main():
         return
     if not args.target:
         parser.error("--target is required unless --selftest is used")
-    mnemonic = "FlutterStandalone(Hooks|Payload)" if args.no_platform_terms else "FlutterStandaloneHooks"
+    mnemonic = "FlutterStandalone(Hooks|Payload)" if args.no_platform_terms or args.count == 0 else "FlutterStandaloneHooks"
     expression = "mnemonic('{}', deps({}))".format(mnemonic, args.target)
     result = subprocess.run(
         [args.bazel, "aquery", expression, "--output=text", "--include_artifacts", *bazel_args],
@@ -140,10 +150,11 @@ def main():
     if result.returncode:
         raise GuardError("aquery failed for {} with status {}: {}".format(args.target, result.returncode, result.stderr.strip()))
     count = check(result.stdout, result.returncode, args.target, args.count, args.manifest_only)
-    if args.no_platform_terms:
+    if args.no_platform_terms or args.count == 0:
         actions = result.stdout.split("action '")[1:]
         if not any(re.search(r"^\s*Mnemonic:\s*FlutterStandalonePayload\s*$", action, re.MULTILINE) for action in actions):
             raise GuardError("{} has no FlutterStandalonePayload action".format(args.target))
+    if args.no_platform_terms:
         for action in actions:
             if not re.search(r"^\s*Mnemonic:\s*FlutterStandalone(?:Hooks|Payload)\s*$", action, re.MULTILINE):
                 continue

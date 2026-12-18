@@ -19,7 +19,7 @@ done
 diff -r "$fake" "$hand_written" >/dev/null || fail "the hand-written fake bundle differs from the core's"
 
 neutral_files() {
-  (cd "$1" && find -L . -type f ! -path './shaders/*' | LC_ALL=C sort)
+  (cd "$1" && find -L . -type f ! -path './shaders/*' ! -name NativeAssetsManifest.json | LC_ALL=C sort)
 }
 [[ "$(neutral_files "$android")" == "$(neutral_files "$fake")" ]] || fail "the platform-neutral file sets differ"
 while IFS= read -r relative; do
@@ -31,7 +31,8 @@ fake_manifest="$(find "$fake" -path '*/flutter_assets/NativeAssetsManifest.json'
 [[ -n "$android_manifest" ]] || fail "android manifest is missing"
 [[ -n "$fake_manifest" ]] || fail "fake manifest is missing"
 grep -q '"native-assets":{}' "$android_manifest" || fail "android manifest unexpectedly contains native assets"
-grep -q '"native-assets":{}' "$fake_manifest" || fail "fake manifest unexpectedly contains native assets"
+grep -q 'package:hook_package/fake.dart' "$fake_manifest" || fail "fake manifest is missing its native asset"
+grep -q 'libfake.so' "$fake_manifest" || fail "fake manifest is missing its native library"
 [[ -f "$android/shaders/stretch_effect.frag" ]] || fail "android is missing its stretch_effect shader"
 [[ ! -e "$fake/shaders/stretch_effect.frag" ]] || fail "the fake bundle compiled a shader its descriptor does not list"
 for tree in "$android" "$fake"; do
