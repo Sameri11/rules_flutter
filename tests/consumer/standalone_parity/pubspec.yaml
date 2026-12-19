@@ -22,6 +22,12 @@ flutter:
   assets:
     - assets/my file é.png
     - images/
+    - path: assets/android.txt
+      platforms: [android]
+    - path: assets/ios.txt
+      platforms: [ios]
   shaders:
     - shaders/app.frag
     - shaders/retry.frag
+    - path: shaders/ios.frag
+      platforms: [ios]

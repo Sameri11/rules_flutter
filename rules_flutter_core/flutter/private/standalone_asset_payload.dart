@@ -13,7 +13,6 @@ const _rejectedFeatures = {
   'default-flavor': 'default-flavor:',
   'deferred-components': 'deferred-components:',
   'transformers': 'transformers:',
-  'asset:platforms': 'platform-conditional assets',
   'asset:flavors': 'flavor-conditional assets',
   'asset:transformers': 'asset transformers',
 };
@@ -533,12 +532,13 @@ class _Bundle {
           throw FormatException('${pubspec.path}: ${feature.value} is not supported by standalone assets');
         }
       }
-      final assets = flutter['assets'];
-      if (assets is List) {
-        for (final asset in assets) {
+      for (final section in ['assets', 'shaders']) {
+        final entries = flutter[section];
+        if (entries is! List) continue;
+        for (final asset in entries) {
           if (asset is! Map) continue;
           for (final key in asset.keys) {
-            if (key == 'path') continue;
+            if (key == 'path' || key == 'platforms') continue;
             final feature = _rejectedFeatures['asset:$key'] ?? 'asset option $key';
             throw FormatException(
               '${pubspec.path}: $feature are not supported by standalone assets',
@@ -580,6 +580,7 @@ class _Bundle {
   void _readAssets(File pubspec, Map<String, dynamic> flutter, List<_FontFamily> families, String? packageName) {
     for (final entry in (flutter['assets'] as List?) ?? const []) {
       if (entry is Map && entry.isEmpty) continue;
+      if (!_matchesPlatform(entry)) continue;
       final uri = _checkAssetUri(
         entry is String ? Uri.parse(entry) : Uri(pathSegments: ((entry as Map)['path'] as String).split('/')),
         pubspec,
@@ -591,6 +592,7 @@ class _Bundle {
       }
     }
     for (final entry in (flutter['shaders'] as List?) ?? const []) {
+      if (!_matchesPlatform(entry)) continue;
       final path = entry is String ? entry : (entry as Map)['path'] as String;
       final asset = _resolveAsset(pubspec, _parseAssetUri(path, pubspec), packageName);
       if (!inputs.isFile(asset.file)) {
@@ -612,6 +614,12 @@ class _Bundle {
         assets[entry] = [entry];
       }
     }
+  }
+
+  bool _matchesPlatform(Object? entry) {
+    if (entry is! Map || options['target-os'] == 'tester') return true;
+    final platforms = (entry['platforms'] as List?) ?? const [];
+    return platforms.isEmpty || platforms.contains(options['target-os']);
   }
 
   /// The `lib` directory `packages/<name>/...` asset paths resolve against.
