@@ -117,6 +117,9 @@ def _standalone_asset_bundle_impl(ctx):
             native_hooks = struct(manifest = manifest, groups = OutputGroupInfo(native_link_outputs = depset()))
         args.add("--native-assets-manifest", native_hooks.manifest)
         args.add("--hook-outputs-manifest", hook_outputs.manifest)
+    args.add("--impellerc", impellerc)
+    args.add("--shader-lib", shader_lib)
+    args.add("--shader-args", "\n".join(ctx.attr.shader_args))
     args.add("--material-font", font)
     args.add("--out", out.path)
     shaders = []
@@ -138,7 +141,7 @@ def _standalone_asset_bundle_impl(ctx):
         shaders.append(compiled)
         args.add("--shader", compiled)
     inputs = depset(
-        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + ([native_hooks.manifest, hook_outputs.manifest] if native_hooks != None else []) + ctx.files._sdk_packages,
+        direct = [payload_kernel, pubspec, package_config_input, graph, font] + shaders + shader_includes + ([native_hooks.manifest, hook_outputs.manifest] if native_hooks != None else []) + ctx.files._sdk_packages,
         transitive = [depset(ctx.files.assets + ctx.files.pub_srcs + ctx.files.path_deps)],
     )
     input_list = ctx.actions.args()
@@ -149,6 +152,7 @@ def _standalone_asset_bundle_impl(ctx):
         executable = ctx.executable._dartvm,
         arguments = [args, input_list],
         inputs = inputs,
+        tools = [impellerc],
         outputs = [out],
         mnemonic = "FlutterStandalonePayload",
         progress_message = "Generating Flutter assets %{label}",
@@ -270,8 +274,8 @@ The output matches `flutter_assets` for eligible apps, without running `flutter 
 or any build hook. Every hook package needs a recipe at its locked version. Tester bundles
 include root dev dependencies, skip the hook gate and omit `NativeAssetsManifest.json`;
 pass the tester shader flags through `shader_args`.
-Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
-`transformers:`, and asset keys other than `path`. No stability promise.""",
+Rejects `flavors:`, `default-flavor:`, `deferred-components:`,
+`transformers:`, and asset keys other than `path` and `platforms`. No stability promise.""",
     implementation = _standalone_asset_bundle_impl,
     attrs = {
         "payload_kernel": attr.label(

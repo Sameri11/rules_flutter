@@ -9,12 +9,10 @@ final _licenseSeparator = '\n${List<String>.filled(80, '-').join()}\n';
 const _zlibDictionary = 'copyrightsoftwaretothisinandorofthe';
 final _scaleDirectory = RegExp(r'/?(\d+(\.\d*)?)x$');
 const _rejectedFeatures = {
-  'shaders': 'shaders:',
   'flavors': 'flavors:',
   'default-flavor': 'default-flavor:',
   'deferred-components': 'deferred-components:',
   'transformers': 'transformers:',
-  'asset:platforms': 'platform-conditional assets',
   'asset:flavors': 'flavor-conditional assets',
   'asset:transformers': 'asset transformers',
 };
@@ -120,7 +118,7 @@ void _validateFlutter(Map<Object?, Object?> yaml, List<String> errors) {
         if (yamlValue is! bool) {
           errors.add('Expected "$yamlKey" to be a bool, but got $yamlValue (${yamlValue.runtimeType}).');
         }
-      case 'assets':
+      case 'assets' || 'shaders':
         errors.addAll(_assetErrors(yamlValue));
       case 'fonts':
         if (yamlValue is! List) {
@@ -504,12 +502,13 @@ class _Bundle {
           throw FormatException('${pubspec.path}: ${feature.value} is not supported by standalone assets');
         }
       }
-      final assets = flutter['assets'];
-      if (assets is List) {
-        for (final asset in assets) {
+      for (final section in ['assets', 'shaders']) {
+        final entries = flutter[section];
+        if (entries is! List) continue;
+        for (final asset in entries) {
           if (asset is! Map) continue;
           for (final key in asset.keys) {
-            if (key == 'path') continue;
+            if (key == 'path' || key == 'platforms') continue;
             final feature = _rejectedFeatures['asset:$key'] ?? 'asset option $key';
             throw FormatException(
               '${pubspec.path}: $feature are not supported by standalone assets',
@@ -551,6 +550,7 @@ class _Bundle {
   void _readAssets(File pubspec, Map<String, dynamic> flutter, List<_FontFamily> families, String? packageName) {
     for (final entry in (flutter['assets'] as List?) ?? const []) {
       if (entry is Map && entry.isEmpty) continue;
+      if (!_matchesPlatform(entry)) continue;
       final uri = _checkAssetUri(
         entry is String ? Uri.parse(entry) : Uri(pathSegments: ((entry as Map)['path'] as String).split('/')),
         pubspec,
@@ -560,6 +560,39 @@ class _Bundle {
       } else {
         _addAsset(pubspec, _resolveAsset(pubspec, uri, packageName));
       }
+    }
+    for (final entry in (flutter['shaders'] as List?) ?? const []) {
+      if (!_matchesPlatform(entry)) continue;
+      final path = entry is String ? entry : (entry as Map)['path'] as String;
+      final asset = _resolveAsset(pubspec, _parseAssetUri(path, pubspec), packageName);
+      if (!inputs.isFile(asset.file)) {
+        throw FormatException('${pubspec.path}: shader $path does not exist');
+      }
+      final key = asset.entryUri.path;
+      if (written.add(key)) {
+        final target = File(p.joinAll([output.path, ...key.split('/')]));
+        target.parent.createSync(recursive: true);
+        final flags = options['shader-args']!.split('\n').where((s) => s.isNotEmpty).toList();
+        ProcessResult compile(List<String> targets) => Process.runSync(options['impellerc']!, [
+          ...targets, '--iplr', '--sl=${target.path}', '--spirv=${target.path}.spirv',
+          '--input=${asset.file}', '--input-type=frag', '--include=${p.dirname(asset.file)}',
+          '--include=${options['shader-lib']}',
+        ]);
+        var result = compile(flags);
+        if (result.exitCode != 0 && flags.length > 1 && flags.contains('--sksl')) {
+          final retry = compile(flags.where((flag) => flag != '--sksl').toList());
+          if (retry.exitCode == 0) {
+            stderr.writeln('warning: Shader `${asset.file}` is incompatible with SkSL. This shader will not load when running with the Skia backend.');
+            stderr.writeln('impellerc failure: ${result.stderr}');
+          } else {
+            result = retry;
+          }
+          if (retry.exitCode == 0) result = retry;
+        }
+        if (result.exitCode != 0) throw FormatException('impellerc failure: ${result.stderr}');
+        File('${target.path}.spirv').deleteSync();
+      }
+      assets[key] = [key];
     }
     for (final (_, files) in families) {
       for (final (path, _, _) in files) {
@@ -573,6 +606,12 @@ class _Bundle {
         assets[entry] = [entry];
       }
     }
+  }
+
+  bool _matchesPlatform(Object? entry) {
+    if (entry is! Map || options['target-os'] == 'tester') return true;
+    final platforms = (entry['platforms'] as List?) ?? const [];
+    return platforms.isEmpty || platforms.contains(options['target-os']);
   }
 
   /// The `lib` directory `packages/<name>/...` asset paths resolve against.
@@ -788,7 +827,7 @@ Uint8List _encodeMessageCodec(Object? value) {
 }
 
 (Map<String, String>, List<String>, _Inputs) _arguments(List<String> args) {
-  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out'];
+  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out', 'impellerc', 'shader-lib', 'shader-args'];
   const optional = ['hook-outputs-manifest', 'native-assets-manifest', 'test-bundle'];
   final result = <String, String>{};
   final shaders = <String>[];
