@@ -1,0 +1,48 @@
+name: macOS action key comparison
+on:
+  push:
+    branches: [prototype/mac-cache-keys]
+permissions:
+  contents: read
+jobs:
+  keys:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
+    env:
+      BAZELISK_VERSION: v1.29.0
+      BAZELISK_SHA256_DARWIN_ARM64: cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409
+      FLUTTER_VERSION: 3.50.1
+      FLUTTER_SHA256_DARWIN_ARM64: 872883d49965e0cc1d8e477d2d87f2f45930d13f94b34889e53783586f04c715
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_DARWIN_ARM64 }}
+      - name: Compare asset trees and record execution
+        working-directory: examples/pub_plugins
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/bazel-log" <<'EOF'
+          #!/bin/bash
+          if [[ "$1" == build ]]; then
+            exec bazel "$@" --execution_log_json_file="$EXECUTION_LOG" --remote_cache= --disk_cache=
+          fi
+          exec bazel "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/bazel-log"
+          export EXECUTION_LOG="$RUNNER_TEMP/apk.json"
+          python3 ../../tools/ci/standalone_assets_parity.py --bazel "$RUNNER_TEMP/bazel-log" //:tar_parity_assets //:standalone_parity_assets -- --lockfile_mode=error --sandbox_default_allow_network=false
+          export EXECUTION_LOG="$RUNNER_TEMP/tester.json"
+          python3 ../../tools/ci/standalone_assets_parity.py --bazel "$RUNNER_TEMP/bazel-log" //:app_test_assets //:standalone_test_assets -- --lockfile_mode=error --sandbox_default_allow_network=false
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: execution-logs-${{ matrix.copy }}
+          path: |
+            ${{ runner.temp }}/apk.json
+            ${{ runner.temp }}/tester.json
