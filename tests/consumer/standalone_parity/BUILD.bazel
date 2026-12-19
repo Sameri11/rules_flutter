@@ -16,7 +16,10 @@ _ASSETS = glob([
 
 filegroup(
     name = "dev_assets_srcs",
-    srcs = glob(["dev_assets_pkg/**", "shader_fixture/**"]),
+    srcs = glob([
+        "dev_assets_pkg/**",
+        "shader_fixture/**",
+    ]),
 )
 
 flutter_core(
