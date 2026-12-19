@@ -158,7 +158,7 @@ def main():
             (
                 "shader-compile",
                 [(fixture / "shaders" / "app.frag", lambda _: "invalid shader source\n")],
-                ("shader shaders/app.frag: impellerc failure:", "exit code", "error"),
+                ("shader shaders/app.frag: impellerc failure:", "exit code", "GLSL to SPIRV failed", "syntax error"),
             ),
             *(
                 (
