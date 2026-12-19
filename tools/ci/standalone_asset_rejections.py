@@ -11,7 +11,9 @@ def planted(text, feature):
     position = text.rfind(marker)
     if position < 0:
         raise RuntimeError("expected a top-level flutter: section in pubspec.yaml")
-    if feature in ("platforms", "flavors-asset", "transformers-asset"):
+    if feature == "flavors-shader":
+        addition = "  shaders:\n    - path: lib/rejection.frag\n      flavors: []\n"
+    elif feature in ("flavors-asset", "transformers-asset"):
         key = feature.removesuffix("-asset")
         asset_section = text.find("  assets:\n", position + len(marker))
         addition = f"    - path: lib/\n      {key}: []\n"
@@ -149,13 +151,12 @@ def main():
         "//:standalone_parity_assets"
     )
     for feature, expected in (() if args.version_only else (
-        ("shaders", "shaders: is not supported"),
         ("flavors", "flavors: is not supported"),
         ("default-flavor", "default-flavor: is not supported"),
         ("deferred-components", "deferred-components: is not supported"),
         ("transformers", "transformers: is not supported"),
-        ("platforms", "platform-conditional assets are not supported"),
         ("flavors-asset", "flavor-conditional assets are not supported"),
+        ("flavors-shader", "flavor-conditional assets are not supported"),
         ("transformers-asset", "asset transformers are not supported"),
         ("standalone-rejection-key", 'Unexpected child "standalone-rejection-key" found under "flutter".'),
     )):

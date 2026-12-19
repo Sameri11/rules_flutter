@@ -345,9 +345,9 @@ def flutter_core(
         builds each platform's asset bundle from declared inputs. Build hooks never
         run; each hook package's outputs come from a recipe, and link hooks run.
         Asset ids are not checked at build time; an incorrect id fails when loaded.
-        It rejects, in the app or any package: `shaders:`,
+        It rejects, in the app or any package:
         `flavors:`, `default-flavor:`, `deferred-components:`, `transformers:`, and
-        asset entries with keys other than `path` (such as `flavors`, `platforms`
+        asset entries with keys other than `path` and `platforms` (such as `flavors`
         or `transformers`). Host-test assets also use this generator: their bundle
         includes dev dependencies, skips the hook gate, omits the native manifest,
         and uses tester shaders. The same pubspec rejections apply. The option is

@@ -274,8 +274,8 @@ The output matches `flutter_assets` for eligible apps, without running `flutter 
 or any build hook. Every hook package needs a recipe at its locked version. Tester bundles
 include root dev dependencies, skip the hook gate and omit `NativeAssetsManifest.json`;
 pass the tester shader flags through `shader_args`.
-Rejects `shaders:`, `flavors:`, `default-flavor:`, `deferred-components:`,
-`transformers:`, and asset keys other than `path`. No stability promise.""",
+Rejects `flavors:`, `default-flavor:`, `deferred-components:`,
+`transformers:`, shader resolution variants, and asset keys other than `path` and `platforms`. No stability promise.""",
     implementation = _standalone_asset_bundle_impl,
     attrs = {
         "payload_kernel": attr.label(

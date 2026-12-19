@@ -323,6 +323,7 @@ class _Bundle {
   final List<Map<String, Object?>> fonts = [];
   final Set<String> written = {};
   final List<(_Asset, String)> declaredShaders = [];
+  final Set<String> assetFiles = {};
   late final Directory output = Directory(options['out']!)..createSync(recursive: true);
 
   Future<void> build() async {
@@ -381,6 +382,11 @@ class _Bundle {
       _collectPackageLicenses(pubspec, flutter, name, packages[name]!.root, isApp: false);
       _readAssets(pubspec, flutter, packageFonts, name);
       fonts.addAll(_fonts(packageFonts, pubspec, name));
+    }
+    for (final (asset, key) in declaredShaders) {
+      if (assetFiles.contains(p.normalize(p.absolute(asset.file)))) {
+        throw FormatException('shader $key is also declared as an asset');
+      }
     }
     var nextShader = 0;
     Future<void> worker() async {
@@ -599,7 +605,15 @@ class _Bundle {
         throw FormatException('${pubspec.path}: shader $path does not exist');
       }
       final key = asset.entryUri.path;
+      final parent = p.dirname(asset.file);
+      if (inputs.isDirectory(parent) && inputs.directoriesIn(parent).any(
+          (dir) => _scaleDirectory.hasMatch(p.basename(dir)) && inputs.isFile(p.join(dir, p.basename(asset.file))))) {
+        throw FormatException('shader $key has unsupported resolution variants');
+      }
       if (written.add(key)) declaredShaders.add((asset, key));
+      else if (assetFiles.contains(p.normalize(p.absolute(asset.file)))) {
+        throw FormatException('shader $key is also declared as an asset');
+      }
       assets[key] = [key];
     }
     for (final (_, files) in families) {
@@ -691,6 +705,7 @@ class _Bundle {
     final prefix = asset.prefix;
     final variants = <String>[];
     for (final path in paths) {
+      assetFiles.add(p.normalize(p.absolute(path)));
       final relative = p.toUri(p.relative(path, from: asset.baseDir));
       final entry = (prefix == null ? relative : prefix.resolveUri(relative)).path;
       variants.add(entry);
