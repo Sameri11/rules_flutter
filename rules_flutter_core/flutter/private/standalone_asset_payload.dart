@@ -323,9 +323,10 @@ class _Bundle {
   final Map<String, List<String>> packageLicenses = {};
   final List<Map<String, Object?>> fonts = [];
   final Set<String> written = {};
+  final List<(_Asset, String)> declaredShaders = [];
   late final Directory output = Directory(options['out']!)..createSync(recursive: true);
 
-  void build() {
+  Future<void> build() async {
     final appPubspec = File(options['app-pubspec']!);
     final appDocument = _readYaml(appPubspec);
     final appName = _requiredString(appDocument is Map ? appDocument['name'] : null, '${appPubspec.path}: name');
@@ -382,6 +383,35 @@ class _Bundle {
       _readAssets(pubspec, flutter, packageFonts, name);
       fonts.addAll(_fonts(packageFonts, pubspec, name));
     }
+    var nextShader = 0;
+    Future<void> worker() async {
+      while (nextShader < declaredShaders.length) {
+        final (asset, key) = declaredShaders[nextShader++];
+        final target = File(p.joinAll([output.path, ...key.split('/')]));
+        target.parent.createSync(recursive: true);
+        final flags = options['shader-args']!.split('\n').where((s) => s.isNotEmpty).toList();
+        Future<ProcessResult> compile(List<String> targets) => Process.run(options['impellerc']!, [
+          ...targets, '--iplr', '--sl=${target.path}', '--spirv=${target.path}.spirv',
+          '--input=${asset.file}', '--input-type=frag', '--include=${p.dirname(asset.file)}',
+          '--include=${options['shader-lib']}',
+        ]);
+        var result = await compile(flags);
+        if (result.exitCode != 0 && flags.length > 1 && flags.contains('--sksl')) {
+          final first = result;
+          result = await compile(flags.where((flag) => flag != '--sksl').toList());
+          if (result.exitCode == 0) {
+            stderr.writeln('warning: Shader `${asset.file}` is incompatible with SkSL. This shader will not load when running with the Skia backend.');
+            stderr.writeln('impellerc failure: ${first.stderr}');
+          }
+        }
+        if (result.exitCode != 0) throw FormatException('shader $key: impellerc failure: ${result.stderr}');
+        File('${target.path}.spirv').deleteSync();
+      }
+    }
+    await Future.wait(List.generate(
+      declaredShaders.length < Platform.numberOfProcessors ? declaredShaders.length : Platform.numberOfProcessors,
+      (_) => worker(),
+    ));
     if (usesMaterialDesign) {
       _copy(File(options['material-font']!), 'fonts/MaterialIcons-Regular.otf');
     }
@@ -567,18 +597,7 @@ class _Bundle {
         throw FormatException('${pubspec.path}: shader $path does not exist');
       }
       final key = asset.entryUri.path;
-      if (written.add(key)) {
-        final target = File(p.joinAll([output.path, ...key.split('/')]));
-        target.parent.createSync(recursive: true);
-        final flags = options['shader-args']!.split('\n').where((s) => s.isNotEmpty);
-        final result = Process.runSync(options['impellerc']!, [
-          ...flags, '--iplr', '--sl=${target.path}', '--spirv=${target.path}.spirv',
-          '--input=${asset.file}', '--input-type=frag', '--include=${p.dirname(asset.file)}',
-          '--include=${options['shader-lib']}',
-        ]);
-        if (result.exitCode != 0) throw FormatException('shader $key: impellerc failure: ${result.stderr}');
-        File('${target.path}.spirv').deleteSync();
-      }
+      if (written.add(key)) declaredShaders.add((asset, key));
       assets[key] = [key];
     }
     for (final (_, files) in families) {
@@ -830,10 +849,10 @@ Uint8List _encodeMessageCodec(Object? value) {
   return (result, shaders, inputs);
 }
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   try {
     final (options, shaders, inputs) = _arguments(args);
-    _Bundle(options, shaders, inputs).build();
+    await _Bundle(options, shaders, inputs).build();
   } on FormatException catch (error) {
     stderr.writeln('standalone_asset_payload: $error');
     exitCode = 1;

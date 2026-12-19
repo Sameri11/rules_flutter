@@ -22,3 +22,6 @@ flutter:
   assets:
     - assets/my file é.png
     - images/
+  shaders:
+    - shaders/app.frag
+    - shaders/retry.frag

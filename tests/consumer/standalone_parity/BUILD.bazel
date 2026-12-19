@@ -11,6 +11,7 @@ load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_standalon
 _ASSETS = glob([
     "assets/**",
     "images/**",
+    "shaders/**",
 ])
 
 filegroup(
