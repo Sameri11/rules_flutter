@@ -2,7 +2,8 @@
 
 The app names an asset with a space and a non-ASCII character, lists a
 directory with a resolution variant, and depends on two sibling packages with
-fonts and extra licenses, whose order Flutter's dependency walk fixes.
+fonts and extra licenses, whose order Flutter's dependency walk fixes. It also
+covers app and package shaders and platform-filtered assets and shaders.
 """
 
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")
@@ -15,7 +16,7 @@ _ASSETS = glob([
 ])
 
 filegroup(
-    name = "dev_assets_srcs",
+    name = "path_package_srcs",
     srcs = glob([
         "dev_assets_pkg/**",
         "shader_fixture/**",
@@ -28,7 +29,7 @@ flutter_core(
     assets = _ASSETS,
     path_deps = [
         "//:parity_font_srcs",
-        ":dev_assets_srcs",
+        ":path_package_srcs",
     ],
     platforms = [FLUTTER_ANDROID],
     pub = "@standalone_parity_pub",
@@ -40,7 +41,7 @@ flutter_standalone_assets(
     package_config = "@standalone_parity_pub//:project_package_config.json",
     path_deps = [
         "//:parity_font_srcs",
-        ":dev_assets_srcs",
+        ":path_package_srcs",
     ],
     pub_srcs = ["@standalone_parity_pub//:all"],
     pubspec = ":pubspec",
@@ -55,7 +56,7 @@ flutter_standalone_assets(
     package_config = "@standalone_parity_pub//:project_package_config.json",
     path_deps = [
         "//:parity_font_srcs",
-        ":dev_assets_srcs",
+        ":path_package_srcs",
     ],
     pub_srcs = ["@standalone_parity_pub//:all"],
     pubspec = ":pubspec",

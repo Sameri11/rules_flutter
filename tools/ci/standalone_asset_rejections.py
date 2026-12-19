@@ -78,8 +78,12 @@ def without_path_package_pubspecs(text):
 def check(bazel, lockfile_mode, flags, target, plants, label, expected, clean_user_error=False):
     """Builds `target` with each `(path, plant)` applied; a missing path is created, then removed."""
     originals = {path: path.read_text() if path.exists() else None for path, _ in plants}
+    created_dirs = []
     try:
         for path, plant in plants:
+            if not path.parent.exists():
+                path.parent.mkdir(parents=True)
+                created_dirs.append(path.parent)
             path.write_text(plant(originals[path]))
         result = subprocess.run(
             [
@@ -100,6 +104,8 @@ def check(bazel, lockfile_mode, flags, target, plants, label, expected, clean_us
                 path.unlink()
             else:
                 path.write_text(original)
+        for directory in reversed(created_dirs):
+            directory.rmdir()
     if result.returncode == 0:
         raise SystemExit(f"{target}: standalone build unexpectedly succeeded")
     expected = (expected,) if isinstance(expected, str) else expected
@@ -120,6 +126,56 @@ def main():
     args = parser.parse_args()
     root = pathlib.Path.cwd()
     if root.name == "consumer":
+        fixture = root / "standalone_parity"
+        pubspec = fixture / "pubspec.yaml"
+        target = "//standalone_parity:standalone_assets"
+        for label, plants, expected in (
+            (
+                "shader-asset",
+                [(pubspec, lambda text: text.replace("    - images/\n", "    - images/\n    - shaders/\n").replace(
+                    "  shaders:\n", "  shaders:\n    - path: shaders/nested/bad.frag\n      platforms: [ios]\n"
+                ))],
+                'Shader "shaders/nested/bad.frag" is included in the asset directory "shaders/"',
+            ),
+            (
+                "shader-asset-exact",
+                [(pubspec, lambda text: text.replace("    - images/\n", "    - images/\n    - shaders/ios.frag\n"))],
+                'Shader "shaders/ios.frag" is also defined as an asset',
+            ),
+            (
+                "shader-platforms-unknown",
+                [(pubspec, lambda text: text.replace(
+                    "- path: shaders/ios.frag\n      platforms: [ios]",
+                    "- path: shaders/ios.frag\n      platforms: [andriod]",
+                ))],
+                'Invalid platform(s): "andriod"',
+            ),
+            (
+                "shader-variant",
+                [(fixture / "shaders" / "2.0x" / "app.frag", lambda _: "variant")],
+                "shader shaders/app.frag has unsupported resolution variants",
+            ),
+            (
+                "shader-compile",
+                [(fixture / "shaders" / "app.frag", lambda _: "invalid shader source\n")],
+                ("shader shaders/app.frag: impellerc failure:", "exit code", "error"),
+            ),
+            *(
+                (
+                    "platforms-" + label,
+                    [(pubspec, lambda text, value=value: text.replace(
+                        "    - images/\n", f"    - images/\n    - path: assets/android.txt\n      platforms: {value}\n"
+                    ))],
+                    expected,
+                )
+                for label, value, expected in (
+                    ("scalar", "android", "Expected platforms to be a list of String"),
+                    ("element", "[42]", "element at index 0 was a int"),
+                    ("unknown", "[andriod]", 'Invalid platform(s): "andriod"'),
+                )
+            ),
+        ):
+            check(args.bazel, args.lockfile_mode, args.bazel_flags, target, plants, label, expected, clean_user_error=True)
         for target in (
             "//standalone_parity:standalone_assets",
             "//standalone_parity:standalone_test_assets",

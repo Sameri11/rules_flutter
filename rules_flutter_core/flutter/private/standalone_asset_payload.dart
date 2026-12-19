@@ -198,6 +198,29 @@ List<String> _assetErrors(Object? yaml) {
           'containing a "path" entry. Got ${path.runtimeType} instead.',
         );
       }
+      if (path is String && entry['platforms'] != null) {
+        final platforms = entry['platforms'];
+        final platformErrors = <String>[];
+        if (platforms is! List) {
+          platformErrors.add('Expected platforms to be a list of String, but got $platforms (${platforms.runtimeType}).');
+        } else {
+          for (var i = 0; i < platforms.length; i++) {
+            if (platforms[i] is! String) {
+              platformErrors.add('Expected platforms to be a list of String, but element at index $i was a ${platforms[i].runtimeType}.');
+            }
+          }
+          if (platformErrors.isEmpty) {
+            const valid = {'android', 'ios', 'web', 'windows', 'linux', 'macos'};
+            final invalid = platforms.cast<String>().toSet().difference(valid);
+            if (invalid.isNotEmpty) {
+              platformErrors.add('Invalid platform(s): "${invalid.join(", ")}". Supported platforms are: "${valid.join(", ")}".');
+            }
+          }
+        }
+        if (platformErrors.isNotEmpty) {
+          errors.add('Unable to parse assets section.\n${platformErrors.map((error) => 'In platforms section of asset "$path": $error').join('\n')}');
+        }
+      }
     } else {
       errors.add('Assets entry had unexpected shape. Expected a string or an object. Got ${entry.runtimeType} instead.');
     }
@@ -322,7 +345,7 @@ class _Bundle {
   final Map<String, List<String>> packageLicenses = {};
   final List<Map<String, Object?>> fonts = [];
   final Set<String> written = {};
-  final List<(_Asset, String)> declaredShaders = [];
+  final List<(_Asset, String, File)> declaredShaders = [];
   final Set<String> assetFiles = {};
   late final Directory output = Directory(options['out']!)..createSync(recursive: true);
 
@@ -383,15 +406,15 @@ class _Bundle {
       _readAssets(pubspec, flutter, packageFonts, name);
       fonts.addAll(_fonts(packageFonts, pubspec, name));
     }
-    for (final (asset, key) in declaredShaders) {
+    for (final (asset, key, pubspec) in declaredShaders) {
       if (assetFiles.contains(p.normalize(p.absolute(asset.file)))) {
-        throw FormatException('shader $key is also declared as an asset');
+        throw FormatException('${pubspec.path}: shader $key is also declared as an asset');
       }
     }
     var nextShader = 0;
     Future<void> worker() async {
       while (nextShader < declaredShaders.length) {
-        final (asset, key) = declaredShaders[nextShader++];
+        final (asset, key, pubspec) = declaredShaders[nextShader++];
         final target = File(p.joinAll([output.path, ...key.split('/')]));
         target.parent.createSync(recursive: true);
         final flags = options['shader-args']!.split('\n').where((s) => s.isNotEmpty).toList();
@@ -409,8 +432,9 @@ class _Bundle {
             stderr.writeln('impellerc failure: ${first.stderr}');
           }
         }
-        if (result.exitCode != 0) throw FormatException('shader $key: impellerc failure: ${result.stderr}');
-        File('${target.path}.spirv').deleteSync();
+        if (result.exitCode != 0) throw FormatException('${pubspec.path}: shader $key: impellerc failure: exit code ${result.exitCode}: ${result.stderr}');
+        final spirv = File('${target.path}.spirv');
+        if (spirv.existsSync()) spirv.deleteSync();
       }
     }
     await Future.wait(List.generate(
@@ -584,35 +608,53 @@ class _Bundle {
   }
 
   void _readAssets(File pubspec, Map<String, dynamic> flutter, List<_FontFamily> families, String? packageName) {
-    for (final entry in (flutter['assets'] as List?) ?? const []) {
+    final assetEntries = (flutter['assets'] as List?) ?? const [];
+    final shaderEntries = (flutter['shaders'] as List?) ?? const [];
+    Uri entryUri(Object entry) => _checkAssetUri(
+      entry is String ? Uri.parse(entry) : Uri(pathSegments: ((entry as Map)['path'] as String).split('/')),
+      pubspec,
+    );
+    for (final shader in shaderEntries) {
+      if (shader is Map && shader.isEmpty) continue;
+      final shaderPath = entryUri(shader).path;
+      for (final asset in assetEntries) {
+        if (asset is Map && asset.isEmpty) continue;
+        final assetPath = entryUri(asset).path;
+        if (assetPath == shaderPath) {
+          throw FormatException('${pubspec.path}: Error: Shader "$shaderPath" is also defined as an asset. Shaders should only be defined in the "shaders" section of the pubspec.yaml, not in the "assets" section.');
+        }
+        if (assetPath.endsWith('/') && shaderPath.startsWith(assetPath)) {
+          throw FormatException('${pubspec.path}: Error: Shader "$shaderPath" is included in the asset directory "$assetPath". Shaders should only be defined in the "shaders" section of the pubspec.yaml, not in the "assets" section.');
+        }
+      }
+    }
+    for (final entry in assetEntries) {
       if (entry is Map && entry.isEmpty) continue;
       if (!_matchesPlatform(entry)) continue;
-      final uri = _checkAssetUri(
-        entry is String ? Uri.parse(entry) : Uri(pathSegments: ((entry as Map)['path'] as String).split('/')),
-        pubspec,
-      );
+      final uri = entryUri(entry);
       if (uri.path.endsWith('/')) {
         _addDirectory(pubspec, uri, packageName);
       } else {
         _addAsset(pubspec, _resolveAsset(pubspec, uri, packageName));
       }
     }
-    for (final entry in (flutter['shaders'] as List?) ?? const []) {
+    for (final entry in shaderEntries) {
+      if (entry is Map && entry.isEmpty) continue;
       if (!_matchesPlatform(entry)) continue;
-      final path = entry is String ? entry : (entry as Map)['path'] as String;
-      final asset = _resolveAsset(pubspec, _parseAssetUri(path, pubspec), packageName);
+      final uri = entryUri(entry);
+      final asset = _resolveAsset(pubspec, uri, packageName);
       if (!inputs.isFile(asset.file)) {
-        throw FormatException('${pubspec.path}: shader $path does not exist');
+        throw FormatException('${pubspec.path}: shader ${uri.path} is missing from declared inputs; add it to assets or path_deps');
       }
       final key = asset.entryUri.path;
       final parent = p.dirname(asset.file);
       if (inputs.isDirectory(parent) && inputs.directoriesIn(parent).any(
           (dir) => _scaleDirectory.hasMatch(p.basename(dir)) && inputs.isFile(p.join(dir, p.basename(asset.file))))) {
-        throw FormatException('shader $key has unsupported resolution variants');
+        throw FormatException('${pubspec.path}: shader $key has unsupported resolution variants');
       }
-      if (written.add(key)) declaredShaders.add((asset, key));
+      if (written.add(key)) declaredShaders.add((asset, key, pubspec));
       else if (assetFiles.contains(p.normalize(p.absolute(asset.file)))) {
-        throw FormatException('shader $key is also declared as an asset');
+        throw FormatException('${pubspec.path}: shader $key is also declared as an asset');
       }
       assets[key] = [key];
     }
