@@ -630,8 +630,8 @@ class _Bundle {
     }
     for (final entry in assetEntries) {
       if (entry is Map && entry.isEmpty) continue;
-      if (!_matchesPlatform(entry)) continue;
       final uri = entryUri(entry);
+      if (!_matchesPlatform(entry)) continue;
       if (uri.path.endsWith('/')) {
         _addDirectory(pubspec, uri, packageName);
       } else {
@@ -640,8 +640,8 @@ class _Bundle {
     }
     for (final entry in shaderEntries) {
       if (entry is Map && entry.isEmpty) continue;
-      if (!_matchesPlatform(entry)) continue;
       final uri = entryUri(entry);
+      if (!_matchesPlatform(entry)) continue;
       final asset = _resolveAsset(pubspec, uri, packageName);
       if (!inputs.isFile(asset.file)) {
         throw FormatException('${pubspec.path}: shader ${uri.path} is missing from declared inputs; add it to assets or path_deps');

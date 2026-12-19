@@ -13,10 +13,13 @@ def planted(text, feature):
         raise RuntimeError("expected a top-level flutter: section in pubspec.yaml")
     if feature == "flavors-shader":
         addition = "  shaders:\n    - path: lib/rejection.frag\n      flavors: []\n"
-    elif feature in ("flavors-asset", "transformers-asset"):
-        key = feature.removesuffix("-asset")
+    elif feature in ("flavors-asset", "transformers-asset", "filtered-absolute-asset"):
         asset_section = text.find("  assets:\n", position + len(marker))
-        addition = f"    - path: lib/\n      {key}: []\n"
+        if feature == "filtered-absolute-asset":
+            addition = "    - path: /invalid-asset.txt\n      platforms: [ios]\n"
+        else:
+            key = feature.removesuffix("-asset")
+            addition = f"    - path: lib/\n      {key}: []\n"
         if asset_section >= 0:
             insert_at = asset_section + len("  assets:\n")
             return text[:insert_at] + addition + text[insert_at:]
@@ -214,6 +217,7 @@ def main():
         ("flavors-asset", "flavor-conditional assets are not supported"),
         ("flavors-shader", "flavor-conditional assets are not supported"),
         ("transformers-asset", "asset transformers are not supported"),
+        ("filtered-absolute-asset", "invalid asset path /invalid-asset.txt"),
         ("standalone-rejection-key", 'Unexpected child "standalone-rejection-key" found under "flutter".'),
     )):
         check(
