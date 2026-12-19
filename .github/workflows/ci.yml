@@ -726,7 +726,7 @@ jobs:
         if: matrix.example == 'no_plugins'
         working-directory: tests/consumer
         run: |
-          python3 ../../tools/ci/standalone_assets_parity.py //standalone_parity:core_android_assets_action //standalone_parity:standalone_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
+          python3 ../../tools/ci/standalone_assets_parity.py --absent-from //standalone_parity:standalone_assets --absent assets/ios.txt --absent shaders/ios.frag --require-in //standalone_parity:standalone_assets --require assets/android.txt --require shaders/app.frag --require shaders/retry.frag --require packages/shader_fixture/shaders/a.frag --require packages/shader_fixture/shaders/b.frag --require packages/material_ui/shaders/ink_sparkle.frag --require AssetManifest.bin //standalone_parity:core_android_assets_action //standalone_parity:standalone_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
       - name: Compare standalone tester asset trees
         if: matrix.example == 'pub_plugins'
         working-directory: examples/pub_plugins
@@ -737,7 +737,7 @@ jobs:
         if: matrix.example == 'no_plugins'
         working-directory: tests/consumer
         run: |
-          python3 ../../tools/ci/standalone_assets_parity.py --absent-from //standalone_parity:standalone_assets --absent packages/dev_assets_pkg/assets/dev.txt --absent packages/dev_assets_pkg/fonts/dev_fixture.ttf --absent-license "Dev fixture license." --require-in //standalone_parity:standalone_test_assets --require packages/dev_assets_pkg/assets/dev.txt --require packages/dev_assets_pkg/fonts/dev_fixture.ttf --require-license "Dev fixture license." //standalone_parity:core_test_assets //standalone_parity:standalone_test_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+          python3 ../../tools/ci/standalone_assets_parity.py --absent-from //standalone_parity:standalone_assets --absent assets/ios.txt --absent shaders/ios.frag --absent packages/dev_assets_pkg/assets/dev.txt --absent packages/dev_assets_pkg/fonts/dev_fixture.ttf --absent-license "Dev fixture license." --require-in //standalone_parity:standalone_test_assets --require assets/android.txt --require assets/ios.txt --require shaders/ios.frag --require shaders/app.frag --require shaders/retry.frag --require packages/shader_fixture/shaders/a.frag --require packages/shader_fixture/shaders/b.frag --require packages/material_ui/shaders/ink_sparkle.frag --require AssetManifest.bin --require packages/dev_assets_pkg/assets/dev.txt --require packages/dev_assets_pkg/fonts/dev_fixture.ttf --require-license "Dev fixture license." //standalone_parity:core_test_assets //standalone_parity:standalone_test_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
 
       - name: Run eligibility rejection checks
         working-directory: examples/${{ matrix.example }}

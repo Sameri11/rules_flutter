@@ -1332,6 +1332,17 @@ class Checker:
                 self.fail("V", "standalone shaders must compile without network access")
         payload = _action_call(bundle, "run")
         if payload is not None:
+            if not _contains_name(_keyword(payload, "tools"), "impellerc"):
+                self.fail("V", "the standalone payload must declare impellerc as a tool")
+            if not any(
+                isinstance(call, ast.Call)
+                and _call_path(call) == ["args", "add"]
+                and len(call.args) >= 2
+                and _string(call.args[0]) == "--shader-args"
+                and _contains_attr(call.args[1], ["ctx", "attr", "shader_args"])
+                for call in ast.walk(bundle)
+            ):
+                self.fail("V", "the standalone payload must pass the platform's shader_args")
             if ast.unparse(_keyword(payload, "executable")) != "ctx.executable._dartvm":
                 self.fail("V", "the standalone payload must run the provisioned Dart VM")
             if "dart_sdk_files" in ast.unparse(bundle) or "toolchain.dart" in ast.unparse(bundle):
@@ -1346,7 +1357,7 @@ class Checker:
                 self.fail("V", "the standalone payload must pass its declared inputs to the generator")
             else:
                 for item in (
-                    "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders",
+                    "payload_kernel", "pubspec", "package_config_input", "graph", "font", "shaders", "shader_includes",
                     "ctx.files._sdk_packages", "ctx.files.assets",
                     "ctx.files.pub_srcs", "ctx.files.path_deps", "hook_outputs.manifest",
                 ):

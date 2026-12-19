@@ -11,10 +11,15 @@ def planted(text, feature):
     position = text.rfind(marker)
     if position < 0:
         raise RuntimeError("expected a top-level flutter: section in pubspec.yaml")
-    if feature in ("platforms", "flavors-asset", "transformers-asset"):
-        key = feature.removesuffix("-asset")
+    if feature == "flavors-shader":
+        addition = "  shaders:\n    - path: lib/rejection.frag\n      flavors: []\n"
+    elif feature in ("flavors-asset", "transformers-asset", "filtered-absolute-asset"):
         asset_section = text.find("  assets:\n", position + len(marker))
-        addition = f"    - path: lib/\n      {key}: []\n"
+        if feature == "filtered-absolute-asset":
+            addition = "    - path: /invalid-asset.txt\n      platforms: [ios]\n"
+        else:
+            key = feature.removesuffix("-asset")
+            addition = f"    - path: lib/\n      {key}: []\n"
         if asset_section >= 0:
             insert_at = asset_section + len("  assets:\n")
             return text[:insert_at] + addition + text[insert_at:]
@@ -76,8 +81,12 @@ def without_path_package_pubspecs(text):
 def check(bazel, lockfile_mode, flags, target, plants, label, expected, clean_user_error=False):
     """Builds `target` with each `(path, plant)` applied; a missing path is created, then removed."""
     originals = {path: path.read_text() if path.exists() else None for path, _ in plants}
+    created_dirs = []
     try:
         for path, plant in plants:
+            if not path.parent.exists():
+                path.parent.mkdir(parents=True)
+                created_dirs.append(path.parent)
             path.write_text(plant(originals[path]))
         result = subprocess.run(
             [
@@ -98,6 +107,8 @@ def check(bazel, lockfile_mode, flags, target, plants, label, expected, clean_us
                 path.unlink()
             else:
                 path.write_text(original)
+        for directory in reversed(created_dirs):
+            directory.rmdir()
     if result.returncode == 0:
         raise SystemExit(f"{target}: standalone build unexpectedly succeeded")
     expected = (expected,) if isinstance(expected, str) else expected
@@ -118,6 +129,56 @@ def main():
     args = parser.parse_args()
     root = pathlib.Path.cwd()
     if root.name == "consumer":
+        fixture = root / "standalone_parity"
+        pubspec = fixture / "pubspec.yaml"
+        target = "//standalone_parity:standalone_assets"
+        for label, plants, expected in (
+            (
+                "shader-asset",
+                [(pubspec, lambda text: text.replace("    - images/\n", "    - images/\n    - shaders/\n").replace(
+                    "  shaders:\n", "  shaders:\n    - path: shaders/nested/bad.frag\n      platforms: [ios]\n"
+                ))],
+                'Shader "shaders/nested/bad.frag" is included in the asset directory "shaders/"',
+            ),
+            (
+                "shader-asset-exact",
+                [(pubspec, lambda text: text.replace("    - images/\n", "    - images/\n    - shaders/ios.frag\n"))],
+                'Shader "shaders/ios.frag" is also defined as an asset',
+            ),
+            (
+                "shader-platforms-unknown",
+                [(pubspec, lambda text: text.replace(
+                    "- path: shaders/ios.frag\n      platforms: [ios]",
+                    "- path: shaders/ios.frag\n      platforms: [andriod]",
+                ))],
+                'Invalid platform(s): "andriod"',
+            ),
+            (
+                "shader-variant",
+                [(fixture / "shaders" / "2.0x" / "app.frag", lambda _: "variant")],
+                "shader shaders/app.frag has unsupported resolution variants",
+            ),
+            (
+                "shader-compile",
+                [(fixture / "shaders" / "app.frag", lambda _: "invalid shader source\n")],
+                ("shader shaders/app.frag: impellerc failure:", "exit code", "GLSL to SPIRV failed", "syntax error"),
+            ),
+            *(
+                (
+                    "platforms-" + label,
+                    [(pubspec, lambda text, value=value: text.replace(
+                        "    - images/\n", f"    - images/\n    - path: assets/android.txt\n      platforms: {value}\n"
+                    ))],
+                    expected,
+                )
+                for label, value, expected in (
+                    ("scalar", "android", "Expected platforms to be a list of String"),
+                    ("element", "[42]", "element at index 0 was a int"),
+                    ("unknown", "[andriod]", 'Invalid platform(s): "andriod"'),
+                )
+            ),
+        ):
+            check(args.bazel, args.lockfile_mode, args.bazel_flags, target, plants, label, expected, clean_user_error=True)
         for target in (
             "//standalone_parity:standalone_assets",
             "//standalone_parity:standalone_test_assets",
@@ -149,14 +210,14 @@ def main():
         "//:standalone_parity_assets"
     )
     for feature, expected in (() if args.version_only else (
-        ("shaders", "shaders: is not supported"),
         ("flavors", "flavors: is not supported"),
         ("default-flavor", "default-flavor: is not supported"),
         ("deferred-components", "deferred-components: is not supported"),
         ("transformers", "transformers: is not supported"),
-        ("platforms", "platform-conditional assets are not supported"),
         ("flavors-asset", "flavor-conditional assets are not supported"),
+        ("flavors-shader", "flavor-conditional assets are not supported"),
         ("transformers-asset", "asset transformers are not supported"),
+        ("filtered-absolute-asset", "invalid asset path /invalid-asset.txt"),
         ("standalone-rejection-key", 'Unexpected child "standalone-rejection-key" found under "flutter".'),
     )):
         check(
