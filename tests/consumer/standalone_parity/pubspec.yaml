@@ -14,6 +14,9 @@ dependencies:
     path: ../fixtures/parity_font_a
   parity_font_b:
     path: ../fixtures/parity_font_b
+  shader_fixture:
+    path: shader_fixture
+  material_ui: 1.13.0
 flutter:
   uses-material-design: true
   assets:

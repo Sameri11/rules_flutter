@@ -9,7 +9,6 @@ final _licenseSeparator = '\n${List<String>.filled(80, '-').join()}\n';
 const _zlibDictionary = 'copyrightsoftwaretothisinandorofthe';
 final _scaleDirectory = RegExp(r'/?(\d+(\.\d*)?)x$');
 const _rejectedFeatures = {
-  'shaders': 'shaders:',
   'flavors': 'flavors:',
   'default-flavor': 'default-flavor:',
   'deferred-components': 'deferred-components:',
@@ -120,7 +119,7 @@ void _validateFlutter(Map<Object?, Object?> yaml, List<String> errors) {
         if (yamlValue is! bool) {
           errors.add('Expected "$yamlKey" to be a bool, but got $yamlValue (${yamlValue.runtimeType}).');
         }
-      case 'assets':
+      case 'assets' || 'shaders':
         errors.addAll(_assetErrors(yamlValue));
       case 'fonts':
         if (yamlValue is! List) {
@@ -561,6 +560,27 @@ class _Bundle {
         _addAsset(pubspec, _resolveAsset(pubspec, uri, packageName));
       }
     }
+    for (final entry in (flutter['shaders'] as List?) ?? const []) {
+      final path = entry is String ? entry : (entry as Map)['path'] as String;
+      final asset = _resolveAsset(pubspec, _parseAssetUri(path, pubspec), packageName);
+      if (!inputs.isFile(asset.file)) {
+        throw FormatException('${pubspec.path}: shader $path does not exist');
+      }
+      final key = asset.entryUri.path;
+      if (written.add(key)) {
+        final target = File(p.joinAll([output.path, ...key.split('/')]));
+        target.parent.createSync(recursive: true);
+        final flags = options['shader-args']!.split('\n').where((s) => s.isNotEmpty);
+        final result = Process.runSync(options['impellerc']!, [
+          ...flags, '--iplr', '--sl=${target.path}', '--spirv=${target.path}.spirv',
+          '--input=${asset.file}', '--input-type=frag', '--include=${p.dirname(asset.file)}',
+          '--include=${options['shader-lib']}',
+        ]);
+        if (result.exitCode != 0) throw FormatException('shader $key: impellerc failure: ${result.stderr}');
+        File('${target.path}.spirv').deleteSync();
+      }
+      assets[key] = [key];
+    }
     for (final (_, files) in families) {
       for (final (path, _, _) in files) {
         final uri = _parseAssetUri(path, pubspec);
@@ -788,7 +808,7 @@ Uint8List _encodeMessageCodec(Object? value) {
 }
 
 (Map<String, String>, List<String>, _Inputs) _arguments(List<String> args) {
-  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out'];
+  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out', 'impellerc', 'shader-lib', 'shader-args'];
   const optional = ['hook-outputs-manifest', 'native-assets-manifest', 'test-bundle'];
   final result = <String, String>{};
   final shaders = <String>[];
