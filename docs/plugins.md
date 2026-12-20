@@ -130,9 +130,13 @@ flutter_android_compile_sdk_library(
 
 Use `android_library` instead of `kt_android_library` for Java sources.
 Install the platform on every build machine, for example with
-`sdkmanager "platforms;android-36"`. Add
-`build --incompatible_exclude_starlark_flags_from_exec_config` to your
-`.bazelrc` to avoid rebuilding execution tools for each selected SDK.
+`sdkmanager "platforms;android-36"`.
+
+A plugin built at another level makes Bazel build its build tools a second
+time: the first build has extra tool actions, which are cached afterwards.
+Bazel's `--incompatible_exclude_starlark_flags_from_exec_config` avoids those
+extra actions, but also stops other rulesets' Starlark flags from reaching
+build tools. rules_flutter's own flags are unaffected.
 
 An overridden plugin cannot depend on libraries whose resources need a higher
 level than its `compile_sdk`. Raise the plugin's `compile_sdk` in that case.
