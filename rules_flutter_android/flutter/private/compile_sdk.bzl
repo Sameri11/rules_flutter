@@ -42,6 +42,7 @@ _reset_dep = rule(
     implementation = _forward_impl,
     provides = [JavaInfo],
     attrs = {
+        # The dex aspect follows deps.
         "deps": attr.label(cfg = _reset, mandatory = True),
         "_allowlist_function_transition": attr.label(default = "@bazel_tools//tools/allowlists/function_transition_allowlist"),
     },
@@ -50,7 +51,8 @@ _reset_dep = rule(
 def flutter_android_compile_sdk_library(name, compile_sdk, library_rule, deps, **library_kwargs):
     """Declares an Android library compiled against an installed SDK level.
 
-    Dependencies retain the build's SDK configuration.
+    Dependencies retain the build's SDK configuration. For Kotlin libraries,
+    `module_name` defaults to the name the unwrapped target would use.
 
     Args:
       name: Public target name.
