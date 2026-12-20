@@ -1,8 +1,15 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//flutter:native_build_env.bzl", "native_build_env")
 load("//flutter/private:engine_libs.bzl", "android_engine_libs")
 load("//flutter/private:target_toolchains.bzl", "flutter_android_target_toolchains")
 
 package(default_visibility = ["//visibility:public"])
+
+string_flag(
+    name = "compile_sdk_original",
+    build_setting_default = "",
+    visibility = ["//visibility:private"],
+)
 
 exports_files([
     "native_build_env.bzl",

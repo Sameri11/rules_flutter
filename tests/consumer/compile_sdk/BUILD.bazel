@@ -1,0 +1,28 @@
+load("@rules_android//rules:rules.bzl", "android_binary")
+
+exports_files([
+    "java/pubspec.yaml",
+    "kotlin/pubspec.yaml",
+])
+
+android_binary(
+    name = "app",
+    custom_package = "probe.app",
+    manifest = "AndroidManifest.xml",
+    deps = ["@sdk_fixture_plugins//sdk_fixture_java"],
+)
+
+android_binary(
+    name = "recipe_app",
+    custom_package = "probe.app",
+    manifest = "AndroidManifest.xml",
+    deps = ["@sdk_recipe_plugins//sdk_fixture_java"],
+)
+
+android_binary(
+    name = "unmodified_app",
+    custom_package = "probe.app",
+    manifest = "AndroidManifest.xml",
+    tags = ["manual"],
+    deps = ["@sdk_unmodified_plugins//sdk_fixture_java"],
+)

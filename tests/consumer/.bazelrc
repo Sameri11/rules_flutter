@@ -1,4 +1,5 @@
 common --enable_bzlmod
+build --incompatible_exclude_starlark_flags_from_exec_config
 
 import %workspace%/../../.bazelrc.cache
 build --downloader_config=../.bazelrc.android.downloader

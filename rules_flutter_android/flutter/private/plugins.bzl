@@ -120,7 +120,7 @@ flutter_build_config(
 
 {rule}(
     name = "{name}",
-    srcs = {srcs} + [":build_config"],
+{sdk_args}    srcs = {srcs} + [":build_config"],
     manifest = "android/src/main/AndroidManifest.xml",
     # Plugin permissions must reach android_binary through the manifest chain.
     # kt_android_library uses integer booleans; android_library uses True/False.
@@ -1914,8 +1914,11 @@ def _flutter_plugins_impl(ctx):
             # collected per ABI by the plugin repository's file carrier.
             native_deps = []
 
+        compile_sdk = ctx.attr.compile_sdks.get(name, "")
+        library_rule = "kt_android_library" if kotlin_srcs else "android_library"
         ctx.file(
             "{}/BUILD.bazel".format(name),
+            ('load("{}", "flutter_android_compile_sdk_library")\n'.format(Label("//flutter:defs.bzl")) if compile_sdk else "") +
             _BUILD_LOADS.format(composition = str(Label("//flutter:composition.bzl")), root_symbol = "") +
             (_KOTLIN_BUILD_LOADS if kotlin_srcs else "") +
             (_NATIVE_BUILD_LOADS if native else "") +
@@ -1923,7 +1926,8 @@ def _flutter_plugins_impl(ctx):
             native +
             _PLUGIN_TEMPLATE.format(
                 name = name,
-                rule = "kt_android_library" if kotlin_srcs else "android_library",
+                rule = "flutter_android_compile_sdk_library" if compile_sdk else library_rule,
+                sdk_args = ("    compile_sdk = {},\n    library_rule = {},\n".format(repr(compile_sdk), library_rule) + ('    module_name = "{}-{}",\n'.format(name, name) if kotlin_srcs else "")) if compile_sdk else "",
                 exports_manifest = "1" if kotlin_srcs else "True",
                 proguard_specs = proguard_specs,
                 srcs = repr(srcs),
@@ -2303,6 +2307,7 @@ Flutter plugin, which the plugin metadata does not list.""",
         "consumer_rules": attr.string_dict(
             doc = "Package name -> JSON list of replacement consumer shrinker rules.",
         ),
+        "compile_sdks": attr.string_dict(),
         "build_config_fields": attr.string_dict(
             doc = "Package name -> JSON list of explicit BuildConfig field specifications.",
         ),
@@ -2451,6 +2456,9 @@ the scraped coordinate with the same group:artifact, or adds a new one. Use this
 to pin a plugin's dynamic version, such as integration_test's
 `androidx.test:runner:1.2+`. Pins for dev-only plugins stay in the debug install.""",
         ),
+        "compile_sdk": attr.string(
+            doc = "Installed Android SDK level for the generated library; ignored by recipes.",
+        ),
         "consumer_rules": attr.string_list(
             default = [_CONSUMER_RULES_MISSING],
             doc = """Consumer shrinker rules for the generated library, replacing its conventional default.
@@ -2501,6 +2509,7 @@ def _flutter_plugins_ext_impl(ctx):
     overrides = {}
     build_config_fields = {}
     consumer_rules = {}
+    compile_sdks = {}
     recipes = {}
 
     for mod in ctx.modules:
@@ -2527,6 +2536,8 @@ def _flutter_plugins_ext_impl(ctx):
     # Dependencies may provide recipes; root-module settings take precedence.
     for mod in [m for m in ctx.modules if not m.is_root] + [m for m in ctx.modules if m.is_root]:
         for package in mod.tags.package:
+            if package.compile_sdk:
+                compile_sdks.setdefault(package.project, {})[package.name] = package.compile_sdk
             hub_rules = consumer_rules.setdefault(package.project, {})
             if package.consumer_rules != [_CONSUMER_RULES_MISSING]:
                 hub_rules[package.name] = json.encode(package.consumer_rules)
@@ -2595,6 +2606,7 @@ def _flutter_plugins_ext_impl(ctx):
                 maven_repo = maven_repo,
                 overrides = overrides.get(project.name, {}),
                 consumer_rules = consumer_rules.get(project.name, {}),
+                compile_sdks = compile_sdks.get(project.name, {}),
                 build_config_fields = {
                     n: json.encode(v)
                     for n, v in build_config_fields.get(project.name, {}).items()

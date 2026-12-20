@@ -13,6 +13,7 @@ FILES = {
     "defs": "flutter/private/rules.bzl",
     "android": "flutter/private/android.bzl",
     "android_defs": "flutter/defs.bzl",
+    "compile_sdk": "flutter/private/compile_sdk.bzl",
     "plugins": "flutter/private/plugins.bzl",
     "ndk": "flutter/private/ndk.bzl",
     "test": "flutter/private/flutter_test.bzl",
@@ -38,7 +39,7 @@ FILES = {
 }
 
 # Owned by rules_flutter_android: checked only when --android-root names that module.
-ANDROID_FILES = frozenset(("android", "android_defs", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
+ANDROID_FILES = frozenset(("android", "android_defs", "compile_sdk", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
 _CORE_PRIVATE_LABEL = re.compile(r"@@?rules_flutter_core[^/]*//flutter/private(?=[:/\"])")
 
 
@@ -110,6 +111,7 @@ class Checker:
         self.check_v()
         self.check_pub_lock_validation()
         self.check_android_private()
+        self.check_compile_sdk()
         self.check_run_actions()
         if self.root is not None:
             self.check_sdk_provisioning()
@@ -159,6 +161,21 @@ class Checker:
                     self.fail("SDK", "{} must declare {} as an input".format(FILES[name], item))
             if _keyword(action, "env") is not None or _keyword(action, "use_default_shell_env") is not None:
                 self.fail("SDK", "{} must not inherit the host environment".format(FILES[name]))
+
+    def check_compile_sdk(self):
+        if self.android_root is None:
+            return
+        tree = self.tree("compile_sdk", "SDK")
+        if tree is None:
+            return
+        for name in ("_select_impl", "_reset_impl", "_forward_impl"):
+            function = _function(tree, name)
+            if function is None:
+                self.fail("SDK", "compile_sdk.bzl must define {}".format(name))
+                continue
+            for node in ast.walk(function):
+                if isinstance(node, ast.Attribute) and node.attr in ("actions", "os", "environ"):
+                    self.fail("SDK", "{} must not create actions or read the host environment".format(name))
 
     def check_android_private(self):
         if self.android_root is None:
@@ -1476,6 +1493,7 @@ def _file_contract(name):
         "defs": "B",
         "android": "E",
         "android_defs": "SDK",
+        "compile_sdk": "SDK",
         "plugins": "F",
         "ndk": "G",
         "test": "I",
