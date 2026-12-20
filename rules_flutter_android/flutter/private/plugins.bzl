@@ -121,7 +121,7 @@ flutter_build_config(
 {rule}(
     name = "{library_name}",
     srcs = {srcs} + [":build_config"],
-    manifest = "android/src/main/AndroidManifest.xml",
+{module_name}    manifest = "android/src/main/AndroidManifest.xml",
     # Plugin permissions must reach android_binary through the manifest chain.
     # kt_android_library uses integer booleans; android_library uses True/False.
     exports_manifest = {exports_manifest},
@@ -1915,17 +1915,42 @@ def _flutter_plugins_impl(ctx):
             native_deps = []
 
         probe_level = {"sdk_probe_kotlin": "36", "sdk_probe_java": "37.0"}.get(name, "")
+        dependency_expression = _plugin_dependency_expression(
+            ctx,
+            plugin_dependencies,
+            coordinates,
+            native_deps,
+            plugin.get("dev_dependency", False),
+            ctx.attr.maven_repo + "_debug",
+            split,
+        )
+        reset_dependencies = ""
+        if probe_level:
+            reset_dependencies = """
+android_library(
+    name = "sdk_original_deps",
+    exports = {deps},
+)
+
+compile_sdk_reset_wrapper(
+    name = "sdk_shared_deps",
+    deps = ":sdk_original_deps",
+)
+""".format(deps = dependency_expression)
+            dependency_expression = '[":sdk_shared_deps"]'
         ctx.file(
             "{}/BUILD.bazel".format(name),
-            'load("{}", "compile_sdk_wrapper")\n'.format(Label("//flutter:compile_sdk_probe.bzl")) +
+            'load("{}", "compile_sdk_reset_wrapper", "compile_sdk_wrapper")\n'.format(Label("//flutter:compile_sdk_probe.bzl")) +
             _BUILD_LOADS.format(composition = str(Label("//flutter:composition.bzl")), root_symbol = "") +
             (_KOTLIN_BUILD_LOADS if kotlin_srcs else "") +
             (_NATIVE_BUILD_LOADS if native else "") +
             _BUILD_PACKAGE +
             native +
+            reset_dependencies +
             _PLUGIN_TEMPLATE.format(
                 name = name,
                 library_name = name + "_sdk_library",
+                module_name = '    module_name = "{}-{}",\n'.format(name, name) if kotlin_srcs else "",
                 rule = "kt_android_library" if kotlin_srcs else "android_library",
                 exports_manifest = "1" if kotlin_srcs else "True",
                 proguard_specs = proguard_specs,
@@ -1933,15 +1958,7 @@ def _flutter_plugins_impl(ctx):
                 resource_files = repr(_list_files(root, "android/src/main/res", [])),
                 package = package,
                 build_config_fields = repr(plugin_build_config_fields),
-                deps = _plugin_dependency_expression(
-                    ctx,
-                    plugin_dependencies,
-                    coordinates,
-                    native_deps,
-                    plugin.get("dev_dependency", False),
-                    ctx.attr.maven_repo + "_debug",
-                    split,
-                ),
+                deps = dependency_expression,
             ) +
             '\ncompile_sdk_wrapper(name = "{}", deps = ":{}_sdk_library", api_level = "{}")\n'.format(name, name, probe_level),
         )
