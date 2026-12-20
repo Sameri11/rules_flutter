@@ -213,6 +213,7 @@ jobs:
           set -euo pipefail
           flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --@androidsdk//:api_level=37.0 --android_platforms=@rules_android//:arm64-v8a)
           bazel build "${flags[@]}" //compile_sdk:app //compile_sdk:recipe_app
+          python3 ../../tools/ci/compile_sdk_graph_guard.py --selftest --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
           python3 ../../tools/ci/compile_sdk_graph_guard.py --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
           if bazel build "${flags[@]}" //compile_sdk:unmodified_app > "$RUNNER_TEMP/compile-sdk-rejection.log" 2>&1; then
             echo "Expected plugin compilation without the SDK override to fail" >&2

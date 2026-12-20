@@ -1927,7 +1927,7 @@ def _flutter_plugins_impl(ctx):
             _PLUGIN_TEMPLATE.format(
                 name = name,
                 rule = "flutter_android_compile_sdk_library" if compile_sdk else library_rule,
-                sdk_args = ("    compile_sdk = {},\n    library_rule = {},\n".format(repr(compile_sdk), library_rule) + ('    module_name = "{}-{}",\n'.format(name, name) if kotlin_srcs else "")) if compile_sdk else "",
+                sdk_args = "    compile_sdk = {},\n    library_rule = {},\n".format(repr(compile_sdk), library_rule) if compile_sdk else "",
                 exports_manifest = "1" if kotlin_srcs else "True",
                 proguard_specs = proguard_specs,
                 srcs = repr(srcs),

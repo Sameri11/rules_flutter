@@ -120,6 +120,9 @@ flutter_android_compile_sdk_library(
     compile_sdk = "36",
     library_rule = kt_android_library,
     srcs = info.android_srcs,
+    manifest = info.android_manifest,
+    resource_files = info.resource_files,
+    exports_manifest = 1,
     custom_package = info.namespace,
     deps = [info.embedding] + info.plugin_deps + info.coordinates,
 )

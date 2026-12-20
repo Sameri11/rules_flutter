@@ -4,6 +4,7 @@ load("@rules_android//providers:providers.bzl", "AndroidCcLinkParamsInfo", "Andr
 load("@rules_android//rules:rules.bzl", "android_library")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:proguard_spec_info.bzl", "ProguardSpecInfo")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
 
 _SDK = str(Label("@androidsdk//:api_level"))
 _ORIGINAL = str(Label("//flutter:compile_sdk_original"))
@@ -30,6 +31,7 @@ _sdk_library = rule(
     implementation = _forward_impl,
     provides = [JavaInfo],
     attrs = {
+        # The dex aspect follows deps.
         "deps": attr.label(cfg = _select, mandatory = True),
         "compile_sdk": attr.string(mandatory = True),
         "_allowlist_function_transition": attr.label(default = "@bazel_tools//tools/allowlists/function_transition_allowlist"),
@@ -59,9 +61,16 @@ def flutter_android_compile_sdk_library(name, compile_sdk, library_rule, deps, *
     """
     aggregate = name + "_compile_sdk_deps"
     reset = name + "_compile_sdk_reset"
-    android_library(name = aggregate, exports = deps, visibility = ["//visibility:private"])
-    _reset_dep(name = reset, deps = ":" + aggregate, visibility = ["//visibility:private"])
+    common = {key: library_kwargs[key] for key in ["testonly", "tags", "compatible_with", "target_compatible_with"] if key in library_kwargs}
+
+    # A single exports boundary accepts configurable dependency lists.
+    android_library(name = aggregate, exports = deps, visibility = ["//visibility:private"], **common)
+    _reset_dep(name = reset, deps = ":" + aggregate, visibility = ["//visibility:private"], **common)
     inner = name + "_compile_sdk_library"
     visibility = library_kwargs.pop("visibility", None)
+    if library_rule == kt_android_library and not library_kwargs.get("module_name"):
+        package = native.package_name().lstrip("/").replace("/", "_")
+        target = name.replace("/", "_")
+        library_kwargs["module_name"] = package + "-" + target if package else target
     library_rule(name = inner, deps = [":" + reset], visibility = ["//visibility:private"], **library_kwargs)
-    _sdk_library(name = name, compile_sdk = compile_sdk, deps = ":" + inner, visibility = visibility)
+    _sdk_library(name = name, compile_sdk = compile_sdk, deps = ":" + inner, visibility = visibility, **common)

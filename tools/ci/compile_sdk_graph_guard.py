@@ -10,6 +10,8 @@ from functools import lru_cache
 
 
 def check(graph):
+    if not graph.get("actions"):
+        raise ValueError("empty action graph")
     targets = {x["id"]: x["label"] for x in graph["targets"]}
     fragments = {x["id"]: x for x in graph["pathFragments"]}
 
@@ -31,8 +33,6 @@ def check(graph):
         return frozenset(result)
 
     actions = graph["actions"]
-    if not actions:
-        raise ValueError("empty action graph")
     producers = {output: action for action in actions for output in action.get("outputIds", [])}
     artifact_ids = {value: key for key, value in artifacts.items()}
 
@@ -88,19 +88,47 @@ def check(graph):
     print(f"SDK graph OK; {len(shared)} Maven owners each in one configuration")
 
 
+def query(bazel, expression, lockfile_mode):
+    command = [bazel, "aquery", expression, "--output=jsonproto", "--include_commandline", f"--lockfile_mode={lockfile_mode}", "--@androidsdk//:api_level=37.0", "--android_platforms=@rules_android//:arm64-v8a"]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode:
+        raise ValueError(f"aquery failed: {result.stderr}")
+    return json.loads(result.stdout)
+
+
+def selftest(bazel, lockfile_mode):
+    cases = [
+        ("missing target", "deps(//compile_sdk:guard_missing_target)", ("aquery failed", "guard_missing_target")),
+        ("empty query", "deps(//compile_sdk:app) except deps(//compile_sdk:app)", ("empty action graph",)),
+        ("wrong SDK", "deps(//compile_sdk:wrong_sdk_app)", ("SDKs {'37.0'}, expected 36",)),
+    ]
+    for name, expression, expected in cases:
+        try:
+            check(query(bazel, expression, lockfile_mode))
+        except ValueError as error:
+            if any(part not in str(error) for part in expected):
+                raise ValueError(f"{name}: expected {expected!r}, got {error}") from error
+            print(f"PASS {name}: rejected with {expected}")
+        else:
+            raise ValueError(f"{name}: unexpectedly accepted")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bazel", default="bazel")
     parser.add_argument("--graph", help="Read a saved aquery JSON graph")
+    parser.add_argument("--target", default="//compile_sdk:app")
+    parser.add_argument("--selftest", action="store_true")
     parser.add_argument("--lockfile-mode", default="error")
     args = parser.parse_args()
+    if args.selftest:
+        selftest(args.bazel, args.lockfile_mode)
+        return
     if args.graph:
         with open(args.graph, encoding="utf-8") as source:
             graph = json.load(source)
     else:
-        command = [args.bazel, "aquery", "deps(//compile_sdk:app)", "--output=jsonproto", "--include_commandline", f"--lockfile_mode={args.lockfile_mode}", "--@androidsdk//:api_level=37.0", "--android_platforms=@rules_android//:arm64-v8a"]
-        result = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True)
-        graph = json.loads(result.stdout)
+        graph = query(args.bazel, f"deps({args.target})", args.lockfile_mode)
     check(graph)
 
 
