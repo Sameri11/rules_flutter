@@ -409,7 +409,7 @@
     },
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%android_ndk": {
       "general": {
-        "bzlTransitiveDigest": "ZBq+Pt81AAOnsM1Cu4iv8BODWc3MKnJiz3DvBctwVjc=",
+        "bzlTransitiveDigest": "cHbpCLg1OLFUQzWTzI1o2UJJaUCJdUKRT/d7TjksEJw=",
         "usagesDigest": "HFu4wseopxonsvDUd/4S1JEEWdwTssTyzt3rsp61Cg8=",
         "recordedInputs": [
           "REPO_MAPPING:sameri11_rules_flutter_android+,platforms platforms",
@@ -430,7 +430,7 @@
     },
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
-        "bzlTransitiveDigest": "ZBq+Pt81AAOnsM1Cu4iv8BODWc3MKnJiz3DvBctwVjc=",
+        "bzlTransitiveDigest": "cHbpCLg1OLFUQzWTzI1o2UJJaUCJdUKRT/d7TjksEJw=",
         "usagesDigest": "BezwOWwxMJDAQcGOle5eYiukfr+kVUwg+Z/OLiH0aj0=",
         "recordedInputs": [
           "REPO_MAPPING:,flutter_maven rules_jvm_external++maven+flutter_maven",
@@ -462,6 +462,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {
                 "rive_native": "{\"bzl\":\"@@//bazel/flutter:rive_native.bzl\",\"macro\":\"rive_native_recipe\",\"root\":true}",
