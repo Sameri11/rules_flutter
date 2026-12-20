@@ -119,7 +119,7 @@ flutter_build_config(
 )
 
 {rule}(
-    name = "{name}",
+    name = "{library_name}",
     srcs = {srcs} + [":build_config"],
     manifest = "android/src/main/AndroidManifest.xml",
     # Plugin permissions must reach android_binary through the manifest chain.
@@ -1914,8 +1914,10 @@ def _flutter_plugins_impl(ctx):
             # collected per ABI by the plugin repository's file carrier.
             native_deps = []
 
+        probe_level = {"sdk_probe_kotlin": "36", "sdk_probe_java": "37.0"}.get(name, "")
         ctx.file(
             "{}/BUILD.bazel".format(name),
+            'load("{}", "compile_sdk_wrapper")\n'.format(Label("//flutter:compile_sdk_probe.bzl")) +
             _BUILD_LOADS.format(composition = str(Label("//flutter:composition.bzl")), root_symbol = "") +
             (_KOTLIN_BUILD_LOADS if kotlin_srcs else "") +
             (_NATIVE_BUILD_LOADS if native else "") +
@@ -1923,6 +1925,7 @@ def _flutter_plugins_impl(ctx):
             native +
             _PLUGIN_TEMPLATE.format(
                 name = name,
+                library_name = name + "_sdk_library",
                 rule = "kt_android_library" if kotlin_srcs else "android_library",
                 exports_manifest = "1" if kotlin_srcs else "True",
                 proguard_specs = proguard_specs,
@@ -1939,7 +1942,8 @@ def _flutter_plugins_impl(ctx):
                     ctx.attr.maven_repo + "_debug",
                     split,
                 ),
-            ),
+            ) +
+            '\ncompile_sdk_wrapper(name = "{}", deps = ":{}_sdk_library", api_level = "{}")\n'.format(name, name, probe_level),
         )
         manifest.append({
             "name": name,

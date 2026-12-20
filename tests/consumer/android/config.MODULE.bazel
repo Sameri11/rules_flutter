@@ -242,3 +242,19 @@ plugins.package(
     project = "standalone_link_plugins",
 )
 use_repo(plugins, "standalone_link_plugins", "workspace_plugins")
+
+sdk_probe_metadata = use_repo_rule("//compile_sdk_probe:metadata.bzl", "sdk_probe_metadata")
+sdk_probe_metadata(
+    name = "sdk_probe_metadata",
+    kotlin = "//compile_sdk_probe:kotlin/pubspec.yaml",
+    java = "//compile_sdk_probe:java/pubspec.yaml",
+)
+
+plugins.project(
+    name = "sdk_probe_plugins",
+    abis = ["arm64-v8a"],
+    maven_repo = "@flutter_maven//:pin",
+    metadata = "@sdk_probe_metadata//:plugins_metadata.json",
+    package_config = "@sdk_probe_metadata//:package_config.json",
+)
+use_repo(plugins, "sdk_probe_plugins")

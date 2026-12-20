@@ -1,0 +1,89 @@
+load("@rules_android//rules:rules.bzl", "android_binary", "android_library")
+load("@rules_flutter_android//flutter:compile_sdk_probe.bzl", "compile_sdk_wrapper")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+
+kt_android_library(
+    name = "kotlin",
+    srcs = ["kotlin/Probe.kt"],
+    custom_package = "probe.kotlin",
+    manifest = "kotlin/AndroidManifest.xml",
+    exports_manifest = 1,
+)
+
+kt_kotlinc_options(
+    name = "relaxed_nullability",
+    x_nullability_annotations = {"@android.annotation.Nullable": "ignore"},
+)
+
+kt_android_library(
+    name = "kotlin_relaxed",
+    srcs = ["kotlin/Probe.kt"],
+    custom_package = "probe.kotlin",
+    manifest = "kotlin/AndroidManifest.xml",
+    kotlinc_opts = ":relaxed_nullability",
+)
+
+android_library(
+    name = "java",
+    srcs = ["java/Probe.java"],
+    custom_package = "probe.java",
+    manifest = "java/AndroidManifest.xml",
+    exports_manifest = True,
+)
+
+android_library(
+    name = "java_bootclasspath",
+    srcs = ["java/Probe.java"],
+    custom_package = "probe.java",
+    manifest = "java/AndroidManifest.xml",
+    resource_files = ["boot_res/values/styles.xml"],
+    data = ["@androidsdk//:platforms/android-37.0/android.jar"],
+    javacopts = ["-bootclasspath external/rules_android++android_sdk_repository_extension+androidsdk/platforms/android-37.0/android.jar"],
+)
+
+compile_sdk_wrapper(
+    name = "kotlin_36",
+    deps = ":kotlin",
+    api_level = "36",
+)
+
+compile_sdk_wrapper(
+    name = "java_37",
+    deps = ":java",
+    api_level = "37.0",
+)
+
+android_binary(
+    name = "transition_app",
+    manifest = "AndroidManifest.xml",
+    custom_package = "probe.app",
+    deps = [":kotlin_36", ":java_37"],
+)
+
+android_binary(
+    name = "generated_default_app",
+    manifest = "AndroidManifest.xml",
+    custom_package = "probe.app",
+    deps = [
+        "@sdk_probe_plugins//sdk_probe_java:sdk_probe_java_sdk_library",
+        "@sdk_probe_plugins//sdk_probe_kotlin:sdk_probe_kotlin_sdk_library",
+    ],
+)
+
+android_binary(
+    name = "generated_app",
+    manifest = "AndroidManifest.xml",
+    custom_package = "probe.app",
+    deps = [
+        "@sdk_probe_plugins//sdk_probe_java",
+        "@sdk_probe_plugins//sdk_probe_kotlin",
+    ],
+)
+
+android_binary(
+    name = "app",
+    manifest = "AndroidManifest.xml",
+    custom_package = "probe.app",
+    deps = [":kotlin", ":java"],
+)
