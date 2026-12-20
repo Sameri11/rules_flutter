@@ -408,7 +408,7 @@
     },
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%android_ndk": {
       "general": {
-        "bzlTransitiveDigest": "ZBq+Pt81AAOnsM1Cu4iv8BODWc3MKnJiz3DvBctwVjc=",
+        "bzlTransitiveDigest": "cHbpCLg1OLFUQzWTzI1o2UJJaUCJdUKRT/d7TjksEJw=",
         "usagesDigest": "AFQI5PN97mnks2yWgIX361TV8306rJ4VPuWmhG1yFNA=",
         "recordedInputs": [
           "REPO_MAPPING:sameri11_rules_flutter_android+,platforms platforms",
@@ -429,13 +429,14 @@
     },
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
-        "bzlTransitiveDigest": "ZBq+Pt81AAOnsM1Cu4iv8BODWc3MKnJiz3DvBctwVjc=",
-        "usagesDigest": "vNQwVBk0FgXHf6Me1i0wZLuMX2HchaCJ0p7iMQzn+qw=",
+        "bzlTransitiveDigest": "cHbpCLg1OLFUQzWTzI1o2UJJaUCJdUKRT/d7TjksEJw=",
+        "usagesDigest": "0EuWhfWXxPY3EVBYQOQprdi0bfqigOiKKjtiOXptSe4=",
         "recordedInputs": [
           "REPO_MAPPING:,composed_pub sameri11_rules_flutter_core++pub+composed_pub",
           "REPO_MAPPING:,flutter_maven rules_jvm_external++maven+flutter_maven",
           "REPO_MAPPING:,namespace_plugin_metadata +namespace_plugin_metadata+namespace_plugin_metadata",
           "REPO_MAPPING:,plugin_maven rules_jvm_external++maven+plugin_maven",
+          "REPO_MAPPING:,sdk_fixture_metadata +sdk_fixture_metadata+sdk_fixture_metadata",
           "REPO_MAPPING:,standalone_link_pub sameri11_rules_flutter_core++pub+standalone_link_pub",
           "REPO_MAPPING:,workspace_pub sameri11_rules_flutter_core++pub+workspace_pub",
           "REPO_MAPPING:sameri11_rules_flutter_android+,platforms platforms",
@@ -445,6 +446,112 @@
           "REPO_MAPPING:sameri11_rules_flutter_android+,androidndk_cmake sameri11_rules_flutter_android++android_ndk+androidndk_cmake"
         ],
         "generatedRepoSpecs": {
+          "sdk_fixture_plugins": {
+            "repoRuleId": "@@sameri11_rules_flutter_android+//flutter/private:plugins.bzl%flutter_plugins",
+            "attributes": {
+              "abis": [
+                "arm64-v8a"
+              ],
+              "embedding_debug": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_debug",
+              "embedding_release": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_release",
+              "metadata": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:plugins_metadata.json",
+              "package_config": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:package_config.json",
+              "coursier_options": [],
+              "extra_artifacts": [],
+              "maven_resolver": "coursier",
+              "maven_lock_file": "",
+              "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
+              "overrides": {},
+              "consumer_rules": {},
+              "compile_sdks": {
+                "sdk_fixture_kotlin": "36"
+              },
+              "build_config_fields": {},
+              "recipes": {},
+              "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
+              "mode_release": "'@@sameri11_rules_flutter_core+//flutter:mode_release'",
+              "ndk_source_properties": "'@@sameri11_rules_flutter_android++android_ndk+androidndk_cmake//:ndk_source_properties'"
+            }
+          },
+          "sdk_recipe_plugins": {
+            "repoRuleId": "@@sameri11_rules_flutter_android+//flutter/private:plugins.bzl%flutter_plugins",
+            "attributes": {
+              "abis": [
+                "arm64-v8a"
+              ],
+              "embedding_debug": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_debug",
+              "embedding_release": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_release",
+              "metadata": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:plugins_metadata.json",
+              "package_config": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:package_config.json",
+              "coursier_options": [],
+              "extra_artifacts": [],
+              "maven_resolver": "coursier",
+              "maven_lock_file": "",
+              "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
+              "overrides": {},
+              "consumer_rules": {},
+              "compile_sdks": {},
+              "build_config_fields": {},
+              "recipes": {
+                "sdk_fixture_kotlin": "{\"bzl\":\"@@//compile_sdk:recipe.bzl\",\"macro\":\"sdk_recipe\",\"root\":true}"
+              },
+              "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
+              "mode_release": "'@@sameri11_rules_flutter_core+//flutter:mode_release'",
+              "ndk_source_properties": "'@@sameri11_rules_flutter_android++android_ndk+androidndk_cmake//:ndk_source_properties'"
+            }
+          },
+          "sdk_unmodified_plugins": {
+            "repoRuleId": "@@sameri11_rules_flutter_android+//flutter/private:plugins.bzl%flutter_plugins",
+            "attributes": {
+              "abis": [
+                "arm64-v8a"
+              ],
+              "embedding_debug": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_debug",
+              "embedding_release": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_release",
+              "metadata": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:plugins_metadata.json",
+              "package_config": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:package_config.json",
+              "coursier_options": [],
+              "extra_artifacts": [],
+              "maven_resolver": "coursier",
+              "maven_lock_file": "",
+              "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
+              "overrides": {},
+              "consumer_rules": {},
+              "compile_sdks": {},
+              "build_config_fields": {},
+              "recipes": {},
+              "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
+              "mode_release": "'@@sameri11_rules_flutter_core+//flutter:mode_release'",
+              "ndk_source_properties": "'@@sameri11_rules_flutter_android++android_ndk+androidndk_cmake//:ndk_source_properties'"
+            }
+          },
+          "sdk_wrong_plugins": {
+            "repoRuleId": "@@sameri11_rules_flutter_android+//flutter/private:plugins.bzl%flutter_plugins",
+            "attributes": {
+              "abis": [
+                "arm64-v8a"
+              ],
+              "embedding_debug": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_debug",
+              "embedding_release": "@@sameri11_rules_flutter_android+//flutter:embedding_jar_release",
+              "metadata": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:plugins_metadata.json",
+              "package_config": "@@+sdk_fixture_metadata+sdk_fixture_metadata//:package_config.json",
+              "coursier_options": [],
+              "extra_artifacts": [],
+              "maven_resolver": "coursier",
+              "maven_lock_file": "",
+              "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
+              "overrides": {},
+              "consumer_rules": {},
+              "compile_sdks": {
+                "sdk_fixture_kotlin": "37.0"
+              },
+              "build_config_fields": {},
+              "recipes": {},
+              "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
+              "mode_release": "'@@sameri11_rules_flutter_core+//flutter:mode_release'",
+              "ndk_source_properties": "'@@sameri11_rules_flutter_android++android_ndk+androidndk_cmake//:ndk_source_properties'"
+            }
+          },
           "flutter_plugins": {
             "repoRuleId": "@@sameri11_rules_flutter_android+//flutter/private:plugins.bzl%flutter_plugins",
             "attributes": {
@@ -468,6 +575,7 @@
                 "build_config_plugin": "[\"android/custom-consumer.pro\"]",
                 "namespace_call": "[]"
               },
+              "compile_sdks": {},
               "build_config_fields": {
                 "build_config_plugin": "[{\"name\":\"STRING_VALUE\",\"type\":\"String\",\"value\":\"explicit-value\",\"value_from\":null},{\"name\":\"VERSION\",\"type\":\"String\",\"value\":null,\"value_from\":\"package_version\"},{\"name\":\"BOOLEAN_VALUE\",\"type\":\"boolean\",\"value\":\"true\",\"value_from\":null},{\"name\":\"BYTE_VALUE\",\"type\":\"byte\",\"value\":\"127\",\"value_from\":null},{\"name\":\"SHORT_VALUE\",\"type\":\"short\",\"value\":\"-32768\",\"value_from\":null},{\"name\":\"INT_VALUE\",\"type\":\"int\",\"value\":\"2147483640\",\"value_from\":null},{\"name\":\"LONG_VALUE\",\"type\":\"long\",\"value\":\"9223372036854775807\",\"value_from\":null},{\"name\":\"FLOAT_VALUE\",\"type\":\"float\",\"value\":\"3.4028235e38\",\"value_from\":null},{\"name\":\"DOUBLE_VALUE\",\"type\":\"double\",\"value\":\"4.9e-324\",\"value_from\":null}]"
               },
@@ -499,6 +607,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {
                 "recipe_package": "{\"bzl\":\"@@//composed_app:recipe_package.bzl\",\"macro\":\"recipe_package_recipe\",\"root\":true}"
@@ -527,6 +636,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {
                 "recipe_package": "{\"bzl\":\"@@//composed_app:recipe_package.bzl\",\"macro\":\"recipe_package_recipe\",\"root\":true}",
@@ -555,6 +665,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {},
               "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
@@ -582,6 +693,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+flutter_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {
                 "link_fixture": "{\"bzl\":\"@@//standalone_link:recipe.bzl\",\"macro\":\"link_fixture_recipe\",\"root\":true}"

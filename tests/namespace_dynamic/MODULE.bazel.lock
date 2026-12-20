@@ -425,7 +425,7 @@
     },
     "@@sameri11_rules_flutter_android+//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
-        "bzlTransitiveDigest": "ZBq+Pt81AAOnsM1Cu4iv8BODWc3MKnJiz3DvBctwVjc=",
+        "bzlTransitiveDigest": "cHbpCLg1OLFUQzWTzI1o2UJJaUCJdUKRT/d7TjksEJw=",
         "usagesDigest": "RqVa86t+EWrrGg+0ZGJnQnjPe2QKakZHbi5XlHpeEh8=",
         "recordedInputs": [
           "REPO_MAPPING:,dynamic_namespace_metadata +dynamic_namespace_metadata+dynamic_namespace_metadata",
@@ -453,6 +453,7 @@
               "maven_repo": "'@@'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {},
               "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",

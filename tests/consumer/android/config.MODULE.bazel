@@ -98,7 +98,61 @@ namespace_plugin_metadata(
     recipe_marker = "//:fixtures/recipe_plugin/pubspec.yaml",
 )
 
+sdk_fixture_metadata = use_repo_rule("//:fixtures/plugin_fixture.bzl", "sdk_fixture_metadata")
+
+sdk_fixture_metadata(
+    name = "sdk_fixture_metadata",
+    java = "//compile_sdk:java/pubspec.yaml",
+    kotlin = "//compile_sdk:kotlin/pubspec.yaml",
+)
+
 plugins = use_extension("@rules_flutter_android//flutter:extensions.bzl", "flutter_plugins_ext")
+plugins.project(
+    name = "sdk_fixture_plugins",
+    abis = ["arm64-v8a"],
+    maven_repo = "@flutter_maven//:pin",
+    metadata = "@sdk_fixture_metadata//:plugins_metadata.json",
+    package_config = "@sdk_fixture_metadata//:package_config.json",
+)
+plugins.package(
+    name = "sdk_fixture_kotlin",
+    compile_sdk = "36",
+    project = "sdk_fixture_plugins",
+)
+plugins.project(
+    name = "sdk_recipe_plugins",
+    abis = ["arm64-v8a"],
+    maven_repo = "@flutter_maven//:pin",
+    metadata = "@sdk_fixture_metadata//:plugins_metadata.json",
+    package_config = "@sdk_fixture_metadata//:package_config.json",
+)
+plugins.package(
+    name = "sdk_fixture_kotlin",
+    bzl_file = "//compile_sdk:recipe.bzl",
+    macro = "sdk_recipe",
+    project = "sdk_recipe_plugins",
+)
+plugins.project(
+    name = "sdk_unmodified_plugins",
+    abis = ["arm64-v8a"],
+    maven_repo = "@flutter_maven//:pin",
+    metadata = "@sdk_fixture_metadata//:plugins_metadata.json",
+    package_config = "@sdk_fixture_metadata//:package_config.json",
+)
+plugins.project(
+    name = "sdk_wrong_plugins",
+    abis = ["arm64-v8a"],
+    maven_repo = "@flutter_maven//:pin",
+    metadata = "@sdk_fixture_metadata//:plugins_metadata.json",
+    package_config = "@sdk_fixture_metadata//:package_config.json",
+)
+plugins.package(
+    name = "sdk_fixture_kotlin",
+    compile_sdk = "37.0",
+    project = "sdk_wrong_plugins",
+)
+use_repo(plugins, "sdk_fixture_plugins", "sdk_recipe_plugins", "sdk_unmodified_plugins", "sdk_wrong_plugins")
+
 plugins.build_config_field(
     name = "STRING_VALUE",
     package = "build_config_plugin",

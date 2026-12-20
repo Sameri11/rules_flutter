@@ -7,6 +7,7 @@ load("//flutter:abis.bzl", "ABIS")
 load("//flutter/private:abis.bzl", "bazel_platform")
 load("//flutter/private:android.bzl", "android_assets_platform_transition", "android_neutral_transition")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app")
+load("//flutter/private:compile_sdk.bzl", _flutter_android_compile_sdk_library = "flutter_android_compile_sdk_library")
 load("//flutter/private:plugin_deps_guards.bzl", _flutter_plugin_deps_guards = "flutter_plugin_deps_guards")
 load("//flutter/private:recipe.bzl", _flutter_native_contribution = "flutter_native_contribution")
 
@@ -134,4 +135,5 @@ flutter_android_deployable = rule(
 
 flutter_plugin_deps_guards = _flutter_plugin_deps_guards
 flutter_native_contribution = _flutter_native_contribution
+flutter_android_compile_sdk_library = _flutter_android_compile_sdk_library
 FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS

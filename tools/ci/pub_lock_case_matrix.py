@@ -181,6 +181,16 @@ flutter_core(
             expect_failure=True,
             expected_text="PUB_LOCK_GIT_OVERRIDE_MARKER",
         )
+        matrix.case(
+            "git-label-flag-override-exec-exclusion",
+            "//git_sources/smooth_git:git_core",
+            args=(
+                "--@rules_flutter_core//flutter:git=//:pub_lock_case_git.sh",
+                "--incompatible_exclude_starlark_flags_from_exec_config=true",
+            ),
+            expect_failure=True,
+            expected_text="PUB_LOCK_GIT_OVERRIDE_MARKER",
+        )
         matrix.case("override-repo-check-on", "//git_sources/override_repo:git_override_package")
 
         original = pubspec.read_text()

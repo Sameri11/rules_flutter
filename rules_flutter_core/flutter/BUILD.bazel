@@ -69,6 +69,7 @@ config_setting(
 label_flag(
     name = "git",
     build_setting_default = "@host_git//:git",
+    scope = "universal",
 )
 
 # Flutter runtime mode, independent of --compilation_mode.

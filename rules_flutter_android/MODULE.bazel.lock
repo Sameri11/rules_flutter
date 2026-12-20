@@ -321,7 +321,7 @@
     },
     "//flutter:extensions.bzl%flutter_plugins_ext": {
       "general": {
-        "bzlTransitiveDigest": "ZBq+Pt81AAOnsM1Cu4iv8BODWc3MKnJiz3DvBctwVjc=",
+        "bzlTransitiveDigest": "cHbpCLg1OLFUQzWTzI1o2UJJaUCJdUKRT/d7TjksEJw=",
         "usagesDigest": "9owEpU8N8w2F4asd++mkiTNLiSzbTw8JI0PGfMv4MyM=",
         "recordedInputs": [
           "REPO_MAPPING:,parity_maven rules_jvm_external++maven+parity_maven",
@@ -354,6 +354,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+parity_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {},
               "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
@@ -378,6 +379,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+parity_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {},
               "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
@@ -402,6 +404,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+parity_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {},
               "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
@@ -426,6 +429,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+parity_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {},
               "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",
@@ -450,6 +454,7 @@
               "maven_repo": "'@@rules_jvm_external++maven+parity_maven'",
               "overrides": {},
               "consumer_rules": {},
+              "compile_sdks": {},
               "build_config_fields": {},
               "recipes": {},
               "mode_debug": "'@@sameri11_rules_flutter_core+//flutter:mode_debug'",

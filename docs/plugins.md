@@ -94,6 +94,53 @@ per-project guards. Dev-only plugins are present in debug but omitted from
 release; their Maven dependencies use a debug-only install and are not resolved
 for release. Generated Java registrants are also mode-specific.
 
+## A plugin fails to compile against your Android SDK
+
+A compiler error naming a plugin's Android source, such as a missing Android
+symbol or a Kotlin nullability error, can indicate that the plugin expects a
+different compile SDK. Check the plugin's Gradle configuration and install the
+required Android SDK platform. The level must name an installed platform
+exactly, for example `36` or `37.0`.
+
+For a generated plugin, select that level in your module:
+
+```python
+plugins.package(name = "plugin_name", compile_sdk = "36")
+```
+
+The setting is ignored when the package uses a recipe. In a recipe, replace
+the Android library call with the public macro:
+
+```python
+load("@rules_flutter_android//flutter:defs.bzl", "flutter_android_compile_sdk_library")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+
+flutter_android_compile_sdk_library(
+    name = name,
+    compile_sdk = "36",
+    library_rule = kt_android_library,
+    srcs = info.android_srcs,
+    manifest = info.android_manifest,
+    resource_files = info.resource_files,
+    exports_manifest = 1,
+    custom_package = info.namespace,
+    deps = [info.embedding] + info.plugin_deps + info.coordinates,
+)
+```
+
+Use `android_library` instead of `kt_android_library` for Java sources.
+Install the platform on every build machine, for example with
+`sdkmanager "platforms;android-36"`.
+
+A plugin built at another level makes Bazel build its build tools a second
+time: the first build has extra tool actions, which are cached afterwards.
+Bazel's `--incompatible_exclude_starlark_flags_from_exec_config` avoids those
+extra actions, but also stops other rulesets' Starlark flags from reaching
+build tools. rules_flutter's own flags are unaffected.
+
+An overridden plugin cannot depend on libraries whose resources need a higher
+level than its `compile_sdk`. Raise the plugin's `compile_sdk` in that case.
+
 ## Generation limits and package recipes
 
 Automatic generation supports ordinary Java/Kotlin and CMake plugin Android
