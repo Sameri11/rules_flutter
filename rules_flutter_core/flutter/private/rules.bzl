@@ -1426,8 +1426,9 @@ def flutter_package(name, pub, pubspec, srcs = None, path_deps = [], assets = No
       srcs: the package's lib/ Dart sources. Defaults to `glob(["lib/**/*.dart"])`.
       path_deps: sources of `path:` dependencies; checked against the pub hub's lock during build validation.
       assets: a flutter_assets target, passed to tests as --flutter-assets-dir. By default,
-        a tester bundle is built from the package pubspec and declared inputs; pass your
-        own bundle when the package's pubspec assets are supplied by a separate target.
+        `<name>_test_assets` builds a tester bundle from the package pubspec and declared
+        inputs; pass your own bundle when the package's pubspec assets are supplied by a
+        separate target.
       **kwargs: visibility, tags.
     """
     if assets == None:

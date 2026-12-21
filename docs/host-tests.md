@@ -1,6 +1,6 @@
 # Host tests
 
-`flutter_test` declares a host test target and `flutter_test_suite` groups host tests. These use host-platform assets and do not require Android packaging or a device. A `flutter_core` exposes `<name>_test_package`, a public generated target for host tests to pass to `package`. Set `visibility` on `flutter_core` if you declare host tests in another Bazel package. Declare imports through the generated pub hub. Pubspec-declared assets must be supplied through `flutter_core(assets = …)` or an explicit bundle; otherwise the build names the missing paths.
+`flutter_test` declares a host test target and `flutter_test_suite` groups host tests. These use host-platform assets and do not require Android packaging or a device. A `flutter_core` exposes `<name>_test_package`, a public generated target for host tests to pass to `package`. Set `visibility` on `flutter_core` if you declare host tests in another Bazel package. Declare imports through the generated pub hub. Supply pubspec-declared assets through `flutter_core(assets = …)` or an explicit bundle. A missing declared file fails the build and names the file; a missing directory only prints a warning.
 
 See the checked [`examples/no_plugins/BUILD.bazel`](../examples/no_plugins/BUILD.bazel) for the host test suite shape and [`examples/local_plugin`](../examples/local_plugin/) for package-scoped layouts.
 
