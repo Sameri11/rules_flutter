@@ -49,6 +49,11 @@ Future<void> main(List<String> args) async {
       targetPlatform: TargetPlatform.tester,
     );
     if (result != 0) {
+      globals.printStatus(
+        'Supply pubspec-declared files through flutter_core(assets = …) or '
+        'pass an explicit assets bundle to flutter_package.',
+        emphasis: true,
+      );
       throw StateError('Failed to build the tester asset bundle.');
     }
     final Function writer = writeBundle;

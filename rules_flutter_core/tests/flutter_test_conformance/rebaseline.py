@@ -96,6 +96,7 @@ FIXTURES = {
     "c13_filter": _c13_runs(),
     "c14_async_main": [Run("default")],
     "c2_skip": [Run("default")],
+    "c29_framework_assets": [Run("default")],
 }
 
 
