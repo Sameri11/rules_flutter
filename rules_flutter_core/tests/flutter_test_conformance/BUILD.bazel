@@ -50,6 +50,7 @@ FIXTURES = [
     "c26_prefixed_annotations",
     "c27_annotation_text",
     "c28_skip_onplatform",
+    "c29_framework_assets",
 ]
 
 [

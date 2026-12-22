@@ -1,0 +1,14 @@
+{
+  "fixture": "c29_framework_assets",
+  "flutter": "3.50.1",
+  "runs": [
+    {
+      "name": "default",
+      "env": {},
+      "exit_code": 0,
+      "cases": {
+        "Material 3 InkSparkle loads its shader": "pass"
+      }
+    }
+  ]
+}

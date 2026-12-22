@@ -1,4 +1,4 @@
-# Host test driver conformance (C1–C27)
+# Host test driver conformance (C1–C29)
 
 The host driver (`flutter/private/test/driver/`) runs each fixture through `flutter_tester` and must report the same per-case outcomes as `flutter test --reporter json` on the same SDK.
 
@@ -44,6 +44,8 @@ python3 tests/flutter_test_conformance/rebaseline.py          # rewrite after an
 | C25 | `c25_library_tags` | 0 | hand-written: library `@Tags` reach every case and the JUnit `tag` properties |
 | C26 | `c26_prefixed_annotations` | 0 | hand-written: prefixed `@ft.Skip`: every case skipped |
 | C27 | `c27_annotation_text` | 0 | hand-written: annotation text in comments and strings is not metadata: the case passes |
+| C28 | `c28_skip_onplatform` | 0 | hand-written: matching `@OnPlatform` `Skip`: every case is skipped |
+| C29 | `c29_framework_assets` | 0 | Material 3 InkSparkle tap with no declared assets loads the framework shader: pass |
 
 ## Known divergences
 - **C15.** The CLI attributes a `test()` called after the tests have begun to the running test, or with none running reports "No tests were found" and exits 0. The driver reports a `load` error and exits 1, so `c15_late_declare.expected.json` is hand-written and `rebaseline.py` does not write it.
