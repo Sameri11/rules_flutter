@@ -113,7 +113,7 @@ def check(output, returncode, target, expected_count, manifest_only=False):
             raise GuardError("{} hooks action has forbidden runner/tools input: {}".format(target, forbidden[0]))
     if actions:
         producers = _actions(output, "FlutterNativeHooksKernel")
-        # Action output sections are parsed separately from inputs.
+
         produced = set()
         for action in producers:
             produced.update(_output_paths(action))
@@ -161,6 +161,21 @@ def selftest():
             pass
         else:
             raise GuardError("guard accepted {}".format(message))
+    for path in ("package/hook.dart", "package/native.so"):
+        try:
+            check(hooks.replace("manifest.json", path) + kernel, 0, "demo", 1, manifest_only=True)
+        except GuardError:
+            pass
+        else:
+            raise GuardError("guard accepted a planted manifest-only input: {}".format(path))
+    missing_second_kernel = hooks.replace("//demo", "//beta").replace(", " + kernel_path, "")
+    try:
+        check(hooks + missing_second_kernel + kernel, 0, "demo + beta", 2)
+    except GuardError:
+        pass
+    else:
+        raise GuardError("guard accepted a hooks action without its kernel input")
+
     duplicate = kernel.replace("//kernel", "//kernel2")
     try:
         check(hooks + kernel + duplicate, 0, "demo", 1)
@@ -176,7 +191,7 @@ def selftest():
                 pass
             else:
                 raise GuardError("guard accepted {} for count {}".format(label, count))
-    payload = "action 'FlutterStandalonePayload //empty'\\n  Mnemonic: FlutterStandalonePayload\\n"
+    payload = "action 'FlutterStandalonePayload //empty'\n  Mnemonic: FlutterStandalonePayload\n"
     check(payload, 0, "empty", 0)
     try:
         check(hooks + kernel + payload, 0, "empty", 0)
@@ -207,7 +222,6 @@ def main():
     parser.add_argument("--manifest-only", action="store_true")
     parser.add_argument("--no-platform-terms", action="store_true")
     parser.add_argument("--fixture-compiles", action="store_true")
-
     parser.add_argument("--selftest", action="store_true")
     args, bazel_args = parser.parse_known_args()
     if bazel_args[:1] == ["--"]:
