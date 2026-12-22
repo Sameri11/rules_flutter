@@ -87,7 +87,7 @@ def _platform_surface(action):
     return "\n".join(surface)
 
 
-def check(output, returncode, target, expected_count, manifest_only=False, require_one_kernel=False):
+def check(output, returncode, target, expected_count, manifest_only=False):
     if returncode:
         raise GuardError("aquery failed for {} with status {}: {}".format(target, returncode, output.strip()))
     actions = _actions(output, "FlutterStandaloneHooks")
@@ -120,8 +120,7 @@ def check(output, returncode, target, expected_count, manifest_only=False, requi
         consumed = {
             path for action in actions for path in _input_paths(action) if _kernel_input(path)
         }
-        expected_producers = 1 if require_one_kernel or actions else 0
-        if len(producers) != expected_producers or (actions and (not consumed or not consumed.issubset(produced))):
+        if len(producers) != 1 or not consumed or not consumed.issubset(produced):
             raise GuardError("{} must have exactly one matching native hooks kernel producer".format(target))
     if manifest_only:
         for action in actions:
@@ -146,24 +145,25 @@ def selftest():
   Outputs:
     hooks.json
 """.format(kernel_path)
-    check(hooks + kernel, 0, "demo", 1, manifest_only=True, require_one_kernel=True)
+    check(hooks + kernel, 0, "demo", 1, manifest_only=True)
     cases = [
         (hooks.replace(", " + kernel_path, ""), "missing kernel input"),
         (hooks, "kernel with no producer"),
+        (hooks + kernel.replace(kernel_path, "bazel-out/other/bin/flutter/private/native_hooks_kernel.dill"), "mismatched producer output"),
         (hooks.replace("manifest.json", "external/sameri11_rules_flutter_core++pub+flutter_tools-1/lib/a.dart") + kernel, "tools hub input"),
         (hooks.replace("manifest.json", "external/sameri11_rules_flutter_core++pub+flutter_tools-1/package_config.json") + kernel, "tools package config"),
         (hooks.replace("manifest.json", "external/sameri11_rules_flutter_core+/flutter/private/standalone_native_hooks.dart") + kernel, "runner source"),
     ]
     for planted, message in cases:
         try:
-            check(planted, 0, "demo", 1, require_one_kernel=True)
+            check(planted, 0, "demo", 1)
         except GuardError:
             pass
         else:
             raise GuardError("guard accepted {}".format(message))
     duplicate = kernel.replace("//kernel", "//kernel2")
     try:
-        check(hooks + kernel + duplicate, 0, "demo + beta", 2, require_one_kernel=True)
+        check(hooks + kernel + duplicate, 0, "demo", 1)
     except GuardError:
         pass
     else:
@@ -207,7 +207,7 @@ def main():
     parser.add_argument("--manifest-only", action="store_true")
     parser.add_argument("--no-platform-terms", action="store_true")
     parser.add_argument("--fixture-compiles", action="store_true")
-    parser.add_argument("--require-one-kernel", action="store_true")
+
     parser.add_argument("--selftest", action="store_true")
     args, bazel_args = parser.parse_known_args()
     if bazel_args[:1] == ["--"]:
@@ -227,7 +227,7 @@ def main():
     )
     if result.returncode:
         raise GuardError("aquery failed for {} with status {}: {}".format(args.target, result.returncode, result.stderr.strip()))
-    count = check(result.stdout, result.returncode, ", ".join(args.target), args.count, args.manifest_only, args.require_one_kernel)
+    count = check(result.stdout, result.returncode, ", ".join(args.target), args.count, args.manifest_only)
     if args.no_platform_terms or args.count == 0:
         actions = result.stdout.split("action '")[1:]
         if not any(re.search(r"^\s*Mnemonic:\s*FlutterStandalonePayload\s*$", action, re.MULTILINE) for action in actions):

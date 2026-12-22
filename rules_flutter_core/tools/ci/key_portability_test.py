@@ -1389,10 +1389,14 @@ class Checker:
         else:
             producer_inputs = ast.unparse(_keyword(producer_action, "inputs"))
             producer_arguments = ast.unparse(_keyword(producer_action, "arguments"))
+            producer_tools = ast.unparse(_keyword(producer_action, "tools"))
             if "ctx.file._runner" not in producer_inputs or "ctx.file._capability" not in producer_inputs:
                 self.fail("V", "the native hooks kernel must declare its runner and capability inputs")
-            if "sdk.tools_package_config" not in producer_inputs or "sdk.frontend_server" not in producer_inputs:
-                self.fail("V", "the native hooks kernel must declare its tools config and frontend server")
+            for item in ("sdk.tools_package_config", "sdk.tools_packages", "sdk.sdk_packages", "sdk.frontend_server", "sdk.vm_platform_strong"):
+                if item not in producer_inputs:
+                    self.fail("V", "the native hooks kernel must declare {}".format(item))
+            if "sdk.dartaotruntime" not in producer_tools:
+                self.fail("V", "the native hooks kernel must declare dartaotruntime as a tool")
             if "--packages=org-dartlang-root:///" not in producer_arguments or "sdk.tools_package_config.path" not in producer_arguments:
                 self.fail("V", "the native hooks kernel must compile with its tools package config")
             if not _blocks_network(producer_action):
@@ -1407,9 +1411,11 @@ class Checker:
             arguments = ast.unparse(_keyword(hooks_action, "arguments"))
             inputs = ast.unparse(_keyword(hooks_action, "inputs"))
             command = _keyword_string(hooks_action, "command") or ""
-            if "toolchain.dart.path" not in arguments or "runner_kernel.path" not in ast.unparse(hooks):
-                self.fail("V", "the standalone native hooks action must launch the kernel with provisioned Dart")
-            if "--packages" in arguments or "--packages" in command:
+            if "toolchain.dart.path" not in arguments or "runner_kernel" not in inputs:
+                self.fail("V", "the standalone native hooks action must declare and launch the kernel with provisioned Dart")
+            if "hook_outputs.manifest" not in inputs:
+                self.fail("V", "the standalone native hooks action must declare its native manifest")
+            if "--packages" in ast.unparse(hooks):
                 self.fail("V", "the standalone native hooks launcher must not pass --packages")
             if "toolchain.dart_sdk_files" not in inputs or "toolchain.sdk_packages" not in inputs:
                 self.fail("V", "the standalone native hooks action must declare SDK inputs")

@@ -303,7 +303,7 @@ jobs:
           flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
           python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 --fixture-compiles "${flags[@]}"
           python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 --require-one-kernel "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 "${flags[@]}"
           python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
           python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
       - name: Plugin hub guard against private loads
