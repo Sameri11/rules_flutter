@@ -38,6 +38,8 @@ dependencies:
   path_provider: ^2.1.6
   image_picker: ^1.2.3
   permission_handler: ^12.0.1
+  audio_service: 0.18.19
+  media_kit_video: 2.0.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -15,11 +15,19 @@ import 'package:image_picker_ios/image_picker_ios.dart' as image_picker_ios_ios;
 import 'package:image_picker_linux/image_picker_linux.dart' as image_picker_linux_linux;
 import 'package:image_picker_macos/image_picker_macos.dart' as image_picker_macos_macos;
 import 'package:image_picker_windows/image_picker_windows.dart' as image_picker_windows_windows;
+import 'package:package_info_plus/package_info_plus.dart' as package_info_plus_linux;
+import 'package:package_info_plus/package_info_plus.dart' as package_info_plus_windows;
 import 'package:path_provider_android/path_provider_android.dart' as path_provider_android_android;
 import 'package:path_provider_foundation/path_provider_foundation.dart' as path_provider_foundation_ios;
 import 'package:path_provider_foundation/path_provider_foundation.dart' as path_provider_foundation_macos;
 import 'package:path_provider_linux/path_provider_linux.dart' as path_provider_linux_linux;
 import 'package:path_provider_windows/path_provider_windows.dart' as path_provider_windows_windows;
+import 'package:sqflite_android/sqflite_android.dart' as sqflite_android_android;
+import 'package:sqflite_darwin/sqflite_darwin.dart' as sqflite_darwin_ios;
+import 'package:sqflite_darwin/sqflite_darwin.dart' as sqflite_darwin_macos;
+import 'package:wakelock_plus/wakelock_plus.dart' as wakelock_plus_linux;
+import 'package:wakelock_plus/wakelock_plus.dart' as wakelock_plus_macos;
+import 'package:wakelock_plus/wakelock_plus.dart' as wakelock_plus_windows;
 
 @pragma('vm:entry-point')
 class _PluginRegistrant {
@@ -115,6 +123,26 @@ class _PluginRegistrant {
         );
       }
     }
+    if (Platform.isLinux) {
+      try {
+        package_info_plus_linux.PackageInfoPlusLinuxPlugin.registerWith();
+      } catch (err) {
+        print(
+          '`package_info_plus_linux` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
+    if (Platform.isWindows) {
+      try {
+        package_info_plus_windows.PackageInfoPlusWindowsPlugin.registerWith();
+      } catch (err) {
+        print(
+          '`package_info_plus_windows` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
     if (Platform.isAndroid) {
       try {
         path_provider_android_android.PathProviderAndroid.registerWith();
@@ -161,6 +189,66 @@ class _PluginRegistrant {
       } catch (err) {
         print(
           '`path_provider_windows_windows` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
+    if (Platform.isAndroid) {
+      try {
+        sqflite_android_android.SqfliteAndroid.registerWith();
+      } catch (err) {
+        print(
+          '`sqflite_android_android` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
+    if (Platform.isIOS) {
+      try {
+        sqflite_darwin_ios.SqfliteDarwin.registerWith();
+      } catch (err) {
+        print(
+          '`sqflite_darwin_ios` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
+    if (Platform.isMacOS) {
+      try {
+        sqflite_darwin_macos.SqfliteDarwin.registerWith();
+      } catch (err) {
+        print(
+          '`sqflite_darwin_macos` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
+    if (Platform.isLinux) {
+      try {
+        wakelock_plus_linux.WakelockPlusLinuxPlugin.registerWith();
+      } catch (err) {
+        print(
+          '`wakelock_plus_linux` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
+    if (Platform.isMacOS) {
+      try {
+        wakelock_plus_macos.WakelockPlusMacOSPlugin.registerWith();
+      } catch (err) {
+        print(
+          '`wakelock_plus_macos` threw an error: $err. '
+          'The app may not function as expected until you remove this plugin from pubspec.yaml'
+        );
+      }
+    }
+    if (Platform.isWindows) {
+      try {
+        wakelock_plus_windows.WakelockPlusWindowsPlugin.registerWith();
+      } catch (err) {
+        print(
+          '`wakelock_plus_windows` threw an error: $err. '
           'The app may not function as expected until you remove this plugin from pubspec.yaml'
         );
       }

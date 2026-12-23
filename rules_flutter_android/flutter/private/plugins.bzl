@@ -128,6 +128,7 @@ flutter_build_config(
     custom_package = "{package}",
     resource_files = {resource_files},
     proguard_specs = {proguard_specs},
+    javacopts = ["-XepAllErrorsAsWarnings"],
     deps = {deps},
 )
 """
