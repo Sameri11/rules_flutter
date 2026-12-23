@@ -47,6 +47,44 @@ standalone_payload_kernel = rule(
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
 
+def _native_hooks_kernel_impl(ctx):
+    sdk = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
+    output = ctx.actions.declare_file(ctx.label.name + ".dill")
+    ctx.actions.run(
+        executable = sdk.dartaotruntime,
+        arguments = [
+            sdk.frontend_server.path,
+            "--target=vm",
+            "--sdk-root=" + sdk.vm_platform_strong.dirname + "/",
+            "--platform=" + sdk.vm_platform_strong.basename,
+            "--filesystem-root=.",
+            "--filesystem-scheme=org-dartlang-root",
+            "--packages=org-dartlang-root:///" + sdk.tools_package_config.path,
+            "--no-print-incremental-dependencies",
+            "--output-dill=" + output.path,
+            "org-dartlang-root:///" + ctx.file._runner.path,
+        ],
+        inputs = depset(
+            direct = [ctx.file._runner, ctx.file._capability, sdk.tools_package_config, sdk.frontend_server, sdk.vm_platform_strong],
+            transitive = [sdk.tools_packages, sdk.sdk_packages],
+        ),
+        tools = [sdk.dartaotruntime],
+        outputs = [output],
+        mnemonic = "FlutterNativeHooksKernel",
+        execution_requirements = {"block-network": "1"},
+    )
+    return [DefaultInfo(files = depset([output]))]
+
+native_hooks_kernel = rule(
+    doc = "Compiles the native hooks runner once per exec configuration for all apps' hooks actions.",
+    implementation = _native_hooks_kernel_impl,
+    attrs = {
+        "_runner": attr.label(default = Label("//flutter/private:standalone_native_hooks.dart"), allow_single_file = True),
+        "_capability": attr.label(default = Label("@flutter_tools//:standalone_native_hooks_capability"), allow_single_file = True),
+    },
+    toolchains = ["//flutter/private:flutter_toolchain_type"],
+)
+
 _SHADER_COMMAND = """
 set -eu
 compiler=$1; include=$2; source=$3; output=$4
@@ -182,6 +220,7 @@ def _link_hook_source_files(ctx, hook_info):
 
 def _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_config, graph):
     toolchain = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
+    runner_kernel = ctx.file._native_hooks_kernel
     manifest = ctx.actions.declare_file(ctx.label.name + "/hooks/NativeAssetsManifest.json")
     release = ctx.attr.native_release
     recordings = ctx.files.native_recorded_uses
@@ -221,7 +260,7 @@ def _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_conf
         toolchain_inputs = link_toolchain.files.to_list()
     link_sources = _link_hook_source_files(ctx, hook_info) if linking else []
     args = [
-        ctx.file._asset_hooks.path,
+        runner_kernel.path,
         hook_outputs.manifest.path,
         manifest.path,
         package_config.path if linking else "",
@@ -236,25 +275,20 @@ def _standalone_native_hooks(ctx, hook_outputs, hook_info, pubspec, package_conf
     ctx.actions.run_shell(
         command = """set -eu
 export PATH=/usr/bin:/bin
-"$1" --packages="$2" "$3" "${@:4}"
+"$1" "${@:2}"
 """,
-        arguments = [
-            toolchain.dart.path,
-            toolchain.tools_package_config.path,
-        ] + args,
+        arguments = [toolchain.dart.path] + args,
         inputs = depset(
             direct = [
-                         ctx.file._asset_hooks,
-                         ctx.file._hooks_capability,
+                         runner_kernel,
                          hook_outputs.manifest,
-                         toolchain.tools_package_config,
                      ] + ([
                          package_config,
                          pubspec,
                          graph,
                      ] + ([recordings] if recordings else []) if linking else []) +
                      (hook_outputs.link_inputs.to_list() if linking else []) + link_sources + toolchain_inputs,
-            transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages, toolchain.tools_packages],
+            transitive = [toolchain.dart_sdk_files, toolchain.sdk_packages],
         ),
         tools = [toolchain.dart],
         outputs = [manifest] + output_files,
@@ -320,8 +354,11 @@ Rejects `flavors:`, `default-flavor:`, `deferred-components:`,
         "_shader_includes": attr.label_list(allow_files = True, default = ["@flutter_sdk//:shader_lib"]),
         "_impellerc": attr.label(default = "@flutter_sdk//:impellerc", executable = True, cfg = "exec", allow_single_file = True),
         "_dartvm": attr.label(default = "@flutter_sdk//:dartvm", executable = True, cfg = "exec", allow_single_file = True),
-        "_asset_hooks": attr.label(default = Label("//flutter/private:standalone_native_hooks.dart"), allow_single_file = True),
-        "_hooks_capability": attr.label(default = Label("@flutter_tools//:standalone_native_hooks_capability"), allow_single_file = True),
+        "_native_hooks_kernel": attr.label(
+            default = Label("//flutter/private:native_hooks_kernel"),
+            cfg = "exec",
+            allow_single_file = True,
+        ),
     },
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
