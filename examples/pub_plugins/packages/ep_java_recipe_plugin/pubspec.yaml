@@ -1,0 +1,13 @@
+name: ep_java_recipe_plugin
+version: 0.0.1
+environment:
+  sdk: ^3.12.2
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.example.epjavarecipe
+        pluginClass: EpJavaRecipePlugin

@@ -42,6 +42,8 @@ dependencies:
   media_kit_video: 2.0.1
   ep_mixed_plugin:
     path: packages/ep_mixed_plugin
+  ep_java_recipe_plugin:
+    path: packages/ep_java_recipe_plugin
 dev_dependencies:
   flutter_test:
     sdk: flutter

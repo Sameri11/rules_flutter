@@ -1,0 +1,8 @@
+group 'com.example.epjavarecipe'
+version '1.0-SNAPSHOT'
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'com.example.epjavarecipe'
+}

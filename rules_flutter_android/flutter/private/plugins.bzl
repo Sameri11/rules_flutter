@@ -2190,7 +2190,7 @@ flutter_hook_outputs(
     ctx.file(
         "BUILD.bazel",
         _BUILD_LOADS.format(composition = str(Label("//flutter:composition.bzl")), root_symbol = _ROOT_BUILD_SYMBOL) +
-        'load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options")\n' +
+        'load("{}", "plugin_javac_options")\n'.format(str(Label("//flutter/private/plugin_javac_options:defs.bzl"))) +
         _MAVEN_TARGETS_TEMPLATE.format(
             maven_repo = ctx.attr.maven_repo,
             embedding_deps = _mode_selected_dependencies(
@@ -2201,7 +2201,7 @@ flutter_hook_outputs(
             ),
         ) +
         _BUILD_PACKAGE +
-        'kt_javac_options(name = "third_party_javac_options", x_ep_disable_all_checks = True)\n\n' +
+        'plugin_javac_options(name = "third_party_javac_options")\n\n' +
         _EMBEDDING_TEMPLATE.format(
             mode_debug = ctx.attr.mode_debug,
             mode_release = ctx.attr.mode_release,
