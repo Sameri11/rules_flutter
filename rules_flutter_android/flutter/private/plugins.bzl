@@ -766,6 +766,255 @@ def _build_config_sources(ctx, package_name, package_root, specs):
         ))
     return sorted(custom)
 
+# Throwaway candidate for `_extract_dependencies`' dependency half.
+# Starlark-compatible: no while, no recursion, no regex.
+
+_CLASSPATH = ["implementation", "api", "compileOnly", "compileOnlyApi", "runtimeOnly"]
+_DEBUG = ["debugImplementation", "debugApi", "debugCompileOnly", "debugRuntimeOnly"]
+_RELEASE = ["releaseImplementation", "releaseApi", "releaseCompileOnly", "releaseRuntimeOnly"]
+
+def _strip_comments(text):
+    """Blank // and /* */ comments, leaving string literals alone."""
+    out = []
+    quote = ""
+    skip = 0
+    state = ""  # "", "line", "block"
+    n = len(text)
+    for i in range(n):
+        if skip:
+            skip -= 1
+            continue
+        c = text[i]
+        if state == "line":
+            if c == "\n":
+                state = ""
+                out.append(c)
+            continue
+        if state == "block":
+            if text[i:i + 2] == "*/":
+                state = ""
+                skip = 1
+            elif c == "\n":
+                out.append(c)
+            continue
+        if quote:
+            out.append(c)
+            if c == "\\":
+                out.append(text[i + 1:i + 2])
+                skip = 1
+            elif c == quote or c == "\n":
+                quote = ""
+            continue
+        two = text[i:i + 2]
+        if two == "//":
+            state = "line"
+            continue
+        if two == "/*":
+            state = "block"
+            continue
+        if c == "\"" or c == "'":
+            quote = c
+        out.append(c)
+    return "".join(out)
+
+def _scan_block(text, start):
+    """End index (exclusive) of the brace block whose `{` is at `start`."""
+    depth = 0
+    quote = ""
+    escaped = False
+    for i in range(start, len(text)):
+        c = text[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == quote or c == "\n":
+                quote = ""
+        elif c == "\"" or c == "'":
+            quote = c
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+def _blocks(text, name):
+    """Bodies of every `name { ... }` block in comment-free text."""
+    out = []
+    pos = 0
+    for _ in range(50):
+        at = text.find(name, pos)
+        if at == -1:
+            break
+        pos = at + len(name)
+        if at > 0 and (text[at - 1].isalnum() or text[at - 1] in "_.\"'"):
+            continue
+        tail = text[pos:].lstrip()
+        if not tail.startswith("{"):
+            continue
+        brace = text.find("{", pos)
+        pos = _scan_block(text, brace)
+        out.append(text[brace + 1:pos - 1])
+    return out
+
+def _statements(block):
+    """Logical lines: a line continues while parentheses are open or it ends in a comma."""
+    out = []
+    current = ""
+    for line in block.split("\n"):
+        current = (current + " " + line.strip()).strip() if current else line.strip()
+        bare = _without_strings(current)
+        if bare.count("(") + bare.count("[") > bare.count(")") + bare.count("]") or bare.endswith(","):
+            continue
+        for part in current.split(";") if "\"" not in current and "'" not in current else [current]:
+            if part.strip():
+                out.append(part.strip())
+        current = ""
+    if current:
+        out.append(current)
+    return out
+
+def _without_strings(text):
+    out = []
+    quote = ""
+    for c in text.elems():
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c == "\"" or c == "'":
+            quote = c
+        else:
+            out.append(c)
+    return "".join(out)
+
+def _literals(text):
+    out = []
+    quote = ""
+    start = 0
+    for i in range(len(text)):
+        c = text[i]
+        if quote:
+            if c == quote:
+                out.append(text[start:i])
+                quote = ""
+        elif c == "\"" or c == "'":
+            quote = c
+            start = i + 1
+    return out
+
+def _declaration(statement):
+    """(configuration, argument text), or None when the line declares nothing."""
+
+    # `if (x) implementation ...` and `} else { implementation ...`
+    s = statement
+    for lead in ["}", "else", "{"]:
+        s = s.strip()
+        if s.startswith(lead):
+            s = s[len(lead):]
+    s = s.strip()
+
+    # Kotlin's string forms: add("implementation", dep) and "implementation"(dep).
+    if s.startswith("add(") or s.startswith("add "):
+        inner = s[3:].strip()
+        inner = inner[1:] if inner.startswith("(") else inner
+        names = _literals(inner)
+        if not names or inner.strip()[:1] not in ["\"", "'"]:
+            return None
+        comma = inner.find(",")
+        return names[0], inner[comma + 1:].strip()
+    if s[:1] in ["\"", "'"]:
+        end = s.find(s[0], 1)
+        if end != -1 and s[end + 1:].strip().startswith("("):
+            return s[1:end], s[end + 1:].strip()
+        return None
+    end = len(s)
+    for i in range(len(s)):
+        if not (s[i].isalnum() or s[i] == "_"):
+            end = i
+            break
+    name = s[:end]
+    rest = s[end:]
+    if not name or not rest or rest[0] not in " (\t":
+        return None
+    rest = rest.strip()
+    if rest[:1] in ["=", ".", "{"]:
+        return None
+    return name, rest
+
+def _literal_variables(text):
+    """Variables whose whole right-hand side is one string literal; None = assigned something else."""
+    variables = {}
+    for line in text.split("\n"):
+        s = line.strip()
+        if "=" not in s:
+            continue
+        name = s[:s.find("=")].strip()
+        value = s[s.find("=") + 1:].strip()
+        if value.startswith("="):
+            continue
+        for prefix in ["def ", "ext.", "val ", "var ", "final ", "String "]:
+            if name.startswith(prefix):
+                name = name[len(prefix):].strip()
+        if ":" in name:
+            name = name.split(":")[0].strip()
+        if not name or " " in name or "." in name or "(" in name:
+            continue
+        if value[-1:] == ";":
+            value = value[:-1].strip()
+        whole = len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0] and value[0] not in value[1:-1] and "$" not in value
+        variables[name] = value[1:-1] if whole else None
+    return variables
+
+def _dependency_declarations(text):
+    """Return (all-mode coordinates, debug-only, release-only, problems)."""
+    clean = _strip_comments(text)
+    variables = {k: v for k, v in _literal_variables(clean).items() if v != None}
+    body = _strip_buildscript(clean)
+    regular, debug, release, problems = [], [], [], []
+    for block in _blocks(body, "dependencies"):
+        for statement in _statements(block):
+            found = _declaration(statement)
+            if found == None:
+                continue
+            configuration, argument = found
+            if configuration in _CLASSPATH:
+                into = regular
+            elif configuration in _DEBUG:
+                into = debug
+            elif configuration in _RELEASE:
+                into = release
+            else:
+                continue
+            literals = _literals(argument)
+            if "org.jetbrains.kotlin:kotlin-stdlib" in argument or argument.replace(" ", "").startswith("(kotlin(\"stdlib"):
+                continue
+            bare = _without_strings(argument).strip()
+
+            # A bare string variable: implementation(bridgeDep).
+            token = bare.replace("(", " ").replace(")", " ").replace("{", " ").strip().split(" ")[0] if bare else ""
+            if not literals and token in variables:
+                literals = [variables[token]]
+                bare = ""
+            head = bare.replace("(", "").strip()
+            direct = argument.lstrip("( ")[:1] in ["\"", "'"] or (not head and literals)
+            if not direct or not literals:
+                problems.append((configuration, statement))
+                continue
+
+            # A closure (exclude, transitive = false, version { ... }) follows its coordinate.
+            brace = bare.find("{")
+            wanted = [literals[0]] if brace != -1 or "." in bare else literals
+            for literal in wanted:
+                resolved = _substitute(literal, variables)
+                if resolved == None or resolved.count(":") != 2 or resolved.endswith(":"):
+                    problems.append((configuration, statement))
+                elif resolved not in into:
+                    into.append(resolved)
+    return regular, debug, release, problems
+
 def _extract_dependencies(build_gradle_text):
     """Return (coordinates, reasons) for one plugin's build.gradle.
 
@@ -822,50 +1071,11 @@ def _extract_dependencies(build_gradle_text):
     if not declares_native and "jniLibs" in code:
         reasons.append("prebuilt_jni_libs")
 
-    for line in body.split("\n"):
-        stripped = line.strip()
-        if stripped.startswith("//"):
-            continue
+    coordinates, _debug_only, _release_only, problems = _dependency_declarations(build_gradle_text)
 
-        matched = False
-        for configuration in _DEP_CONFIGURATIONS:
-            if stripped.startswith(configuration):
-                matched = True
-                break
-        if not matched:
-            continue
-
-        # `implementation platform("...")` imports a BOM: the coordinates it
-        # governs are then written without a version. rules_jvm_external can
-        # express this via maven.install(boms = ...), but picking the BOM up
-        # automatically would mean resolving its version too, so it is reported.
-        if "platform(" in stripped:
-            if "unresolved_dep" not in reasons:
-                reasons.append("unresolved_dep")
-            continue
-
-        coordinate = _quoted(stripped)
-        if coordinate == None:
-            continue
-
-        resolved = _substitute(coordinate, variables)
-
-        # kotlin-stdlib comes from the rules_kotlin toolchain, so its version is
-        # not ours to resolve and declaring it would fight the toolchain. This is
-        # the single most common unresolved coordinate in the pub ecosystem --
-        # the plugin template writes `$kotlin_version`, defined in the *root*
-        # project, so it is never readable from the plugin's own build.gradle.
-        if coordinate.startswith("org.jetbrains.kotlin:kotlin-stdlib"):
-            continue
-
-        if resolved == None or resolved.count(":") != 2:
-            if "unresolved_dep" not in reasons:
-                reasons.append("unresolved_dep")
-            continue
-
-        if resolved not in coordinates:
-            coordinates.append(resolved)
-
+    # A lost compile-only dependency can only fail loudly in javac.
+    if [p for p in problems if not p[0].startswith("compileOnly")]:
+        reasons.append("unresolved_dep")
     return coordinates, reasons
 
 def _namespace(build_gradle_text, source_path, strict = True):
