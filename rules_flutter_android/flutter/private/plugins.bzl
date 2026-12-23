@@ -875,7 +875,7 @@ def _mentions_configuration(statement):
                 # "runtimeOnly" as a whole string, unless it only selects the configuration.
                 if previous == quote and c == quote and "configurations" not in statement:
                     return True
-            elif previous != "." and rest[:1] not in ["", "=", ".", ",", ")", ":", "]"]:
+            elif rest[:1] not in ["", "=", ".", ",", ")", ":", "]"]:
                 return True
         word = ""
         previous = c
@@ -998,20 +998,39 @@ def _notations(argument, variables):
             return out
     return None
 
+def _assignments(statement):
+    """(name, operator, value) for every assignment outside strings and parentheses."""
+    out = []
+    quote = ""
+    depth = 0
+    for i in range(len(statement)):
+        c = statement[i]
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c == "\"" or c == "'":
+            quote = c
+        elif c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif c == "=" and not depth:
+            before = statement[max(i - 1, 0):i]
+            if before in ["=", "!", "<", ">"] or statement[i + 1:i + 2] in ["=", ">", "~"]:
+                continue
+            compound = before in ["+", "-", "?"]
+            name = statement[:i - 1 if compound else i].split(":")[0].strip().replace("\t", " ").replace(")", " ")
+            out.append((name.split(" ")[-1].rpartition(".")[2], compound, statement[i + 1:].strip()))
+    return out
+
 def _literal_variables(text):
     """Variables bound once, or always alike, to one whole string literal."""
     variables = {}
     for statement in _statements(text)[0]:
-        at = statement.find("=")
-        if at == -1 or statement[at + 1:at + 2] == "=" or statement[max(at - 1, 0):at] in ["!", "<", ">"]:
-            continue
-        compound = statement[max(at - 1, 0):at] in ["+", "-", "?"]
-        name = statement[:at].rstrip("+-? ").split(":")[0].strip().replace("\t", " ")
-        name = name.split(" ")[-1].rpartition(".")[2]
-        value = statement[at + 1:].strip()
-        whole = not compound and len(value) >= 2 and value[0] in "\"'" and value.find(value[0], 1) == len(value) - 1 and "$" not in value
-        value = value[1:-1] if whole else None
-        variables[name] = value if name not in variables or variables[name] == value else None
+        for name, compound, value in _assignments(statement):
+            whole = not compound and len(value) >= 2 and value[0] in "\"'" and value.find(value[0], 1) == len(value) - 1 and "$" not in value
+            value = value[1:-1] if whole else None
+            variables[name] = value if name not in variables or variables[name] == value else None
     return variables
 
 def _is_stdlib(coordinate):
@@ -1033,7 +1052,7 @@ def _dependency_declarations(text):
                 problems.append(("", statement))
             continue
         configuration, argument = found
-        if _is_call(argument, ["kotlin"]) and "stdlib" in argument:
+        if _is_call(argument, ["kotlin"]) and argument.replace(" ", "").lstrip("(").startswith("kotlin(\"stdlib"):
             continue
 
         # Local jars carry no coordinate; a missing compile-only one fails in javac.
