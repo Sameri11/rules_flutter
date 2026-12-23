@@ -773,48 +773,56 @@ def _build_config_sources(ctx, package_name, package_root, specs):
 
 _CLASSPATH = ["implementation", "api", "compileOnly", "compileOnlyApi", "runtimeOnly"]
 
-def _strip_comments(text):
-    """Blank // and /* */ comments, leaving string literals alone."""
+def _normalize(text):
+    """Comments become a space; raw strings become one-line strings; Kotlin's backticks go."""
     out = []
     quote = ""
     skip = 0
-    state = ""  # "", "line", "block"
-    n = len(text)
-    for i in range(n):
+    state = ""  # "", "line", "block", or the raw string's three quotes
+    for i in range(len(text)):
         if skip:
             skip -= 1
             continue
         c = text[i]
+        three = text[i:i + 3]
         if state == "line":
             if c == "\n":
                 state = ""
                 out.append(c)
-            continue
-        if state == "block":
-            if text[i:i + 2] == "*/":
+        elif state == "block":
+            if three[:2] == "*/":
                 state = ""
                 skip = 1
+                out.append(" ")
             elif c == "\n":
                 out.append(c)
-            continue
-        if quote:
+        elif state:
+            if three == state:
+                out.append(c)
+                state = ""
+                skip = 2
+            else:
+                out.append(" " if c in "\n\"'\\" else c)
+        elif quote:
             out.append(c)
             if c == "\\":
                 out.append(text[i + 1:i + 2])
                 skip = 1
             elif c == quote or c == "\n":
                 quote = ""
-            continue
-        two = text[i:i + 2]
-        if two == "//":
+        elif three == "\"\"\"" or three == "'''":
+            state = three
+            skip = 2
+            out.append(c)
+        elif three[:2] == "//":
             state = "line"
-            continue
-        if two == "/*":
+        elif three[:2] == "/*":
             state = "block"
-            continue
-        if c == "\"" or c == "'":
-            quote = c
-        out.append(c)
+            skip = 1
+        elif c != "`":
+            if c == "\"" or c == "'":
+                quote = c
+            out.append(c)
     return "".join(out)
 
 def _statements(text):
@@ -846,22 +854,48 @@ def _statements(text):
             continue
         current.append(" " if c == "\n" else c)
     out.append("".join(current).strip())
-    return [s for s in out if s]
+    return [s for s in out if s], depth == 0
 
-def _literals(text):
-    out = []
+def _mentions_configuration(statement):
+    """Whether an unrecognized statement still calls or names a classpath configuration."""
+    adds = [part for part in statement.replace("(", " ( ").replace(".", " ").split(" ") if part == "add"]
+    word = ""
     quote = ""
-    start = 0
-    for i in range(len(text)):
-        c = text[i]
+    previous = ""
+    for i in range(len(statement) + 1):
+        c = statement[i:i + 1]
+        if c and (c.isalnum() or c == "_"):
+            word += c
+            continue
+        if word in _CLASSPATH:
+            if adds:
+                return True
+            rest = statement[i:].strip()
+            if quote:
+                # "runtimeOnly" as a whole string, unless it only selects the configuration.
+                if previous == quote and c == quote and "configurations" not in statement:
+                    return True
+            elif previous != "." and rest[:1] not in ["", "=", ".", ",", ")", ":", "]"]:
+                return True
+        word = ""
+        previous = c
         if quote:
             if c == quote:
-                out.append(text[start:i])
                 quote = ""
         elif c == "\"" or c == "'":
             quote = c
-            start = i + 1
-    return out
+    return False
+
+def _is_call(argument, names):
+    """Whether the whole argument is one call of `names`, optionally parenthesized."""
+    s = argument.strip()
+    if s.startswith("(") and _balanced(s) == len(s):
+        s = s[1:-1].strip()
+    for name in names:
+        if s.startswith(name) and s[len(name):].strip().startswith("("):
+            call = s[len(name):].strip()
+            return _balanced(call) == len(call)
+    return False
 
 def _balanced(text):
     """End index of the parenthesis group opening at text[0], or -1."""
@@ -898,13 +932,15 @@ def _declaration(statement):
         if s == before:
             break
 
-    if s.startswith("add(") or s.startswith("add "):
+    if s.startswith("add") and s[3:].strip().startswith("("):
         inner = s[3:].strip()
-        inner = inner[1:-1] if inner.startswith("(") and inner.endswith(")") else inner
-        if inner.strip()[:1] not in ["\"", "'"]:
+        if _balanced(inner) != len(inner):
             return None
-        comma = inner.find(",")
-        return _literals(inner)[0], inner[comma + 1:].strip()
+        inner = inner[1:-1].strip()
+        end = inner.find(inner[:1], 1) if inner[:1] in ["\"", "'"] else -1
+        if end == -1 or not inner[end + 1:].strip().startswith(","):
+            return None
+        return inner[1:end], inner[end + 1:].strip()[1:].strip()
     if s[:1] in ["\"", "'"]:
         end = s.find(s[0], 1)
         if end != -1 and s[end + 1:].strip().startswith("("):
@@ -963,27 +999,19 @@ def _notations(argument, variables):
     return None
 
 def _literal_variables(text):
-    """Variables whose whole right-hand side is one string literal; None = assigned something else."""
+    """Variables bound once, or always alike, to one whole string literal."""
     variables = {}
-    for line in text.split("\n"):
-        s = line.strip()
-        if "=" not in s:
+    for statement in _statements(text)[0]:
+        at = statement.find("=")
+        if at == -1 or statement[at + 1:at + 2] == "=" or statement[max(at - 1, 0):at] in ["!", "<", ">"]:
             continue
-        name = s[:s.find("=")].strip()
-        value = s[s.find("=") + 1:].strip()
-        if value.startswith("="):
-            continue
-        for prefix in ["def ", "ext.", "val ", "var ", "final ", "String "]:
-            if name.startswith(prefix):
-                name = name[len(prefix):].strip()
-        if ":" in name:
-            name = name.split(":")[0].strip()
-        if not name or " " in name or "." in name or "(" in name:
-            continue
-        if value[-1:] == ";":
-            value = value[:-1].strip()
-        whole = len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0] and value[0] not in value[1:-1] and "$" not in value
-        variables[name] = value[1:-1] if whole else None
+        compound = statement[max(at - 1, 0):at] in ["+", "-", "?"]
+        name = statement[:at].rstrip("+-? ").split(":")[0].strip().replace("\t", " ")
+        name = name.split(" ")[-1].rpartition(".")[2]
+        value = statement[at + 1:].strip()
+        whole = not compound and len(value) >= 2 and value[0] in "\"'" and value.find(value[0], 1) == len(value) - 1 and "$" not in value
+        value = value[1:-1] if whole else None
+        variables[name] = value if name not in variables or variables[name] == value else None
     return variables
 
 def _is_stdlib(coordinate):
@@ -992,20 +1020,24 @@ def _is_stdlib(coordinate):
 
 def _dependency_declarations(text):
     """Return (coordinates, statements that could not be read)."""
-    clean = _strip_comments(text)
+    clean = _normalize(text)
     variables = {k: v for k, v in _literal_variables(clean).items() if v != None}
     regular, problems = [], []
-    for statement in _statements(_strip_buildscript(clean)):
+    statements, balanced = _statements(_strip_buildscript(clean))
+    if not balanced:
+        problems.append(("", "(the file's parentheses or quotes could not be matched)"))
+    for statement in statements:
         found = _declaration(statement)
         if found == None or found[0] not in _CLASSPATH:
+            if _mentions_configuration(statement):
+                problems.append(("", statement))
             continue
         configuration, argument = found
-        bare = argument.replace(" ", "")
-        if bare.startswith("(kotlin(\"stdlib"):
+        if _is_call(argument, ["kotlin"]) and "stdlib" in argument:
             continue
 
         # Local jars carry no coordinate; a missing compile-only one fails in javac.
-        if configuration.startswith("compileOnly") and (bare.lstrip("(").startswith("files(") or bare.lstrip("(").startswith("fileTree(")):
+        if configuration.startswith("compileOnly") and _is_call(argument, ["files", "fileTree"]):
             continue
         notations = _notations(argument, variables)
         if notations == None:
