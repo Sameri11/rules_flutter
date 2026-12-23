@@ -181,11 +181,9 @@ _GATED_TEMPLATE = """
 # Building it fails with the reason; nothing else is affected.
 genrule(
     name = "{name}_unsupported",
+    srcs = ["unsupported.txt"],
     outs = ["{name}_unsupported.java"],
-    cmd = "echo 'Flutter plugin {name} is not supported: {reasons}.' >&2; " +
-          "echo 'To fix, {hint}, or drop a reason code from ' >&2; " +
-          "echo '_GATED_REASONS in flutter/private/plugins.bzl.' >&2; " +
-          "exit 1",
+    cmd = "cat $(location unsupported.txt) >&2; exit 1",
 )
 
 android_library(
@@ -449,6 +447,10 @@ def _strip_buildscript(text):
         brace = rest.find("{", start)
         if brace == -1:
             break
+        if rest[start + len("buildscript"):brace].strip():
+            out.append(rest[:brace])
+            rest = rest[brace:]
+            continue
         depth = 0
         end = -1
         for i in range(brace, len(rest)):
@@ -770,8 +772,6 @@ def _build_config_sources(ctx, package_name, package_root, specs):
 # Starlark-compatible: no while, no recursion, no regex.
 
 _CLASSPATH = ["implementation", "api", "compileOnly", "compileOnlyApi", "runtimeOnly"]
-_DEBUG = ["debugImplementation", "debugApi", "debugCompileOnly", "debugRuntimeOnly"]
-_RELEASE = ["releaseImplementation", "releaseApi", "releaseCompileOnly", "releaseRuntimeOnly"]
 
 def _strip_comments(text):
     """Blank // and /* */ comments, leaving string literals alone."""
@@ -817,78 +817,36 @@ def _strip_comments(text):
         out.append(c)
     return "".join(out)
 
-def _scan_block(text, start):
-    """End index (exclusive) of the brace block whose `{` is at `start`."""
-    depth = 0
+def _statements(text):
+    """Split at newlines, `;` and braces, outside strings and parentheses."""
+    out = []
+    current = []
     quote = ""
     escaped = False
-    for i in range(start, len(text)):
-        c = text[i]
+    depth = 0
+    for c in text.elems():
         if quote:
+            current.append(c)
             if escaped:
                 escaped = False
             elif c == "\\":
                 escaped = True
             elif c == quote or c == "\n":
                 quote = ""
-        elif c == "\"" or c == "'":
+            continue
+        if c == "\"" or c == "'":
             quote = c
-        elif c == "{":
+        elif c == "(" or c == "[":
             depth += 1
-        elif c == "}":
+        elif (c == ")" or c == "]") and depth:
             depth -= 1
-            if depth == 0:
-                return i + 1
-    return len(text)
-
-def _blocks(text, name):
-    """Bodies of every `name { ... }` block in comment-free text."""
-    out = []
-    pos = 0
-    for _ in range(50):
-        at = text.find(name, pos)
-        if at == -1:
-            break
-        pos = at + len(name)
-        if at > 0 and (text[at - 1].isalnum() or text[at - 1] in "_.\"'"):
+        elif not depth and (c in ";{}" or (c == "\n" and "".join(current).rstrip()[-1:] != ",")):
+            out.append("".join(current).strip())
+            current = []
             continue
-        tail = text[pos:].lstrip()
-        if not tail.startswith("{"):
-            continue
-        brace = text.find("{", pos)
-        pos = _scan_block(text, brace)
-        out.append(text[brace + 1:pos - 1])
-    return out
-
-def _statements(block):
-    """Logical lines: a line continues while parentheses are open or it ends in a comma."""
-    out = []
-    current = ""
-    for line in block.split("\n"):
-        current = (current + " " + line.strip()).strip() if current else line.strip()
-        bare = _without_strings(current)
-        if bare.count("(") + bare.count("[") > bare.count(")") + bare.count("]") or bare.endswith(","):
-            continue
-        for part in current.split(";") if "\"" not in current and "'" not in current else [current]:
-            if part.strip():
-                out.append(part.strip())
-        current = ""
-    if current:
-        out.append(current)
-    return out
-
-def _without_strings(text):
-    out = []
-    quote = ""
-    for c in text.elems():
-        if quote:
-            if c == quote:
-                quote = ""
-        elif c == "\"" or c == "'":
-            quote = c
-        else:
-            out.append(c)
-    return "".join(out)
+        current.append(" " if c == "\n" else c)
+    out.append("".join(current).strip())
+    return [s for s in out if s]
 
 def _literals(text):
     out = []
@@ -905,26 +863,48 @@ def _literals(text):
             start = i + 1
     return out
 
+def _balanced(text):
+    """End index of the parenthesis group opening at text[0], or -1."""
+    depth = 0
+    quote = ""
+    for i in range(len(text)):
+        c = text[i]
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c == "\"" or c == "'":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return -1
+
 def _declaration(statement):
-    """(configuration, argument text), or None when the line declares nothing."""
-
-    # `if (x) implementation ...` and `} else { implementation ...`
+    """(configuration, argument text), or None when the statement declares nothing."""
     s = statement
-    for lead in ["}", "else", "{"]:
+    for _ in range(8):
         s = s.strip()
-        if s.startswith(lead):
-            s = s[len(lead):]
-    s = s.strip()
+        before = s
+        for lead in ["else", "project.", "dependencies.", "this."]:
+            if s.startswith(lead) and (lead[-1] == "." or s[len(lead):][:1] in ["", " ", "\t"]):
+                s = s[len(lead):].strip()
+        if s.startswith("if") and s[2:].strip().startswith("("):
+            s = s[2:].strip()
+            end = _balanced(s)
+            s = s[end:].strip() if end != -1 else ""
+        if s == before:
+            break
 
-    # Kotlin's string forms: add("implementation", dep) and "implementation"(dep).
     if s.startswith("add(") or s.startswith("add "):
         inner = s[3:].strip()
-        inner = inner[1:] if inner.startswith("(") else inner
-        names = _literals(inner)
-        if not names or inner.strip()[:1] not in ["\"", "'"]:
+        inner = inner[1:-1] if inner.startswith("(") and inner.endswith(")") else inner
+        if inner.strip()[:1] not in ["\"", "'"]:
             return None
         comma = inner.find(",")
-        return names[0], inner[comma + 1:].strip()
+        return _literals(inner)[0], inner[comma + 1:].strip()
     if s[:1] in ["\"", "'"]:
         end = s.find(s[0], 1)
         if end != -1 and s[end + 1:].strip().startswith("("):
@@ -940,9 +920,47 @@ def _declaration(statement):
     if not name or not rest or rest[0] not in " (\t":
         return None
     rest = rest.strip()
-    if rest[:1] in ["=", ".", "{"]:
+    if rest[:1] in ["=", ".", "{", ":"]:
         return None
     return name, rest
+
+def _notations(argument, variables):
+    """Every dependency string in a fully understood argument, else None."""
+    s = argument.strip()
+    if s.startswith("("):
+        end = _balanced(s)
+        if end == -1:
+            return None
+        if s[end:].strip():
+            return None
+        s = s[1:end - 1].strip()
+    out = []
+    for _ in range(50):
+        s = s.strip()
+        if s[:1] in ["\"", "'"]:
+            end = s.find(s[0], 1)
+            if end <= 1:
+                return None
+            out.append(s[1:end])
+            s = s[end + 1:].strip()
+        else:
+            end = len(s)
+            for i in range(len(s)):
+                if not (s[i].isalnum() or s[i] == "_"):
+                    end = i
+                    break
+            if s[:end] not in variables:
+                return None
+            out.append(variables[s[:end]])
+            s = s[end:].strip()
+        if not s or s.startswith("{"):
+            return out
+        if s[0] != ",":
+            return None
+        s = s[1:].strip()
+        if not s or s.startswith("{"):
+            return out
+    return None
 
 def _literal_variables(text):
     """Variables whose whole right-hand side is one string literal; None = assigned something else."""
@@ -968,52 +986,45 @@ def _literal_variables(text):
         variables[name] = value[1:-1] if whole else None
     return variables
 
+def _is_stdlib(coordinate):
+    parts = coordinate.split(":")
+    return parts[0] == "org.jetbrains.kotlin" and len(parts) > 1 and parts[1].startswith("kotlin-stdlib")
+
 def _dependency_declarations(text):
-    """Return (all-mode coordinates, debug-only, release-only, problems)."""
+    """Return (coordinates, statements that could not be read)."""
     clean = _strip_comments(text)
     variables = {k: v for k, v in _literal_variables(clean).items() if v != None}
-    body = _strip_buildscript(clean)
-    regular, debug, release, problems = [], [], [], []
-    for block in _blocks(body, "dependencies"):
-        for statement in _statements(block):
-            found = _declaration(statement)
-            if found == None:
-                continue
-            configuration, argument = found
-            if configuration in _CLASSPATH:
-                into = regular
-            elif configuration in _DEBUG:
-                into = debug
-            elif configuration in _RELEASE:
-                into = release
-            else:
-                continue
-            literals = _literals(argument)
-            if "org.jetbrains.kotlin:kotlin-stdlib" in argument or argument.replace(" ", "").startswith("(kotlin(\"stdlib"):
-                continue
-            bare = _without_strings(argument).strip()
+    regular, problems = [], []
+    for statement in _statements(_strip_buildscript(clean)):
+        found = _declaration(statement)
+        if found == None or found[0] not in _CLASSPATH:
+            continue
+        configuration, argument = found
+        bare = argument.replace(" ", "")
+        if bare.startswith("(kotlin(\"stdlib"):
+            continue
 
-            # A bare string variable: implementation(bridgeDep).
-            token = bare.replace("(", " ").replace(")", " ").replace("{", " ").strip().split(" ")[0] if bare else ""
-            if not literals and token in variables:
-                literals = [variables[token]]
-                bare = ""
-            head = bare.replace("(", "").strip()
-            direct = argument.lstrip("( ")[:1] in ["\"", "'"] or (not head and literals)
-            if not direct or not literals:
+        # Local jars carry no coordinate; a missing compile-only one fails in javac.
+        if configuration.startswith("compileOnly") and (bare.lstrip("(").startswith("files(") or bare.lstrip("(").startswith("fileTree(")):
+            continue
+        notations = _notations(argument, variables)
+        if notations == None:
+            problems.append((configuration, statement))
+            continue
+        for notation in notations:
+            if _is_stdlib(notation):
+                continue
+            resolved = _substitute(notation, variables)
+            if resolved == None or resolved.count(":") != 2 or resolved.endswith(":"):
                 problems.append((configuration, statement))
-                continue
-
-            # A closure (exclude, transitive = false, version { ... }) follows its coordinate.
-            brace = bare.find("{")
-            wanted = [literals[0]] if brace != -1 or "." in bare else literals
-            for literal in wanted:
-                resolved = _substitute(literal, variables)
-                if resolved == None or resolved.count(":") != 2 or resolved.endswith(":"):
-                    problems.append((configuration, statement))
-                elif resolved not in into:
-                    into.append(resolved)
-    return regular, debug, release, problems
+            elif not _is_stdlib(resolved):
+                key = resolved.rpartition(":")[0]
+                same = [i for i, c in enumerate(regular) if c.rpartition(":")[0] == key]
+                if not same:
+                    regular.append(resolved)
+                elif highest_versions([regular[same[0]], resolved]) == [resolved]:
+                    regular[same[0]] = resolved
+    return regular, [statement for _, statement in problems]
 
 def _extract_dependencies(build_gradle_text):
     """Return (coordinates, reasons) for one plugin's build.gradle.
@@ -1071,12 +1082,10 @@ def _extract_dependencies(build_gradle_text):
     if not declares_native and "jniLibs" in code:
         reasons.append("prebuilt_jni_libs")
 
-    coordinates, _debug_only, _release_only, problems = _dependency_declarations(build_gradle_text)
-
-    # A lost compile-only dependency can only fail loudly in javac.
-    if [p for p in problems if not p[0].startswith("compileOnly")]:
+    coordinates, unread = _dependency_declarations(build_gradle_text)
+    if unread:
         reasons.append("unresolved_dep")
-    return coordinates, reasons
+    return coordinates, reasons, unread
 
 def _namespace(build_gradle_text, source_path, strict = True):
     """Read the static `namespace` AGP assigns the module.
@@ -1724,6 +1733,17 @@ def _write_maven_aliases(ctx, split, release_coordinates, all_coordinates):
         "\n".join(targets) + "\n",
     )
 
+def _unsupported_message(name, gated, unread):
+    lines = ["Flutter plugin {} is not supported: {}.".format(name, ", ".join(gated))]
+    if "unresolved_dep" in gated:
+        lines.append("Its build.gradle declares dependencies that cannot be read statically:")
+        lines.extend(["  " + statement for statement in unread])
+        lines.append("List the coordinates they stand for in plugins.package(name = \"{}\", artifacts = [...]).".format(name))
+        lines.append("Use artifacts = [] when they add nothing, such as a BOM. Local jars need a recipe.")
+    if [reason for reason in gated if reason != "unresolved_dep"]:
+        lines.append("Give it a recipe with plugins.package(bzl_file = ..., macro = ...).")
+    return "\n".join(lines) + "\n"
+
 def _plugin_maven_inputs(ctx, name, package_root, overrides):
     """Read a plugin's Maven inputs and return its overrides and gate."""
     android = "{}/android".format(package_root)
@@ -1731,10 +1751,9 @@ def _plugin_maven_inputs(ctx, name, package_root, overrides):
     if not build_gradle.exists:
         build_gradle = ctx.path("{}/build.gradle.kts".format(android))
     if not build_gradle.exists:
-        return None, [], [], [], False, []
+        return None, [], [], [], [], []
 
-    coordinates, reasons = _extract_dependencies(ctx.read(build_gradle))
-    raw_unresolved = "unresolved_dep" in reasons
+    coordinates, reasons, unread = _extract_dependencies(ctx.read(build_gradle))
     override = overrides.get(name)
     contributed = []
     if override != None:
@@ -1755,7 +1774,7 @@ def _plugin_maven_inputs(ctx, name, package_root, overrides):
         reasons = [reason for reason in reasons if reason != "unresolved_dep"]
 
     gated = [reason for reason in reasons if reason in _GATED_REASONS]
-    return build_gradle, coordinates, reasons, gated, raw_unresolved, contributed
+    return build_gradle, coordinates, reasons, gated, unread, contributed
 
 def _workspace_plugin_sets(member_records):
     member_sets = {}
@@ -1906,7 +1925,7 @@ def _flutter_plugins_impl(ctx):
         # It is outside this repository, hence the staging below: Bazel cannot glob
         # outside the workspace.
         android = "{}/android".format(package_root)
-        build_gradle, coordinates, reasons, gated, raw_unresolved, contributed = _plugin_maven_inputs(
+        build_gradle, coordinates, reasons, gated, unread, contributed = _plugin_maven_inputs(
             ctx,
             name,
             package_root,
@@ -1917,7 +1936,7 @@ def _flutter_plugins_impl(ctx):
 
         if name in overrides:
             used_overrides.append(name)
-            if not raw_unresolved and not contributed:
+            if not unread and not contributed:
                 stale_overrides.append(name)
 
         # A recipe takes over generation for this plugin entirely, gate and all.
@@ -2008,16 +2027,16 @@ def _flutter_plugins_impl(ctx):
             # too. Emitting a target that fails when built keeps the label
             # present and correctly typed, so unrelated targets still build and
             # the error names the plugin that actually caused it.
+            # A file, so Gradle text never passes through BUILD or shell quoting.
+            ctx.file("{}/unsupported.txt".format(name), _unsupported_message(name, gated, unread))
             ctx.file(
                 "{}/BUILD.bazel".format(name),
                 _BUILD_LOADS.format(composition = str(Label("//flutter:composition.bzl")), root_symbol = "") + _BUILD_PACKAGE + _GATED_TEMPLATE.format(
                     name = name,
                     reasons = ", ".join(gated),
-                    hint = (
-                        "supply its coordinates with plugins.package(artifacts = ...)" if "unresolved_dep" in gated else "give it a recipe with plugins.package(bzl_file = ..., macro = ...)"
-                    ),
                 ),
             )
+            used_build_config_packages.append(name)
             manifest.append({
                 "name": name,
                 "reasons": reasons,
@@ -2653,6 +2672,7 @@ extra ABIs have no plugin libraries in them.""",
 
 # Per-package override. Artifacts resolve at fetch time; recipes run at analysis.
 _CONSUMER_RULES_MISSING = "__rules_flutter_consumer_rules_missing__"
+_ARTIFACTS_MISSING = "__rules_flutter_artifacts_missing__"
 
 _package = tag_class(
     attrs = {
@@ -2661,6 +2681,7 @@ _package = tag_class(
             doc = "pub package name. Need not be a Flutter plugin.",
         ),
         "artifacts": attr.string_list(
+            default = [_ARTIFACTS_MISSING],
             doc = """Maven coordinates for this plugin. Each coordinate replaces
 the scraped coordinate with the same group:artifact, or adds a new one. Use this
 to pin a plugin's dynamic version, such as integration_test's
@@ -2752,7 +2773,7 @@ def _flutter_plugins_ext_impl(ctx):
             if package.consumer_rules != [_CONSUMER_RULES_MISSING]:
                 hub_rules[package.name] = json.encode(package.consumer_rules)
             hub_overrides = overrides.setdefault(package.project, {})
-            if package.artifacts:
+            if package.artifacts != [_ARTIFACTS_MISSING]:
                 hub_overrides[package.name] = json.encode(package.artifacts)
             if package.macro and not package.bzl_file:
                 fail("plugins.package(name = \"{}\") gives macro but no bzl_file".format(
