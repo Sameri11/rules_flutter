@@ -198,10 +198,13 @@ def _standalone_asset_bundle_impl(ctx):
         progress_message = "Generating Flutter assets %{label}",
         execution_requirements = {"block-network": "1"},
     )
-    result = [DefaultInfo(files = depset([out])), OutputGroupInfo(payload_timing = depset([timing]))]
+    output_groups = {"payload_timing": depset([timing])}
     if native_hooks != None:
-        result.append(native_hooks.groups)
-    return result
+        output_groups["native_link_outputs"] = native_hooks.groups.native_link_outputs
+    return [
+        DefaultInfo(files = depset([out])),
+        OutputGroupInfo(**output_groups),
+    ]
 
 def _link_hook_source_files(ctx, hook_info):
     needed = {}
