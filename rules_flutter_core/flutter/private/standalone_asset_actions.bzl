@@ -97,6 +97,7 @@ rm "$output.spirv"
 
 def _standalone_asset_bundle_impl(ctx):
     out = ctx.actions.declare_directory(ctx.label.name + "/flutter_assets")
+    timing = ctx.actions.declare_file(ctx.label.name + "_payload_timing.txt")
     shader_targets = ctx.attr.shader_targets
     payload_kernels = [
         file
@@ -160,6 +161,7 @@ def _standalone_asset_bundle_impl(ctx):
     args.add("--shader-args", "\n".join(ctx.attr.shader_args))
     args.add("--material-font", font)
     args.add("--out", out.path)
+    args.add("--timing-output", timing.path)
     shaders = []
     for target in shader_targets:
         sources = target[DefaultInfo].files.to_list()
@@ -191,12 +193,12 @@ def _standalone_asset_bundle_impl(ctx):
         arguments = [args, input_list],
         inputs = inputs,
         tools = [impellerc],
-        outputs = [out],
+        outputs = [out, timing],
         mnemonic = "FlutterStandalonePayload",
         progress_message = "Generating Flutter assets %{label}",
         execution_requirements = {"block-network": "1"},
     )
-    result = [DefaultInfo(files = depset([out]))]
+    result = [DefaultInfo(files = depset([out])), OutputGroupInfo(payload_timing = depset([timing]))]
     if native_hooks != None:
         result.append(native_hooks.groups)
     return result

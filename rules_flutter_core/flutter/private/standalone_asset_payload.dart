@@ -347,9 +347,19 @@ class _Bundle {
   final Set<String> written = {};
   final List<(_Asset, String, File)> declaredShaders = [];
   final Set<String> assetFiles = {};
+  final List<(File, String)> pendingCopies = [];
   late final Directory output = Directory(options['out']!)..createSync(recursive: true);
 
   Future<void> build() async {
+    final timer = Stopwatch()..start();
+    final timing = <String>[];
+    var previous = Duration.zero;
+    void phase(String name) {
+      final elapsed = timer.elapsed;
+      timing.add('PAYLOAD_PHASE $name ${elapsed.inMilliseconds - previous.inMilliseconds}');
+      previous = elapsed;
+    }
+
     final appPubspec = File(options['app-pubspec']!);
     final appDocument = _readYaml(appPubspec);
     final appName = _requiredString(appDocument is Map ? appDocument['name'] : null, '${appPubspec.path}: name');
@@ -375,6 +385,7 @@ class _Bundle {
       _mapValue(jsonDecode(options['hook-packages']!), 'hook package versions'),
       _hookOutputs(),
     );
+    phase('read');
     final appErrors = _validate(appDocument);
     if (appErrors.isNotEmpty) {
       throw FormatException('${appPubspec.path}: Error detected in pubspec.yaml:\n${appErrors.join('\n')}');
@@ -411,6 +422,7 @@ class _Bundle {
         throw FormatException('${pubspec.path}: shader $key is also declared as an asset');
       }
     }
+    phase('collect');
     var nextShader = 0;
     Future<void> worker() async {
       while (nextShader < declaredShaders.length) {
@@ -441,18 +453,31 @@ class _Bundle {
       declaredShaders.length < Platform.numberOfProcessors ? declaredShaders.length : Platform.numberOfProcessors,
       (_) => worker(),
     ));
+    phase('shaders');
     if (usesMaterialDesign) {
       _copy(File(options['material-font']!), 'fonts/MaterialIcons-Regular.otf');
     }
     for (final shader in shaders) {
       _copy(File(shader), 'shaders/${p.basename(shader)}');
     }
+    for (final (source, encodedPath) in pendingCopies) {
+      final target = File(p.joinAll([output.path, ...encodedPath.split('/')]));
+      target.parent.createSync(recursive: true);
+      source.copySync(target.path);
+    }
+    final assetBytes = pendingCopies.fold<int>(0, (total, copy) => total + copy.$1.lengthSync());
+    timing.add('PAYLOAD_SHADERS ${declaredShaders.length}');
+    timing.add('PAYLOAD_ASSET_FILES ${pendingCopies.length}');
+    timing.add('PAYLOAD_ASSET_BYTES $assetBytes');
+    phase('copy');
     final binary = _encodeMessageCodec(_binaryManifest());
     File(p.join(output.path, 'AssetManifest.bin')).writeAsBytesSync(binary);
     File(p.join(output.path, 'FontManifest.json')).writeAsStringSync(jsonEncode(fonts));
+    phase('manifests');
     final notices = _notices();
     final compressed = ZLibEncoder(dictionary: utf8.encode(_zlibDictionary), gzip: true, level: 9).convert(utf8.encode(notices));
     File(p.join(output.path, 'NOTICES.Z')).writeAsBytesSync(compressed);
+    phase('notices');
     if (options['test-bundle'] != 'true') {
       final nativeManifest = options['native-assets-manifest'];
       if (nativeManifest == null) {
@@ -461,6 +486,10 @@ class _Bundle {
         File(nativeManifest).copySync(p.join(output.path, 'NativeAssetsManifest.json'));
       }
     }
+    phase('native_assets');
+    timing.add('PAYLOAD_TOTAL ${timer.elapsed.inMilliseconds}');
+    stderr.write('${timing.join('\n')}\n');
+    File(options['timing-output']!).writeAsStringSync('${timing.join('\n')}\n');
   }
 
   File _pubspec(String name) {
@@ -759,9 +788,7 @@ class _Bundle {
   /// Flutter stores each entry under its encoded path, e.g. `my%20file.png`.
   void _copy(File source, String encodedPath) {
     if (!written.add(encodedPath)) return;
-    final target = File(p.joinAll([output.path, ...encodedPath.split('/')]));
-    target.parent.createSync(recursive: true);
-    source.copySync(target.path);
+    pendingCopies.add((source, encodedPath));
   }
 
   /// FontManifest families; a dependency's are namespaced as `packages/<name>/`.
@@ -892,7 +919,7 @@ Uint8List _encodeMessageCodec(Object? value) {
 }
 
 (Map<String, String>, List<String>, _Inputs) _arguments(List<String> args) {
-  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out', 'impellerc', 'shader-lib', 'shader-args'];
+  const required = ['app-pubspec', 'package-config', 'package-graph', 'package-config-base', 'hook-packages', 'target-os', 'material-font', 'out', 'timing-output', 'impellerc', 'shader-lib', 'shader-args'];
   const optional = ['hook-outputs-manifest', 'native-assets-manifest', 'test-bundle'];
   final result = <String, String>{};
   final shaders = <String>[];
