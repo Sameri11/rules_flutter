@@ -60,6 +60,8 @@ plugins.package(
     name = "objective_c",
     bzl_file = "//bazel/flutter:objective_c.bzl",
 )
+plugins.package(name = "ep_mixed_plugin", compile_sdk = "36")
+plugins.package(name = "audio_service", compile_sdk = "36")
 use_repo(plugins, "flutter_plugins")
 
 include("//:plugin_deps.MODULE.bazel")

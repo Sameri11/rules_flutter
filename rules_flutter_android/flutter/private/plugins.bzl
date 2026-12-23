@@ -128,8 +128,7 @@ flutter_build_config(
     custom_package = "{package}",
     resource_files = {resource_files},
     proguard_specs = {proguard_specs},
-    javacopts = ["-XepAllErrorsAsWarnings"],
-    deps = {deps},
+{javac_policy}    deps = {deps},
 )
 """
 
@@ -1935,6 +1934,7 @@ def _flutter_plugins_impl(ctx):
                 resource_files = repr(_list_files(root, "android/src/main/res", [])),
                 package = package,
                 build_config_fields = repr(plugin_build_config_fields),
+                javac_policy = '    javacopts = ["-XepDisableAllChecks"],\n' if not kotlin_srcs else '    javac_opts = "//:third_party_javac_options",\n',
                 deps = _plugin_dependency_expression(
                     ctx,
                     plugin_dependencies,
@@ -2190,6 +2190,7 @@ flutter_hook_outputs(
     ctx.file(
         "BUILD.bazel",
         _BUILD_LOADS.format(composition = str(Label("//flutter:composition.bzl")), root_symbol = _ROOT_BUILD_SYMBOL) +
+        'load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options")\n' +
         _MAVEN_TARGETS_TEMPLATE.format(
             maven_repo = ctx.attr.maven_repo,
             embedding_deps = _mode_selected_dependencies(
@@ -2200,6 +2201,7 @@ flutter_hook_outputs(
             ),
         ) +
         _BUILD_PACKAGE +
+        'kt_javac_options(name = "third_party_javac_options", x_ep_disable_all_checks = True)\n\n' +
         _EMBEDDING_TEMPLATE.format(
             mode_debug = ctx.attr.mode_debug,
             mode_release = ctx.attr.mode_release,

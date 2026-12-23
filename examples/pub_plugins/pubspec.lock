@@ -145,6 +145,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.15"
+  ep_mixed_plugin:
+    dependency: "direct main"
+    description:
+      path: "packages/ep_mixed_plugin"
+      relative: true
+    source: path
+    version: "0.0.1"
   fake_async:
     dependency: transitive
     description:
