@@ -1,0 +1,8 @@
+load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options")
+
+package(default_visibility = ["//visibility:public"])
+
+kt_javac_options(
+    name = "generated_plugin",
+    x_ep_disable_all_checks = True,
+)

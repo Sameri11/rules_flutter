@@ -117,7 +117,7 @@ flutter_build_config(
     custom_package = "{package}",
     resource_files = {resource_files},
     proguard_specs = {proguard_specs},
-    deps = {deps},
+{javac_policy}    deps = {deps},
 )
 """
 
@@ -1802,6 +1802,9 @@ def _flutter_plugins_impl(ctx):
                 resource_files = repr(_list_files(root, "android/src/main/res", [])),
                 package = package,
                 build_config_fields = repr(plugin_build_config_fields),
+                javac_policy = (
+                    '    javacopts = ["-XepDisableAllChecks"],\n' if not kotlin_srcs else "    javac_opts = {},\n".format(repr(str(Label("//flutter/private/plugin_javac_options:generated_plugin"))))
+                ),
                 deps = _plugin_dependency_expression(
                     ctx,
                     plugin_dependencies,

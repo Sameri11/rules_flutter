@@ -144,6 +144,17 @@ a project that uses `gradle` or `maven` stops with an error.
 - `files(...)` and `fileTree(...)` in compile-only declarations. If required
   classes are not available from other dependencies, compilation fails.
 
+## Error Prone and plugin code
+
+Gradle does not run Error Prone, so some published plugins fail its checks.
+Generated plugin targets, including those for local plugins, therefore compile
+with Error Prone disabled. Compiler errors and strict dependency checks still
+apply, and your app's own Java is still checked.
+
+For a generated plugin with Kotlin sources, this replaces the `javac_options` of
+your Kotlin toolchain. To check a plugin or keep those options, build it with a
+[package recipe](#generation-limits-and-package-recipes).
+
 ## A plugin fails to compile against your Android SDK
 
 A compiler error naming a plugin's Android source, such as a missing Android

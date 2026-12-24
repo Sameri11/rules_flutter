@@ -11,7 +11,7 @@ load("@rules_flutter_android//flutter:composition.bzl", "flutter_android_inputs"
 load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", "flutter_android_app", "flutter_assets", "flutter_native_contribution", "flutter_plugin_deps_guards")
 load("@rules_flutter_core//flutter:composition.bzl", "pub_path_deps_check")
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_core", "flutter_package", "flutter_pubspec", "flutter_test")
-load("@rules_java//java:defs.bzl", "java_binary", "java_import")
+load("@rules_java//java:defs.bzl", "java_binary", "java_import", "java_library")
 load(
     "@rules_kotlin//kotlin:android.bzl",
     "kt_android_library",
@@ -67,6 +67,11 @@ flutter_plugin_deps_guards(
 )
 
 exports_files(["build_config_probe.py"])
+
+java_library(
+    name = "plugin_error_prone_app_java",
+    srcs = ["fixtures/plugin_error_prone_app/AppProbe.java"],
+)
 
 # Sources for composed_app's path dependencies; Bazel cannot glob another package's directory.
 filegroup(
