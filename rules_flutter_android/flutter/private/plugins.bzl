@@ -377,7 +377,7 @@ def _module_segment(
         "",
     )
 
-def _plugin_dependency_expression(ctx, plugin_dependencies, coordinates, native_deps, dev_plugin, debug_maven_repo, split):
+def _plugin_dependency_expression(ctx, plugin_dependencies, inputs, native_deps, split):
     base = ["//:flutter_embedding"] + [
         "//{n}:{n}".format(n = name)
         for name in plugin_dependencies
@@ -385,27 +385,13 @@ def _plugin_dependency_expression(ctx, plugin_dependencies, coordinates, native_
     if not split:
         return repr(base + [
             maven_label(coordinate, repo = ctx.attr.maven_repo)
-            for coordinate in coordinates
+            for coordinate in inputs.release
         ])
-    debug_labels = [
-        maven_label(coordinate, repo = debug_maven_repo)
-        for coordinate in coordinates
-    ]
-    if dev_plugin:
-        return repr(base) + " + select({{\n        \"{}\": {},\n        \"{}\": [],\n    }})".format(
-            ctx.attr.mode_debug,
-            repr(debug_labels),
-            ctx.attr.mode_release,
-        )
-    release_labels = [
-        maven_label(coordinate, repo = ctx.attr.maven_repo)
-        for coordinate in coordinates
-    ]
-    return repr(base) + " + select({{\n        \"{}\": {},\n        \"{}\": {},\n    }})".format(
-        ctx.attr.mode_debug,
-        repr(debug_labels),
-        ctx.attr.mode_release,
-        repr(release_labels),
+    return repr(base) + " + " + _mode_selected_dependencies(
+        ctx,
+        [maven_label(coordinate, repo = ctx.attr.maven_repo) for coordinate in inputs.release],
+        [maven_label(coordinate, repo = ctx.attr.maven_repo + "_debug") for coordinate in inputs.debug],
+        split,
     )
 
 def _mode_selected_dependencies(ctx, regular, debug, split):
@@ -771,7 +757,23 @@ def _build_config_sources(ctx, package_name, package_root, specs):
 # Throwaway candidate for `_extract_dependencies`' dependency half.
 # Starlark-compatible: no while, no recursion, no regex.
 
-_CLASSPATH = ["implementation", "api", "compileOnly", "compileOnlyApi", "runtimeOnly"]
+_CLASSPATH = {
+    "implementation": "all",
+    "api": "all",
+    "compileOnly": "all",
+    "compileOnlyApi": "all",
+    "runtimeOnly": "all",
+    "debugImplementation": "debug",
+    "debugApi": "debug",
+    "debugCompileOnly": "debug",
+    "debugCompileOnlyApi": "debug",
+    "debugRuntimeOnly": "debug",
+    "releaseImplementation": "release",
+    "releaseApi": "release",
+    "releaseCompileOnly": "release",
+    "releaseCompileOnlyApi": "release",
+    "releaseRuntimeOnly": "release",
+}
 
 def _normalize(text):
     """Comments become a space; raw strings become one-line strings; Kotlin's backticks go."""
@@ -1037,11 +1039,23 @@ def _is_stdlib(coordinate):
     parts = coordinate.split(":")
     return parts[0] == "org.jetbrains.kotlin" and len(parts) > 1 and parts[1].startswith("kotlin-stdlib")
 
+def _add_highest(coordinates, added):
+    """Append in declaration order; the higher version wins per group:artifact."""
+    for coordinate in added:
+        key = coordinate.rpartition(":")[0]
+        same = [i for i, c in enumerate(coordinates) if c.rpartition(":")[0] == key]
+        if not same:
+            coordinates.append(coordinate)
+        elif highest_versions([coordinates[same[0]], coordinate]) == [coordinate]:
+            coordinates[same[0]] = coordinate
+    return coordinates
+
 def _dependency_declarations(text):
-    """Return (coordinates, statements that could not be read)."""
+    """Return (all-mode, debug-only, release-only coordinates, statements that could not be read)."""
     clean = _normalize(text)
     variables = {k: v for k, v in _literal_variables(clean).items() if v != None}
-    regular, problems = [], []
+    by_mode = {"all": [], "debug": [], "release": []}
+    problems = []
     statements, balanced = _statements(_strip_buildscript(clean))
     if not balanced:
         problems.append(("", "(the file's parentheses or quotes could not be matched)"))
@@ -1056,7 +1070,7 @@ def _dependency_declarations(text):
             continue
 
         # Local jars carry no coordinate; a missing compile-only one fails in javac.
-        if configuration.startswith("compileOnly") and _is_call(argument, ["files", "fileTree"]):
+        if "compileonly" in configuration.lower() and _is_call(argument, ["files", "fileTree"]):
             continue
         notations = _notations(argument, variables)
         if notations == None:
@@ -1069,13 +1083,8 @@ def _dependency_declarations(text):
             if resolved == None or resolved.count(":") != 2 or resolved.endswith(":"):
                 problems.append((configuration, statement))
             elif not _is_stdlib(resolved):
-                key = resolved.rpartition(":")[0]
-                same = [i for i, c in enumerate(regular) if c.rpartition(":")[0] == key]
-                if not same:
-                    regular.append(resolved)
-                elif highest_versions([regular[same[0]], resolved]) == [resolved]:
-                    regular[same[0]] = resolved
-    return regular, [statement for _, statement in problems]
+                _add_highest(by_mode[_CLASSPATH[configuration]], [resolved])
+    return by_mode["all"], by_mode["debug"], by_mode["release"], [statement for _, statement in problems]
 
 def _extract_dependencies(build_gradle_text):
     """Return (coordinates, reasons) for one plugin's build.gradle.
@@ -1133,10 +1142,10 @@ def _extract_dependencies(build_gradle_text):
     if not declares_native and "jniLibs" in code:
         reasons.append("prebuilt_jni_libs")
 
-    coordinates, unread = _dependency_declarations(build_gradle_text)
+    coordinates, debug_only, release_only, unread = _dependency_declarations(build_gradle_text)
     if unread:
         reasons.append("unresolved_dep")
-    return coordinates, reasons, unread
+    return struct(all = coordinates, debug = debug_only, release = release_only), reasons, unread
 
 def _namespace(build_gradle_text, source_path, strict = True):
     """Read the static `namespace` AGP assigns the module.
@@ -1732,52 +1741,35 @@ def _write_android_registrants(ctx, plugins, roots):
             entries[key].append("{}|{}.{}".format(name, plugin["package"], plugin["plugin_class"]))
     return entries
 
-def _write_maven_aliases(ctx, split, release_coordinates, all_coordinates):
-    release_target_set = {
-        maven_label(coordinate, repo = "").split("//:")[1]: True
-        for coordinate in release_coordinates
+def _write_maven_aliases(ctx, split, release_coordinates, debug_coordinates):
+    def_targets = lambda coordinates: {
+        dependency.split("//:")[1]: True
+        for dependency in [maven_label(c, repo = "") for c in coordinates] + TRANSITIVE_DEPS
     }
-    all_target_set = {
-        maven_label(coordinate, repo = "").split("//:")[1]: True
-        for coordinate in all_coordinates
-    }
-    for dependency in TRANSITIVE_DEPS:
-        target = dependency.split("//:")[1]
-        release_target_set[target] = True
-        all_target_set[target] = True
-    release_targets = sorted(release_target_set.keys())
-    all_targets = sorted(all_target_set.keys())
-    if split:
-        debug_repo = ctx.attr.maven_repo + "_debug"
-        debug_targets = all_targets
-        debug_only = [target for target in debug_targets if target not in release_targets]
-        targets = [
-            "alias(\n    name = {},\n    actual = select({{\n        {}: {},\n        {}: {},\n    }}),\n)".format(
+    release_targets = def_targets(release_coordinates)
+    debug_targets = def_targets(debug_coordinates)
+    targets = []
+    for target in sorted(release_targets) + sorted([t for t in debug_targets if t not in release_targets]):
+        release = repr(ctx.attr.maven_repo + "//:" + target)
+        debug = repr(ctx.attr.maven_repo + "_debug//:" + target)
+        if not split:
+            targets.append("alias(\n    name = {},\n    actual = {},\n)".format(repr(target), release))
+        elif target in release_targets and target in debug_targets:
+            targets.append("alias(\n    name = {},\n    actual = select({{\n        {}: {},\n        {}: {},\n    }}),\n)".format(
                 repr(target),
                 repr(ctx.attr.mode_debug),
-                repr(debug_repo + "//:" + target),
+                debug,
                 repr(ctx.attr.mode_release),
-                repr(ctx.attr.maven_repo + "//:" + target),
-            )
-            for target in release_targets
-        ]
-        targets.extend([
-            "alias(\n    name = {},\n    actual = {},\n    target_compatible_with = select({{\n        {}: [],\n        {}: [\"@platforms//:incompatible\"],\n    }}),\n)".format(
+                release,
+            ))
+        else:
+            in_debug = target in debug_targets
+            targets.append("alias(\n    name = {},\n    actual = {},\n    target_compatible_with = select({{\n        {}: [],\n        {}: [\"@platforms//:incompatible\"],\n    }}),\n)".format(
                 repr(target),
-                repr(debug_repo + "//:" + target),
-                repr(ctx.attr.mode_debug),
-                repr(ctx.attr.mode_release),
-            )
-            for target in debug_only
-        ])
-    else:
-        targets = [
-            "alias(\n    name = {},\n    actual = {},\n)".format(
-                repr(target),
-                repr(ctx.attr.maven_repo + "//:" + target),
-            )
-            for target in all_targets
-        ]
+                debug if in_debug else release,
+                repr(ctx.attr.mode_debug if in_debug else ctx.attr.mode_release),
+                repr(ctx.attr.mode_release if in_debug else ctx.attr.mode_debug),
+            ))
     ctx.file(
         "maven/BUILD.bazel",
         "package(default_visibility = [\"//visibility:public\"])\n\n" +
@@ -1795,37 +1787,46 @@ def _unsupported_message(name, gated, unread):
         lines.append("Give it a recipe with plugins.package(bzl_file = ..., macro = ...).")
     return "\n".join(lines) + "\n"
 
-def _plugin_maven_inputs(ctx, name, package_root, overrides):
-    """Read a plugin's Maven inputs and return its overrides and gate."""
+def _plugin_maven_inputs(ctx, name, package_root, overrides, dev):
+    """One plugin's Maven inputs per build mode, with its gate; None without a build.gradle."""
     android = "{}/android".format(package_root)
     build_gradle = ctx.path("{}/build.gradle".format(android))
     if not build_gradle.exists:
         build_gradle = ctx.path("{}/build.gradle.kts".format(android))
     if not build_gradle.exists:
-        return None, [], [], [], [], []
+        return None
 
-    coordinates, reasons, unread = _extract_dependencies(ctx.read(build_gradle))
-    override = overrides.get(name)
+    declared, reasons, unread = _extract_dependencies(ctx.read(build_gradle))
     contributed = []
-    if override != None:
-        scraped = list(coordinates)
-        for replacement in override:
+    if name in overrides:
+        for replacement in overrides[name]:
             key = maven_label(replacement, repo = "")
-            match = None
-            for index, coordinate in enumerate(coordinates):
-                if maven_label(coordinate, repo = "") == key:
-                    match = index
-                    break
-            if match == None:
-                coordinates.append(replacement)
-            elif coordinates[match] != replacement:
-                coordinates[match] = replacement
-            if replacement not in scraped:
+            found = False
+            for coordinates in [declared.all, declared.debug, declared.release]:
+                for index, coordinate in enumerate(coordinates):
+                    if maven_label(coordinate, repo = "") == key:
+                        found = True
+                        if coordinate != replacement:
+                            coordinates[index] = replacement
+                            contributed.append(replacement)
+            if not found:
+                declared.all.append(replacement)
                 contributed.append(replacement)
         reasons = [reason for reason in reasons if reason != "unresolved_dep"]
 
-    gated = [reason for reason in reasons if reason in _GATED_REASONS]
-    return build_gradle, coordinates, reasons, gated, unread, contributed
+    return struct(
+        build_gradle = build_gradle,
+        coordinates = declared.all,
+        debug_only = declared.debug,
+        release_only = declared.release,
+        debug = _add_highest(list(declared.all), declared.debug),
+        # Release builds leave dev-only plugins out.
+        release = [] if dev else _add_highest(list(declared.all), declared.release),
+        reasons = reasons,
+        gated = [reason for reason in reasons if reason in _GATED_REASONS],
+        unread = unread,
+        contributed = contributed,
+    )
 
 def _workspace_plugin_sets(member_records):
     member_sets = {}
@@ -1898,40 +1899,32 @@ def _flutter_plugins_impl(ctx):
         plugins = metadata.get("plugins", {}).get("android", [])
     manifest = []
     recipe_versions = {}
-    all_coordinates = []
-
-    dev_coordinates = []
+    debug_coordinates = []
     release_coordinates = []
-
-    pre_scan_dev_coordinates = []
-    dev_plugins_with_maven = []
+    mode_split_plugins = []
     consumer_rules = {k: json.decode(v) for k, v in ctx.attr.consumer_rules.items()}
     overrides = {k: json.decode(v) for k, v in ctx.attr.overrides.items()}
     build_config_fields = {k: json.decode(v) for k, v in ctx.attr.build_config_fields.items()}
     recipes = {k: json.decode(v) for k, v in ctx.attr.recipes.items()}
     roots = _package_roots(ctx)
+    maven_inputs = {}
     for plugin in plugins:
-        if not plugin.get("dev_dependency", False) or not plugin.get("native_build", True):
-            continue
         package_root = roots.get(plugin["name"])
-        if package_root == None:
+        if package_root == None or not plugin.get("native_build", True):
             continue
-        _, coordinates, _, gated, _, _ = _plugin_maven_inputs(
+        inputs = _plugin_maven_inputs(
             ctx,
             plugin["name"],
             package_root,
             overrides,
+            plugin.get("dev_dependency", False),
         )
-        if gated and plugin["name"] not in recipes:
-            continue
-        pre_scan_dev_coordinates.extend([
-            coordinate
-            for coordinate in coordinates
-            if coordinate not in pre_scan_dev_coordinates
-        ])
-        if coordinates:
-            dev_plugins_with_maven.append(plugin["name"])
-    split = bool(pre_scan_dev_coordinates)
+        maven_inputs[plugin["name"]] = inputs
+        if inputs != None and inputs.debug != inputs.release and (not inputs.gated or plugin["name"] in recipes):
+            mode_split_plugins.append(plugin["name"])
+
+    # Separate debug and release Maven graphs only when some plugin needs them.
+    split = bool(mode_split_plugins)
 
     # Names a recipe was registered for that the plugin loop never reached --
     # either not a plugin at all, or a Dart-only implementation. Whittled down as
@@ -1976,18 +1969,18 @@ def _flutter_plugins_impl(ctx):
         # It is outside this repository, hence the staging below: Bazel cannot glob
         # outside the workspace.
         android = "{}/android".format(package_root)
-        build_gradle, coordinates, reasons, gated, unread, contributed = _plugin_maven_inputs(
-            ctx,
-            name,
-            package_root,
-            overrides,
-        )
-        if build_gradle == None:
+        inputs = maven_inputs[name]
+        if inputs == None:
             fail("Plugin {} declares an Android build but has no build.gradle at {}".format(name, android))
+        build_gradle = inputs.build_gradle
+        coordinates = inputs.coordinates
+        reasons = inputs.reasons
+        gated = inputs.gated
+        unread = inputs.unread
 
         if name in overrides:
             used_overrides.append(name)
-            if not unread and not contributed:
+            if not unread and not inputs.contributed:
                 stale_overrides.append(name)
 
         # A recipe takes over generation for this plugin entirely, gate and all.
@@ -2055,13 +2048,13 @@ def _flutter_plugins_impl(ctx):
                 "reasons": reasons,
                 "strategy": "recipe:{}%{}".format(recipe["bzl"], recipe["macro"]),
                 "coordinates": coordinates,
+                "debug_only_coordinates": inputs.debug_only,
+                "release_only_coordinates": inputs.release_only,
+                "unread_dependencies": unread,
                 "is_plugin": True,
             })
-            all_coordinates.extend([c for c in coordinates if c not in all_coordinates])
-            if plugin.get("dev_dependency", False):
-                dev_coordinates.extend([c for c in coordinates if c not in dev_coordinates])
-            else:
-                release_coordinates.extend([c for c in coordinates if c not in release_coordinates])
+            debug_coordinates.extend([c for c in inputs.debug if c not in debug_coordinates])
+            release_coordinates.extend([c for c in inputs.release if c not in release_coordinates])
             continue
         selected_rules = consumer_rules.get(name, [_CONSUMER_RULES_MISSING])
         if selected_rules == [_CONSUMER_RULES_MISSING]:
@@ -2093,6 +2086,9 @@ def _flutter_plugins_impl(ctx):
                 "reasons": reasons,
                 "strategy": "gated",
                 "coordinates": coordinates,
+                "debug_only_coordinates": inputs.debug_only,
+                "release_only_coordinates": inputs.release_only,
+                "unread_dependencies": unread,
                 "is_plugin": True,
             })
             continue
@@ -2217,10 +2213,8 @@ def _flutter_plugins_impl(ctx):
                 deps = _plugin_dependency_expression(
                     ctx,
                     plugin_dependencies,
-                    coordinates,
+                    inputs,
                     native_deps,
-                    plugin.get("dev_dependency", False),
-                    ctx.attr.maven_repo + "_debug",
                     split,
                 ),
             ),
@@ -2230,13 +2224,13 @@ def _flutter_plugins_impl(ctx):
             "reasons": reasons,
             "strategy": "source+cmake" if native else "source",
             "coordinates": coordinates,
+            "debug_only_coordinates": inputs.debug_only,
+            "release_only_coordinates": inputs.release_only,
+            "unread_dependencies": unread,
             "is_plugin": True,
         })
-        all_coordinates.extend([c for c in coordinates if c not in all_coordinates])
-        if plugin.get("dev_dependency", False):
-            dev_coordinates.extend([c for c in coordinates if c not in dev_coordinates])
-        else:
-            release_coordinates.extend([c for c in coordinates if c not in release_coordinates])
+        debug_coordinates.extend([c for c in inputs.debug if c not in debug_coordinates])
+        release_coordinates.extend([c for c in inputs.release if c not in release_coordinates])
 
     # Recipes for packages the loop above never reached. This is the whole reason
     # the registry is keyed on *pub package* rather than on plugin: `sqlite3`
@@ -2307,26 +2301,20 @@ def _flutter_plugins_impl(ctx):
     # extension-owned repository. Derive its install name from the canonical
     # repository selected by plugins.project().
     if split and ctx.attr.maven_resolver != "coursier":
-        fail("Project {} has dev-only plugins with Maven dependencies ({}); separate debug and release Maven installs require maven_resolver = \"coursier\".".format(
+        fail("Project {} needs separate debug and release Maven installs, because these plugins have debug-only or release-only dependencies: {}. That requires maven_resolver = \"coursier\".".format(
             ctx.attr.maven_repo,
-            ", ".join(sorted(dev_plugins_with_maven)),
-        ))
-    if split != bool(dev_coordinates):
-        fail("Project {} selected split Maven installs={} but has dev Maven coordinates={}".format(
-            ctx.attr.maven_repo,
-            split,
-            bool(dev_coordinates),
+            ", ".join(sorted(mode_split_plugins)),
         ))
     ctx.file(
         "plugin_deps.MODULE.bazel",
         _module_segment(
-            FLUTTER_EMBEDDING_ARTIFACTS + (release_coordinates if dev_coordinates else all_coordinates) + ctx.attr.extra_artifacts,
+            FLUTTER_EMBEDDING_ARTIFACTS + release_coordinates + ctx.attr.extra_artifacts,
             ctx.attr.maven_resolver,
             ctx.attr.maven_lock_file,
             ctx.attr.coursier_options,
             install_name = _maven_install_name(ctx.attr.maven_repo),
             debug_coordinates = (
-                FLUTTER_EMBEDDING_ARTIFACTS + all_coordinates + ctx.attr.extra_artifacts if dev_coordinates else None
+                FLUTTER_EMBEDDING_ARTIFACTS + debug_coordinates + ctx.attr.extra_artifacts if split else None
             ),
         ),
     )
@@ -2396,7 +2384,7 @@ def _flutter_plugins_impl(ctx):
         ctx,
         [ctx.attr.maven_repo + ANNOTATION_JVM],
         [ctx.attr.maven_repo + "_debug" + ANNOTATION_JVM],
-        bool(dev_coordinates),
+        split,
     )
     workspace_targets = _workspace_build_targets(ctx, member_sets, manifest, roots, annotation_jvm)
 
@@ -2474,8 +2462,8 @@ flutter_hook_outputs(
             embedding_deps = _mode_selected_dependencies(
                 ctx,
                 embedding_deps,
-                flutter_embedding_deps(maven_repo = ctx.attr.maven_repo + "_debug") if dev_coordinates else embedding_deps,
-                bool(dev_coordinates),
+                flutter_embedding_deps(maven_repo = ctx.attr.maven_repo + "_debug") if split else embedding_deps,
+                split,
             ),
         ) +
         _BUILD_PACKAGE +
@@ -2487,8 +2475,8 @@ flutter_hook_outputs(
             embedding_all = _mode_selected_dependencies(
                 ctx,
                 [":flutter_embedding_jar"] + sorted_embedding_deps,
-                [":flutter_embedding_jar"] + sorted(flutter_embedding_deps(maven_repo = ctx.attr.maven_repo + "_debug")) if dev_coordinates else [":flutter_embedding_jar"] + sorted_embedding_deps,
-                bool(dev_coordinates),
+                [":flutter_embedding_jar"] + sorted(flutter_embedding_deps(maven_repo = ctx.attr.maven_repo + "_debug")) if split else [":flutter_embedding_jar"] + sorted_embedding_deps,
+                split,
             ),
         ) +
         "exports_files([\"plugin_deps.MODULE.bazel\", \"plugins.json\"])\n\n" +
@@ -2516,9 +2504,9 @@ flutter_hook_outputs(
     )
     _write_maven_aliases(
         ctx,
-        bool(dev_coordinates),
-        FLUTTER_EMBEDDING_ARTIFACTS + (release_coordinates if dev_coordinates else all_coordinates) + ctx.attr.extra_artifacts,
-        FLUTTER_EMBEDDING_ARTIFACTS + all_coordinates + ctx.attr.extra_artifacts,
+        split,
+        FLUTTER_EMBEDDING_ARTIFACTS + release_coordinates + ctx.attr.extra_artifacts,
+        FLUTTER_EMBEDDING_ARTIFACTS + debug_coordinates + ctx.attr.extra_artifacts,
     )
 
 flutter_plugins = repository_rule(
