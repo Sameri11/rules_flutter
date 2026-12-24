@@ -274,6 +274,8 @@ jobs:
           python3 ../../tools/ci/plugin_graph_guard.py --selftest
           python3 ../../tools/ci/plugin_graph_guard.py
           python3 ../../tools/ci/plugin_deps_rejection.py
+          python3 ../../tools/ci/plugin_dependencies_probe.py
+          python3 ../../tools/ci/plugin_dependencies_probe.py --selftest
           python3 ../../tools/ci/core_target_os_rejection.py
           python3 ../../tools/ci/native_hook_env_analysis.py
           python3 ../../tools/ci/maven_identity_check.py

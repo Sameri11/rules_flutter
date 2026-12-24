@@ -94,6 +94,56 @@ per-project guards. Dev-only plugins are present in debug but omitted from
 release; their Maven dependencies use a debug-only install and are not resolved
 for release. Generated Java registrants are also mode-specific.
 
+## A plugin has unread Gradle dependencies
+
+The generator reads a plugin's `build.gradle` without running Gradle. When it
+cannot read a dependency, for example `implementation(libs.x)`, that plugin's
+target fails and prints the statement. Other plugin targets still build.
+
+To fix it, list the Maven coordinates the statement stands for:
+
+```python
+plugins.package(name = "plugin_name", artifacts = ["group:artifact:1.2.3"])
+```
+
+Then update the generated Maven segment from the app root with
+`bazel run //:plugin_deps_update`.
+
+If you do not know the coordinates, ask Gradle. From the app root:
+
+```sh
+flutter build apk --config-only
+cd android
+./gradlew -q :plugin_name:dependencies --configuration releaseRuntimeClasspath
+```
+
+The first level of the printed tree holds the plugin's direct dependencies. Use
+`releaseCompileClasspath` for a compile-only dependency and
+`debugRuntimeClasspath` for a debug-only one.
+
+Use `artifacts = []` when the statement adds no library, such as a BOM. A local
+jar or AAR needs a [package recipe](#generation-limits-and-package-recipes).
+
+Setting `artifacts` states that you checked the whole plugin: it accepts all of
+its unread statements, including ones a later plugin version adds. They stay
+listed under `unread_dependencies` in the hub's `plugins.json`.
+
+### Debug-only and release-only dependencies
+
+`debugImplementation`, `releaseImplementation` and similar declarations are used
+only in their own build mode. A project with such a plugin gets a second Maven
+install, named after the first with a `_debug` suffix; update the generated
+segment once to add it. This requires the default `maven_resolver = "coursier"`;
+a project that uses `gradle` or `maven` stops with an error.
+
+### What the generator does not see
+
+- Dependencies declared in a file the plugin includes with `apply from:`.
+- Product flavor and `profile` dependencies, such as `freeImplementation`.
+- Version hints in `constraints { }` blocks. They add no libraries.
+- `files(...)` and `fileTree(...)` in compile-only declarations. If required
+  classes are not available from other dependencies, compilation fails.
+
 ## A plugin fails to compile against your Android SDK
 
 A compiler error naming a plugin's Android source, such as a missing Android
