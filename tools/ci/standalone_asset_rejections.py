@@ -250,6 +250,7 @@ def main():
             # analyzing the restored module replaces it.
             subprocess.run(
                 [args.bazel, "build", "--nobuild", f"--lockfile_mode={args.lockfile_mode}", *args.bazel_flags, target],
+                check=True,
             )
     if root.name == "demo_app":
         check(

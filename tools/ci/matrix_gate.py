@@ -2,7 +2,7 @@
 """Gate checks that read the example matrix of .github/workflows/ci.yml.
 
 `rows` checks that every example recorded in the APK hash tables has a matrix
-job. `kernel-digests` checks that every matrix job that always runs uploaded its
+job and that both OS tables record the same APK shapes. `kernel-digests` checks that every matrix job that always runs uploaded its
 test-kernel digests and that each example's digests agree across OS.
 """
 
@@ -229,7 +229,7 @@ def main(argv=None):
         help="check the gate logic without reading the workflow",
     )
     commands = parser.add_subparsers(dest="command")
-    commands.add_parser("rows", help="every hash-table row has a matrix job")
+    commands.add_parser("rows", help="every hash-table row has a matrix job, and both OS tables the same APK shapes")
     digests = commands.add_parser("kernel-digests", help="kernel digests agree across OS")
     digests.add_argument("directory", help="directory the digest artifacts were downloaded to")
     args = parser.parse_args(argv)
