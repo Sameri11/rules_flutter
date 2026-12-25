@@ -1,4 +1,5 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_test")
+load(":gradle_dependencies_test.bzl", "gradle_dependencies_test_suite")
 load(":integration_test_runner.bzl", "flutter_android_integration_test_kernel", "flutter_android_integration_test_logic_test")
 load(":recipe.bzl", "android_link_toolchain")
 load(":registrant_test.bzl", "registrant_test_suite")
@@ -111,6 +112,8 @@ flutter_android_integration_test_logic_test(
 )
 
 registrant_test_suite(name = "registrant_test")
+
+gradle_dependencies_test_suite(name = "gradle_dependencies_test")
 
 android_link_toolchain(
     name = "android_link_toolchain",

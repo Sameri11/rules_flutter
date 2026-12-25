@@ -21,7 +21,9 @@ This project is a community-maintained Android-only development preview, not aff
 ## Supported behavior and constraints
 
 - Supported Android ABIs are `arm64-v8a`, `x86_64`, and `armeabi-v7a`; 32-bit `x86`, `riscv64`, and other values are unsupported.
-- Supported plugin shapes include pub plugins with Java/Kotlin Android halves, CMake native halves, local path plugins, consumer-written Package Recipes, and Dart build-hook packages surfaced through recipes. Automatic generation does not support `ndk-build` or plugins whose Android half ships prebuilt JNI libraries. Coordinates that cannot be read statically require `plugins.package(artifacts = ...)`.
+- Supported plugin shapes include pub plugins with Java/Kotlin Android halves, CMake native halves, local path plugins, consumer-written Package Recipes, and Dart build-hook packages surfaced through recipes. Automatic generation does not support `ndk-build` or plugins whose Android half ships prebuilt JNI libraries.
+- The generator does not run Gradle. A plugin whose dependencies cannot be read, such as version-catalog entries, fails to build until you list them. See [Plugins](plugins.md#a-plugin-has-unread-gradle-dependencies).
+- Error Prone is disabled for generated plugin targets and stays enabled for your app's Java. See [Plugins](plugins.md#error-prone-and-plugin-code).
 - CI builds and hash-checks examples per host; this does not establish cross-machine reproducibility.
 - CI uses Flutter 3.50.1 (Dart 3.14.0). The host test-kernel driver is pinned for Flutter 3.47.3 and 3.50.1; other versions compile through `frontend_server`. Separately, only 3.50.1 has a metadata parser pin. Other versions use that parser with a warning.
 - Generated Android registrants initialize plugin dependencies before their dependents, with alphabetical tie-breaking. This can change registration order on older Flutter SDKs too.
