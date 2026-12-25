@@ -50,15 +50,82 @@ def _gates_unread_forms_impl(ctx):
         "releaseRuntimeOnly(platform(\"g:bom:1\"))",
     ]:
         result = _read("dependencies { " + declaration + " }")
-        asserts.equals(env, [], result[0])
-        asserts.equals(env, [], result[1])
-        asserts.equals(env, [], result[2])
-        asserts.equals(env, [declaration], result[3])
+        asserts.equals(env, ([], [], [], [declaration]), result, declaration)
     asserts.equals(env, ([], [], [], []), _read("dependencies { testImplementation(libs.test) }"))
     asserts.equals(env, ([], [], [], []), _read("dependencies { compileOnly files(\"api.jar\") }"))
     return unittest.end(env)
 
 _gates_unread_forms_test = unittest.make(_gates_unread_forms_impl)
+
+def _reads_only_live_declarations_impl(ctx):
+    env = unittest.begin(ctx)
+    for name, body in {
+        "line comment": """// implementation("g:no:1")
+  implementation("g:a:1") // api(libs.no)""",
+        "block comment": """/* implementation("g:no:1")
+  api(libs.no) */ implementation("g:a:1")""",
+        "text in a raw string": """def note = '''
+  implementation("g:no:1")
+'''
+  implementation("g:a:1")""",
+        "raw string coordinate": "implementation('''g:a:1''')",
+        "backticks": "`implementation`(\"g:a:1\")",
+        "braced variable": """def v = "1"
+  implementation "g:a:${v}\"""",
+        "closure parameter": "with { deps -> implementation(\"g:a:1\") }",
+        "condition": "if (project.hasProperty(\"x\")) implementation(\"g:a:1\")",
+        "configuration lookup": """configurations.getByName("implementation").exclude(group = "g")
+  implementation("g:a:1")""",
+        "stdlib coordinate": """implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
+  implementation("g:a:1")""",
+        "stdlib shorthand": """implementation(kotlin("stdlib"))
+  implementation("g:a:1")""",
+    }.items():
+        asserts.equals(env, (["g:a:1"], [], [], []), _read("dependencies {\n  " + body + "\n}"), name)
+    return unittest.end(env)
+
+_reads_only_live_declarations_test = unittest.make(_reads_only_live_declarations_impl)
+
+def _reports_what_it_cannot_read_impl(ctx):
+    env = unittest.begin(ctx)
+    for name, (body, unread) in {
+        "computed configuration": (
+            "add(\"implementation\" + suffix, \"g:a:1\")",
+            "add(\"implementation\" + suffix, \"g:a:1\")",
+        ),
+        "configuration passed by name": (
+            "add(configurations.implementation.name, libs.x)",
+            "add(configurations.implementation.name, libs.x)",
+        ),
+        "add on a receiver": (
+            "deps.add(\"implementation\", libs.x)",
+            "deps.add(\"implementation\", libs.x)",
+        ),
+        "configuration name as data": (
+            "[\"runtimeOnly\"].each { add(it, \"g:a:1\") }",
+            "[\"runtimeOnly\"].each",
+        ),
+        "nested call": (
+            "register(implementation(\"g:a:1\"))",
+            "register(implementation(\"g:a:1\"))",
+        ),
+        "local jar on the runtime classpath": (
+            "implementation files(\"api.jar\")",
+            "implementation files(\"api.jar\")",
+        ),
+        "variable with two values": (
+            "def v = \"1\"\n  v = \"2\"\n  implementation \"g:a:$v\"",
+            "implementation \"g:a:$v\"",
+        ),
+    }.items():
+        asserts.equals(env, ([], [], [], [unread]), _read("dependencies {\n  " + body + "\n}"), name)
+
+    result = _read("def p = ~/[\"']/\ndependencies {\n  implementation(\"g:a:1\")\n}")
+    asserts.equals(env, ([], [], []), result[:3], "unbalanced file")
+    asserts.true(env, len(result[3]) > 0, "unbalanced file")
+    return unittest.end(env)
+
+_reports_what_it_cannot_read_test = unittest.make(_reports_what_it_cannot_read_impl)
 
 def _drops_constraints_only_impl(ctx):
     env = unittest.begin(ctx)
@@ -144,6 +211,8 @@ def gradle_dependencies_test_suite(name):
         name,
         _reads_supported_forms_test,
         _gates_unread_forms_test,
+        _reads_only_live_declarations_test,
+        _reports_what_it_cannot_read_test,
         _drops_constraints_only_test,
         _reads_mode_specific_configurations_test,
         _merges_duplicate_artifacts_test,
