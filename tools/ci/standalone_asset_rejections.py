@@ -230,12 +230,17 @@ def main():
             expected,
         )
     if root.name == "pub_plugins":
+        # `off` would re-evaluate every extension, and flutter's downloads all pinned
+        # engine archives to do so. `update` re-evaluates only the edited one.
         check(
             args.bazel,
-            "off",
+            "update",
             args.bazel_flags,
             target,
-            [(root / "android" / "config.MODULE.bazel", without_recipe)],
+            [
+                (root / "android" / "config.MODULE.bazel", without_recipe),
+                (root / "MODULE.bazel.lock", lambda text: text),
+            ],
             "objective_c recipe removed",
             "hook package objective_c has no recipe for Target OS android",
         )
