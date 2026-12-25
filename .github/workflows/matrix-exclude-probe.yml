@@ -1,0 +1,42 @@
+name: Matrix exclude probe
+on:
+  push:
+    branches: [prototype/ci-macos-on-demand]
+jobs:
+  default:
+    name: default ${{ matrix.os }} ${{ matrix.example.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest]
+        example:
+          - name: demo_app
+            directory: examples/demo_app
+          - name: demo_app_debug
+            directory: examples/demo_app
+            mode: debug
+          - name: local_plugin
+            directory: examples/local_plugin
+        exclude: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[]' || '[{"os":"macos-15","example":{"name":"demo_app"}},{"os":"macos-15","example":{"name":"demo_app_debug"}}]') }}
+    steps:
+      - run: 'true'
+  all:
+    name: all ${{ matrix.os }} ${{ matrix.example.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest]
+        example:
+          - name: demo_app
+            directory: examples/demo_app
+          - name: demo_app_debug
+            directory: examples/demo_app
+            mode: debug
+          - name: local_plugin
+            directory: examples/local_plugin
+        exclude: ${{ fromJSON(github.event_name == 'push' && '[]' || '[{"os":"macos-15","example":{"name":"demo_app"}},{"os":"macos-15","example":{"name":"demo_app_debug"}}]') }}
+    steps:
+      - run: 'true'
+
