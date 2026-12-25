@@ -73,6 +73,15 @@ def recorded_examples(golden_text):
     }
 
 
+def recorded_shapes(golden_text):
+    """Returns the row keys: every field before the recorded hashes."""
+    return sorted(
+        line.split(" apk=", 1)[0]
+        for line in golden_text.splitlines()
+        if line and not line.startswith("#")
+    )
+
+
 def check_rows(examples, golden_texts):
     """Returns failures for hash-table rows that no matrix job builds."""
     by_golden = {golden: recorded_examples(text) for golden, text in golden_texts.items()}
@@ -85,17 +94,15 @@ def check_rows(examples, golden_texts):
         if recorded - examples
     ]
 
-    # Both OS tables must gate the same examples; a table updated alone would
-    # silently stop covering the other OS.
-    goldens = list(by_golden)
-    first = goldens[0]
-    for golden in goldens[1:]:
-        if by_golden[golden] != by_golden[first]:
+    # Both OS tables must record the same APK shapes: most macOS rows are built on
+    # demand only, so a row missing there would otherwise go unnoticed.
+    shapes = {golden: recorded_shapes(text) for golden, text in golden_texts.items()}
+    first, *others = shapes
+    for golden in others:
+        if shapes[golden] != shapes[first]:
+            differing = sorted(set(shapes[first]) ^ set(shapes[golden])) or "duplicate rows"
             failures.append(
-                "{} records {} but {} records {} -- the per-OS tables must cover "
-                "the same examples.".format(
-                    first, sorted(by_golden[first]), golden, sorted(by_golden[golden]),
-                ),
+                "{} and {} must record the same APK shapes; they differ in {}.".format(first, golden, differing),
             )
     return failures
 
@@ -181,13 +188,16 @@ def _selftest():
         workflow.replace("          - ubuntu-latest\n", ""),
     )
 
-    rows = "# header\ndemo_app abc\nno_plugins def\n"
-    if check_rows(examples, {"macos": rows, "linux": rows}):
+    fat, arm64, plain = "demo_app abi=fat apk=1\n", "demo_app abi=arm64-v8a apk=2\n", "no_plugins abi=x86_64 apk=3\n"
+    rows = "# header\n" + fat + arm64 + plain
+    if check_rows(examples, {"macos": rows, "linux": rows.replace("apk=1", "apk=9")}):
         raise SystemExit("FAIL: selftest rejected hash tables that match the matrix")
-    if len(check_rows(examples, {"macos": rows + "orphan 123\n", "linux": rows + "orphan 123\n"})) != 2:
+    orphan = rows + "orphan abi=fat apk=4\n"
+    if len(check_rows(examples, {"macos": orphan, "linux": orphan})) != 2:
         raise SystemExit("FAIL: selftest accepted a recorded example with no matrix job")
-    if len(check_rows(examples, {"macos": rows, "linux": "demo_app abc\n"})) != 1:
-        raise SystemExit("FAIL: selftest accepted per-OS tables covering different examples")
+    for label, table in (("a missing shape", rows.replace(arm64, "")), ("a duplicate row", rows + plain)):
+        if len(check_rows(examples, {"macos": table, "linux": rows})) != 1:
+            raise SystemExit("FAIL: selftest accepted {} in one OS table".format(label))
 
     if artifact_key("kernel-digests-macos-15-demo_app") != ("macos-15", "demo_app"):
         raise SystemExit("FAIL: selftest split an artifact name on the wrong hyphen")
