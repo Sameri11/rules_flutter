@@ -2,11 +2,12 @@
 """Gate checks that read the example matrix of .github/workflows/ci.yml.
 
 `rows` checks that every example recorded in the APK hash tables has a matrix
-job. `kernel-digests` checks that every matrix job uploaded its test-kernel
-digests and that each example's digests agree across OS.
+job. `kernel-digests` checks that every matrix job that always runs uploaded its
+test-kernel digests and that each example's digests agree across OS.
 """
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -28,7 +29,11 @@ class GateError(Exception):
 
 
 def matrix(workflow):
-    """Returns the (oses, examples) name sets of the example job's matrix."""
+    """Returns (jobs, examples) of the example job's matrix.
+
+    `jobs` holds the (os, example) pairs that run on every event; pairs excluded
+    by default run on demand only.
+    """
     examples_block = re.search(r"\n        example:\n(.*?)\n    steps:", workflow, re.S)
     os_block = re.search(r"\n        os:\n((?:          - \S+\n)+)", workflow)
     if not examples_block or not os_block:
@@ -44,7 +49,20 @@ def matrix(workflow):
     hyphenated = sorted(example for example in examples if "-" in example)
     if hyphenated:
         raise GateError("example names must not contain '-': {}".format(hyphenated))
-    return oses, examples
+
+    exclude_block = re.search(r"\n        exclude:.*?\|\| '(\[.*?\])'\)", examples_block.group(1), re.S)
+    excluded = {
+        (entry["os"], entry["example"]["name"])
+        for entry in (json.loads(exclude_block.group(1)) if exclude_block else [])
+    }
+    jobs = {(o, e) for o in oses for e in examples}
+    if excluded - jobs:
+        raise GateError("the example matrix excludes unknown jobs {}".format(sorted(excluded - jobs)))
+    jobs -= excluded
+    uncovered = sorted(examples - {e for _, e in jobs})
+    if uncovered:
+        raise GateError("no job runs {} on every event".format(uncovered))
+    return jobs, examples
 
 
 def recorded_examples(golden_text):
@@ -96,25 +114,18 @@ def read_digests(directory):
     return found
 
 
-def check_kernel_digests(oses, examples, found):
+def check_kernel_digests(jobs, found):
     """Returns failures for missing digests and digests that differ by OS."""
-    missing = sorted((o, e) for o in oses for e in examples if (o, e) not in found)
+    missing = sorted(jobs - set(found))
     if missing:
         return ["no kernel digests for {}".format(missing)]
 
     # Kernels are byte-identical across hosts; only driver.dill differs by host.
-    reference_os = sorted(oses)[0]
     failures = []
-    for example in sorted(examples):
-        reference = found[(reference_os, example)]
-        for os_name in sorted(oses):
-            got = found[(os_name, example)]
-            if got != reference:
-                failures.append(
-                    "{} kernel digests differ on {}: {} vs {}".format(
-                        example, os_name, sorted(got), sorted(reference),
-                    ),
-                )
+    for example in sorted({e for _, e in found}):
+        by_os = {o: sorted(digests) for (o, e), digests in sorted(found.items()) if e == example}
+        if len({tuple(digests) for digests in by_os.values()}) > 1:
+            failures.append("{} kernel digests differ across OS: {}".format(example, by_os))
     return failures
 
 
@@ -140,17 +151,34 @@ def _selftest():
         "            directory: examples/demo_app\n"
         "          - name: no_plugins\n"
         "            directory: examples/no_plugins\n"
+        "        exclude: >-\n"
+        "          ${{ fromJSON(inputs.all-macos && '[]' || '[\n"
+        "          {\"os\": \"macos-15\", \"example\": {\"name\": \"demo_app\"}}\n"
+        "          ]') }}\n"
         "    steps:\n"
     )
-    oses, examples = matrix(workflow)
-    if (oses, examples) != ({"macos-15", "ubuntu-latest"}, {"demo_app", "no_plugins"}):
-        raise SystemExit("FAIL: selftest read the matrix as {} {}".format(oses, examples))
+    jobs, examples = matrix(workflow)
+    if (jobs, examples) != (
+        {("macos-15", "no_plugins"), ("ubuntu-latest", "demo_app"), ("ubuntu-latest", "no_plugins")},
+        {"demo_app", "no_plugins"},
+    ):
+        raise SystemExit("FAIL: selftest read the matrix as {} {}".format(jobs, examples))
 
     _expect_error("a workflow without a matrix", matrix, "jobs:\n  lint:\n    steps:\n")
     _expect_error(
         "a hyphenated example name",
         matrix,
         workflow.replace("name: no_plugins", "name: no-plugins"),
+    )
+    _expect_error(
+        "an exclusion of an unknown job",
+        matrix,
+        workflow.replace('{"name": "demo_app"}', '{"name": "renamed"}'),
+    )
+    _expect_error(
+        "an example that no job always runs",
+        matrix,
+        workflow.replace("          - ubuntu-latest\n", ""),
     )
 
     rows = "# header\ndemo_app abc\nno_plugins def\n"
@@ -164,22 +192,20 @@ def _selftest():
     if artifact_key("kernel-digests-macos-15-demo_app") != ("macos-15", "demo_app"):
         raise SystemExit("FAIL: selftest split an artifact name on the wrong hyphen")
 
-    digests = {
-        (o, e): {"{} kernel".format(e)} for o in oses for e in examples
-    }
-    if check_kernel_digests(oses, examples, digests):
+    digests = {(o, e): {"{} kernel".format(e)} for o, e in jobs}
+    if check_kernel_digests(jobs, digests):
         raise SystemExit("FAIL: selftest rejected digests that agree across OS")
 
     incomplete = dict(digests)
     del incomplete[("ubuntu-latest", "no_plugins")]
-    if not check_kernel_digests(oses, examples, incomplete):
+    if not check_kernel_digests(jobs, incomplete):
         raise SystemExit("FAIL: selftest accepted a matrix job with no digests")
 
     differing = dict(digests)
-    differing[("ubuntu-latest", "demo_app")] = {"other kernel"}
-    failures = check_kernel_digests(oses, examples, differing)
+    differing[("macos-15", "demo_app")] = {"other kernel"}
+    failures = check_kernel_digests(jobs, differing)
     if len(failures) != 1 or "demo_app" not in failures[0]:
-        raise SystemExit("FAIL: selftest expected one demo_app mismatch, got {}".format(failures))
+        raise SystemExit("FAIL: selftest missed a mismatch in an on-demand job, got {}".format(failures))
 
     print("OK: matrix gate reads the matrix and detects unclaimed rows and digest drift")
 
@@ -206,7 +232,7 @@ def main(argv=None):
 
     root = Path(args.root).resolve()
     try:
-        oses, examples = matrix((root / WORKFLOW).read_text())
+        jobs, examples = matrix((root / WORKFLOW).read_text())
     except GateError as error:
         print("FAIL: {}".format(error))
         return 1
@@ -218,8 +244,9 @@ def main(argv=None):
             sorted(recorded_examples(golden_texts[GOLDENS[0]])),
         )
     else:
-        failures = check_kernel_digests(oses, examples, read_digests(args.directory))
-        ok = "OK: kernel digests agree across {} for {}".format(sorted(oses), sorted(examples))
+        found = read_digests(args.directory)
+        failures = check_kernel_digests(jobs, found)
+        ok = "OK: kernel digests agree for {}".format(sorted(found))
 
     if failures:
         for failure in failures:

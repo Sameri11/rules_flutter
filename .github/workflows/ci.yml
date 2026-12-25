@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      all-macos:
+        description: Run every macOS job, not only the ones pull requests run
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 
@@ -558,6 +563,14 @@ jobs:
           - name: local_plugin
             directory: examples/local_plugin
             description: monorepo layout with a local path plugin
+        # macOS runners are scarce, so the other macOS jobs run on demand.
+        exclude: >-
+          ${{ fromJSON(inputs.all-macos && '[]' || '[
+          {"os": "macos-15", "example": {"name": "demo_app"}},
+          {"os": "macos-15", "example": {"name": "demo_app_debug"}},
+          {"os": "macos-15", "example": {"name": "no_plugins"}},
+          {"os": "macos-15", "example": {"name": "pub_plugins"}}
+          ]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -729,6 +742,9 @@ jobs:
         example:
           - no_plugins
           - pub_plugins
+        # On demand on macOS, as in the example job.
+        exclude: >-
+          ${{ fromJSON(inputs.all-macos && '[]' || '[{"os": "macos-15", "example": "pub_plugins"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
