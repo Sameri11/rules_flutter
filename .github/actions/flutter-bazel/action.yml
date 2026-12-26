@@ -84,7 +84,10 @@ runs:
           write) upload_local_results=true ;;
           *) echo "unknown cache-mode: $CACHE_MODE" >&2; exit 1 ;;
         esac
+        # Each cache read holds a job slot, and the default is one per processor.
+        # Local actions stay bounded by the machine's resources.
         cat >> "$HOME/.bazelrc" <<RC
+        build --jobs=32
         build --remote_upload_local_results=$upload_local_results
         build --remote_cache=grpcs://${BAZEL_CACHE_BAZEL_REMOTE_CACHE_HOST}
         build --remote_instance_name=${BAZEL_CACHE_BAZEL_PROJECT_ID}

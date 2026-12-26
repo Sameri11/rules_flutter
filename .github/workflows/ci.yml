@@ -129,9 +129,9 @@ jobs:
         run: python3 tests/registrant_parity/capture.py --check
 
   core:
-    name: Core module and consumers
+    name: Core ruleset and Dart packages
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -160,6 +160,7 @@ jobs:
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- pub get
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- run build_runner build
           git diff --exit-code -- pubspec.lock lib/model.g.dart
+
       # The core output base is not read by later steps; release it before the consumer builds.
       - name: Release core output base
         working-directory: rules_flutter_core
@@ -167,6 +168,54 @@ jobs:
 
       - name: Validate Pub lock cases
         run: python3 tools/ci/pub_lock_case_matrix.py --bazel bazel --log-dir "$RUNNER_TEMP/pub-lock-matrix"
+
+      - name: Core Consumer isolation
+        working-directory: tests/core_consumer
+        run: |
+          set -euo pipefail
+          core_output_base="$(mktemp -d)"
+          trap 'chmod -R u+w "$core_output_base" 2>/dev/null; rm -rf "$core_output_base"' EXIT
+          env -u ANDROID_HOME -u ANDROID_NDK_HOME \
+            python3 ../../tools/ci/android_toolchain_probe.py \
+            --scenario core-isolation --output-base "$core_output_base"
+
+      - name: Consumer pub workspace checks
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package
+          bazel test -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package_test
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/app:core //pub_workspace/app2:core
+
+      - name: Report cache statistics
+        if: always()
+        run: python3 tools/ci/cache_stats.py bazel_test_core.log
+
+      - name: Upload bootstrap module locks
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: module-locks-core
+          path: |
+            rules_flutter_core/MODULE.bazel.lock
+            tests/core_consumer/MODULE.bazel.lock
+
+  android_plugins:
+    name: Android plugins and toolchains
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
+          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
+          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
+          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
       - name: Dynamic namespace rejection
         working-directory: tests/namespace_dynamic
         run: |
@@ -185,18 +234,10 @@ jobs:
               exit 1
             fi
           done
+
       - name: BuildConfig validation rejection
         working-directory: tests/consumer
         run: python3 build_config_probe.py
-      - name: Core Consumer isolation
-        working-directory: tests/core_consumer
-        run: |
-          set -euo pipefail
-          core_output_base="$(mktemp -d)"
-          trap 'chmod -R u+w "$core_output_base" 2>/dev/null; rm -rf "$core_output_base"' EXIT
-          env -u ANDROID_HOME -u ANDROID_NDK_HOME \
-            python3 ../../tools/ci/android_toolchain_probe.py \
-            --scenario core-isolation --output-base "$core_output_base"
 
       - name: Consumer missing-NDK scenario
         working-directory: tests/consumer
@@ -232,14 +273,6 @@ jobs:
           set -o pipefail
           bazel build --nobuild -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:analysis_only 2>&1 | tee ../../bazel_consumer_analysis_only.log
           bazel build --nobuild --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_api.log
-
-      - name: Consumer pub workspace checks
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package
-          bazel test -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package_test
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/app:core //pub_workspace/app2:core
 
       - name: Consumer host wildcard analysis
         working-directory: tests/consumer
@@ -289,6 +322,51 @@ jobs:
           bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:consumer_rules_r8
           python3 ../../tools/ci/consumer_rules_check.py
 
+      - name: Plugin hub guard against private loads
+        run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
+
+      - name: Example plugin hub public-load guard
+        working-directory: examples/pub_plugins
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src
+
+      - name: Consumer plugin hubs public-load guard
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src @composed_plugins//:generated_plugin_registrant_src @composed_override_plugins//:generated_plugin_registrant_src
+
+      - name: Report cache statistics
+        if: always()
+        run: python3 tools/ci/cache_stats.py bazel_consumer_api.log bazel_consumer_test.log
+
+      - name: Upload bootstrap module locks
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: module-locks-android-plugins
+          path: |
+            tests/consumer/MODULE.bazel.lock
+            tests/namespace_dynamic/MODULE.bazel.lock
+
+  app_builds:
+    name: App builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
+          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
+          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
+          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Install Android SDK platforms for consumer tests
+        run: |
+          set -euo pipefail
+          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
+
       - name: Fat standalone native link fixture
         working-directory: tests/consumer
         run: |
@@ -315,16 +393,6 @@ jobs:
           python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 "${flags[@]}"
           python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
           python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
-      - name: Plugin hub guard against private loads
-        run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
-
-      - name: Example plugin hub public-load guard
-        working-directory: examples/pub_plugins
-        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src
-
-      - name: Consumer plugin hubs public-load guard
-        working-directory: tests/consumer
-        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src @composed_plugins//:generated_plugin_registrant_src @composed_override_plugins//:generated_plugin_registrant_src
 
       - name: Consumer hand-wired app mode and DEX checks
         working-directory: tests/consumer
@@ -453,6 +521,7 @@ jobs:
           grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
           test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
           test "$root/$entry" -ef 'external_app/app/lib/alternate$release.dart'
+
       # Composed app: the APK check fails the build on a planted mismatch.
       - name: Consumer composed app release APK check
         working-directory: tests/consumer
@@ -485,17 +554,7 @@ jobs:
 
       - name: Report cache statistics
         if: always()
-        run: python3 tools/ci/cache_stats.py bazel_test_core.log bazel_consumer_api.log bazel_consumer_test.log
-      - name: Upload bootstrap module locks
-        if: always() && github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: module-locks-core
-          path: |
-            rules_flutter_core/MODULE.bazel.lock
-            tests/consumer/MODULE.bazel.lock
-            tests/namespace_dynamic/MODULE.bazel.lock
-            tests/core_consumer/MODULE.bazel.lock
+        run: python3 tools/ci/cache_stats.py bazel_composed_release.log bazel_composed_debug.log
 
 
   android:
