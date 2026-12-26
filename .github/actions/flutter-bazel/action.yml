@@ -91,6 +91,14 @@ runs:
         build --remote_cache_header='Authorization=Bearer ${BAZEL_CACHE_BAZEL_REMOTE_CACHE_TOKEN}'
         RC
 
+    # Without a cache, every job would compile protoc from source.
+    - name: Prebuilt protoc
+      if: >-
+        inputs.cache-mode == '' || inputs.cache-token == ''
+        || inputs.cache-host == '' || inputs.cache-project-id == ''
+      shell: bash
+      run: echo 'build --@@protobuf+//bazel/toolchains:prefer_prebuilt_protoc' >> "$HOME/.bazelrc"
+
     # NDK 28+ avoids 4 KB-aligned .so segments that fail on 16 KB-page devices.
     # Pinned: the NDK changes the native library bytes the example hashes record.
     # Runner images rotate NDKs (ubuntu24 20261004 dropped 28.2), so install it
