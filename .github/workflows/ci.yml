@@ -44,19 +44,13 @@ env:
   BAZEL_LOCKFILE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.update-lockfiles && 'update' || 'error' }}
 
 jobs:
-  core_module:
-    name: core_module cache=${{ matrix.cache }}
+  lock_a:
+    name: lock_a
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        cache: [full, none]
+    timeout-minutes: 60
+    env:
+      BAZEL_LOCKFILE_MODE: update
     steps:
-      - run: |
-          nproc
-          free -g
-          printf 'build --jobs=32\n%s\n' "${{ matrix.cache == 'none' && 'build --noremote_accept_cached' || '' }}" >> "$HOME/.bazelrc"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/flutter-bazel
@@ -67,696 +61,1217 @@ jobs:
           cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
           cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
           cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Measurement flags
+        run: |
+          echo "build --jobs=32" >> "$HOME/.bazelrc"
+          :
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
+
+      - name: Strip the consumer lock
+        run: python3 tools/ci/lock_experiment.py strip
+
+      - name: Install Android SDK platforms for consumer tests
+        run: |
+          set -euo pipefail
+          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
+
+      - name: Per-plugin Android SDK fixture
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --@androidsdk//:api_level=37.0 --android_platforms=@rules_android//:arm64-v8a)
+          bazel build "${flags[@]}" //compile_sdk:app //compile_sdk:recipe_app //compile_sdk:testonly_library
+          python3 ../../tools/ci/compile_sdk_graph_guard.py --selftest --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
+          python3 ../../tools/ci/compile_sdk_graph_guard.py --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
+          if bazel build "${flags[@]}" //compile_sdk:unmodified_app > "$RUNNER_TEMP/compile-sdk-rejection.log" 2>&1; then
+            echo "Expected plugin compilation without the SDK override to fail" >&2
+            exit 1
+          fi
+          grep -F 'only safe' "$RUNNER_TEMP/compile-sdk-rejection.log"
+
+      - name: Consumer API test
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          bazel build --nobuild -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:analysis_only 2>&1 | tee ../../bazel_consumer_analysis_only.log
+          bazel build --nobuild --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_api.log
+
+      - name: Consumer pub workspace checks
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package
+          bazel test -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package_test
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/app:core //pub_workspace/app2:core
+
+      - name: Consumer host wildcard analysis
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_debug.log
+          bazel build --nobuild -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_release.log
+
+      - name: Consumer Android toolchain inventory
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario inventory
+
+      - name: Consumer NDK compile probe
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario compile-probe
+
+      - name: Lock portability gate
+        continue-on-error: true
+        run: |
+          python3 tools/ci/android_toolchain_probe.py --scenario lock-portability
+
+      - name: Consumer behaviour checks
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          bazel test --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_test.log
+          kernel_args=(-c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a)
+          bazel build "${kernel_args[@]}" //:inputs_only_apk //:inputs_overlay_apk //:app_core_jit_kernel_neutral_android
+          for apk in inputs_only_apk inputs_overlay_apk; do
+            python3 ../../tools/ci/test_apk_kernel_check.py --hand-wired \
+              --bazel-arg=-c --bazel-arg=fastbuild \
+              --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
+              --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+              --bazel-arg=--repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+              --bazel-arg=--android_platforms=@rules_android//:arm64-v8a \
+              --app-core //:app_core --app-apk "//:$apk" --test "//:$apk=//:app_core_jit_kernel_neutral_android"
+          done
+          python3 ../../tools/ci/plugin_graph_guard.py --selftest
+          python3 ../../tools/ci/plugin_graph_guard.py
+          python3 ../../tools/ci/plugin_deps_rejection.py
+          python3 ../../tools/ci/plugin_error_prone_probe.py
+          python3 ../../tools/ci/plugin_error_prone_probe.py --selftest
+          python3 ../../tools/ci/plugin_dependencies_probe.py
+          python3 ../../tools/ci/plugin_dependencies_probe.py --selftest
+          python3 ../../tools/ci/core_target_os_rejection.py
+          python3 ../../tools/ci/native_hook_env_analysis.py
+          python3 ../../tools/ci/maven_identity_check.py
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:consumer_rules_r8
+          python3 ../../tools/ci/consumer_rules_check.py
+
+      - name: Compare the consumer lock
+        if: always()
+        run: python3 tools/ci/lock_experiment.py compare
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: lock-a
+          path: tests/consumer/MODULE.bazel.lock
+
+  lock_b:
+    name: lock_b
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BAZEL_LOCKFILE_MODE: update
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
+          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
+          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
+          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Measurement flags
+        run: |
+          echo "build --jobs=32" >> "$HOME/.bazelrc"
+          :
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
+
+      - name: Strip the consumer lock
+        run: python3 tools/ci/lock_experiment.py strip
+
+      - name: Install Android SDK platforms for consumer tests
+        run: |
+          set -euo pipefail
+          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
+
+      - name: Fat standalone native link fixture
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel test -c opt --@rules_flutter_core//flutter:mode=release \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
+          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:debug_packaging_test
+
+      - name: Standalone hooks action graph guards
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --selftest
+          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 --fixture-compiles "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
+
+      - name: Plugin hub guard against private loads
+        continue-on-error: true
+        run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
+
+      - name: Example plugin hub public-load guard
+        continue-on-error: true
+        working-directory: examples/pub_plugins
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src
+
+      - name: Consumer plugin hubs public-load guard
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src @composed_plugins//:generated_plugin_registrant_src @composed_override_plugins//:generated_plugin_registrant_src
+
+      - name: Consumer hand-wired app mode and DEX checks
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          apk="bazel-bin/hand_wired_app/hand_wired_app_unsigned.apk"
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
+          python3 ../../tools/ci/hand_wired_dex_check.py debug "$apk"
+          bazel build -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
+          python3 ../../tools/ci/hand_wired_dex_check.py release "$apk"
+
+      - name: Consumer mixed-platform debug and Android asset selection
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:fake_app //mixed_platform:fake_debug_app //mixed_platform:android_app_mixed_debug //mixed_platform:android_app
+          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:android_run_value //mixed_platform:fake_run_value //mixed_platform:fake_core_without_run
+          if bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_core_without_run_target >"$RUNNER_TEMP/missing-run-info.log" 2>&1; then
+            cat "$RUNNER_TEMP/missing-run-info.log"
+            exit 1
+          fi
+          grep -F 'does not provide core run information' "$RUNNER_TEMP/missing-run-info.log"
+          mkdir -p mixed_platform/.dart_tool
+          output="$RUNNER_TEMP/fake-preflight.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[]}' > mixed_platform/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"mixed_platform","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > mixed_platform/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"roots":["mixed_platform"],"packages":[]}' > mixed_platform/.dart_tool/package_graph.json
+          output="$RUNNER_TEMP/fake-run.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
+          files() { bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} "$1" --output=files 2>/dev/null; }
+          root="$base/rules_flutter_run/mixed_platform/fake_run"
+          overlay="$root/mixed_platform"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-scheme=org-dartlang-root --filesystem-root=$root " | grep -F -- '--debug'
+          grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=fake-value'
+          test "$root/$(files //mixed_platform:lib/run_entry.dart)" -ef mixed_platform/lib/run_entry.dart
+          test -L "$overlay/lib/run_generated.dart"
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- --help >"$output" 2>&1 || { cat "$output"; exit 1; }
+          grep -F 'Run your Flutter app on an attached device.' "$output"
+          if grep -F 'Available commands:' "$output"; then exit 1; fi
+          mkdir "$root.lock"
+          printf '%s\n' 99999999 > "$root.lock/pid"
+          mkdir "$root.lock.takeover"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run target is already running or has a stale takeover mutex: $root.lock.takeover" "$output"
+          test "$(cat "$root.lock/pid")" = 99999999
+          rmdir "$root.lock.takeover"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test ! -e "$root.lock"
+          if bazel run --nolegacy_external_runfiles -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_missing_core_run >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'fake_missing_core' "$output" | grep -F '<app>_deployable'
+          collision=mixed_platform/lib/run_generated.dart
+          test ! -e "$collision"
+          trap 'rm -f "$collision"' EXIT
+          printf '%s\n' 'const runGenerated = "collision";' > "$collision"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'Generated file collides with source: lib/run_generated.dart' "$output"
+          rm "$collision"
+          trap - EXIT
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run //mixed_platform:fake_unknown_run
+          python3 ../../tools/ci/watch_protocol_test.py
+          mkdir -p pub_workspace/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["workspace_app"],"packages":[]}' > pub_workspace/.dart_tool/package_graph.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          root="$base/rules_flutter_run/mixed_platform/fake_workspace_run"
+          grep -F "Flutter run: cwd=$root/pub_workspace/app " "$output" | grep -F -- "--filesystem-root=$root " | grep -F -- '--debug'
+          test "$root/$(files //pub_workspace/app:lib/main.dart)" -ef pub_workspace/app/lib/main.dart
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_workspace_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          mkdir -p external_app/app/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"external_app","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > external_app/app/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["external_app"],"packages":[]}' > external_app/app/.dart_tool/package_graph.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_external_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          root="$base/rules_flutter_run/mixed_platform/fake_external_run"
+          entry="$(files '@external_app//app:lib/alternate$release.dart')"
+          overlay="$root/${entry%/lib/*}"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-root=$root "
+          grep -F -- '--dart-define=RUN_VALUE=neutral' "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
+          test "$root/$entry" -ef 'external_app/app/lib/alternate$release.dart'
+
+      # Composed app: the APK check fails the build on a planted mismatch.
+      - name: Consumer composed app release APK check
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          python3 ../../tools/ci/composed_build.py release "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_release.log
+
+      - name: Consumer composed app debug APK check
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          python3 ../../tools/ci/composed_build.py debug "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_debug.log
+
+      # Capture both modes' action graphs, compare SDK-derived strip inputs and
+      # AAR payloads, and require each ABI's missing AAR library to fail.
+      - name: Consumer composed app direct-route graph and AAR guard
+        continue-on-error: true
+        run: python3 tools/ci/composed_route_guard.py "$RUNNER_TEMP"
+
+      - name: Compare the consumer lock
+        if: always()
+        run: python3 tools/ci/lock_experiment.py compare
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: lock-b
+          path: tests/consumer/MODULE.bazel.lock
+
+  lock_c:
+    name: lock_c
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BAZEL_LOCKFILE_MODE: update
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
+          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
+          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
+          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Measurement flags
+        run: |
+          echo "build --jobs=32" >> "$HOME/.bazelrc"
+          :
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
+
+      - name: Strip the consumer lock
+        run: python3 tools/ci/lock_experiment.py strip
+
+      - name: Install Android SDK platforms for consumer tests
+        run: |
+          set -euo pipefail
+          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
+
+      - name: Per-plugin Android SDK fixture
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --@androidsdk//:api_level=37.0 --android_platforms=@rules_android//:arm64-v8a)
+          bazel build "${flags[@]}" //compile_sdk:app //compile_sdk:recipe_app //compile_sdk:testonly_library
+          python3 ../../tools/ci/compile_sdk_graph_guard.py --selftest --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
+          python3 ../../tools/ci/compile_sdk_graph_guard.py --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
+          if bazel build "${flags[@]}" //compile_sdk:unmodified_app > "$RUNNER_TEMP/compile-sdk-rejection.log" 2>&1; then
+            echo "Expected plugin compilation without the SDK override to fail" >&2
+            exit 1
+          fi
+          grep -F 'only safe' "$RUNNER_TEMP/compile-sdk-rejection.log"
+
+      - name: Consumer API test
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          bazel build --nobuild -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:analysis_only 2>&1 | tee ../../bazel_consumer_analysis_only.log
+          bazel build --nobuild --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_api.log
+
+      - name: Consumer pub workspace checks
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package
+          bazel test -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package_test
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/app:core //pub_workspace/app2:core
+
+      - name: Consumer host wildcard analysis
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_debug.log
+          bazel build --nobuild -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_release.log
+
+      - name: Consumer Android toolchain inventory
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario inventory
+
+      - name: Consumer NDK compile probe
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario compile-probe
+
+      - name: Lock portability gate
+        continue-on-error: true
+        run: |
+          python3 tools/ci/android_toolchain_probe.py --scenario lock-portability
+
+      - name: Consumer behaviour checks
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          bazel test --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_test.log
+          kernel_args=(-c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a)
+          bazel build "${kernel_args[@]}" //:inputs_only_apk //:inputs_overlay_apk //:app_core_jit_kernel_neutral_android
+          for apk in inputs_only_apk inputs_overlay_apk; do
+            python3 ../../tools/ci/test_apk_kernel_check.py --hand-wired \
+              --bazel-arg=-c --bazel-arg=fastbuild \
+              --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
+              --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+              --bazel-arg=--repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+              --bazel-arg=--android_platforms=@rules_android//:arm64-v8a \
+              --app-core //:app_core --app-apk "//:$apk" --test "//:$apk=//:app_core_jit_kernel_neutral_android"
+          done
+          python3 ../../tools/ci/plugin_graph_guard.py --selftest
+          python3 ../../tools/ci/plugin_graph_guard.py
+          python3 ../../tools/ci/plugin_deps_rejection.py
+          python3 ../../tools/ci/plugin_error_prone_probe.py
+          python3 ../../tools/ci/plugin_error_prone_probe.py --selftest
+          python3 ../../tools/ci/plugin_dependencies_probe.py
+          python3 ../../tools/ci/plugin_dependencies_probe.py --selftest
+          python3 ../../tools/ci/core_target_os_rejection.py
+          python3 ../../tools/ci/native_hook_env_analysis.py
+          python3 ../../tools/ci/maven_identity_check.py
+          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:consumer_rules_r8
+          python3 ../../tools/ci/consumer_rules_check.py
+
+      - name: Fat standalone native link fixture
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel test -c opt --@rules_flutter_core//flutter:mode=release \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
+          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:debug_packaging_test
+
+      - name: Standalone hooks action graph guards
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --selftest
+          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 --fixture-compiles "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
+
+      - name: Plugin hub guard against private loads
+        continue-on-error: true
+        run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
+
+      - name: Example plugin hub public-load guard
+        continue-on-error: true
+        working-directory: examples/pub_plugins
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src
+
+      - name: Consumer plugin hubs public-load guard
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src @composed_plugins//:generated_plugin_registrant_src @composed_override_plugins//:generated_plugin_registrant_src
+
+      - name: Consumer hand-wired app mode and DEX checks
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          apk="bazel-bin/hand_wired_app/hand_wired_app_unsigned.apk"
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
+          python3 ../../tools/ci/hand_wired_dex_check.py debug "$apk"
+          bazel build -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
+          python3 ../../tools/ci/hand_wired_dex_check.py release "$apk"
+
+      - name: Consumer mixed-platform debug and Android asset selection
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:fake_app //mixed_platform:fake_debug_app //mixed_platform:android_app_mixed_debug //mixed_platform:android_app
+          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:android_run_value //mixed_platform:fake_run_value //mixed_platform:fake_core_without_run
+          if bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_core_without_run_target >"$RUNNER_TEMP/missing-run-info.log" 2>&1; then
+            cat "$RUNNER_TEMP/missing-run-info.log"
+            exit 1
+          fi
+          grep -F 'does not provide core run information' "$RUNNER_TEMP/missing-run-info.log"
+          mkdir -p mixed_platform/.dart_tool
+          output="$RUNNER_TEMP/fake-preflight.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[]}' > mixed_platform/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"mixed_platform","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > mixed_platform/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"roots":["mixed_platform"],"packages":[]}' > mixed_platform/.dart_tool/package_graph.json
+          output="$RUNNER_TEMP/fake-run.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
+          files() { bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} "$1" --output=files 2>/dev/null; }
+          root="$base/rules_flutter_run/mixed_platform/fake_run"
+          overlay="$root/mixed_platform"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-scheme=org-dartlang-root --filesystem-root=$root " | grep -F -- '--debug'
+          grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=fake-value'
+          test "$root/$(files //mixed_platform:lib/run_entry.dart)" -ef mixed_platform/lib/run_entry.dart
+          test -L "$overlay/lib/run_generated.dart"
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- --help >"$output" 2>&1 || { cat "$output"; exit 1; }
+          grep -F 'Run your Flutter app on an attached device.' "$output"
+          if grep -F 'Available commands:' "$output"; then exit 1; fi
+          mkdir "$root.lock"
+          printf '%s\n' 99999999 > "$root.lock/pid"
+          mkdir "$root.lock.takeover"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run target is already running or has a stale takeover mutex: $root.lock.takeover" "$output"
+          test "$(cat "$root.lock/pid")" = 99999999
+          rmdir "$root.lock.takeover"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test ! -e "$root.lock"
+          if bazel run --nolegacy_external_runfiles -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_missing_core_run >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'fake_missing_core' "$output" | grep -F '<app>_deployable'
+          collision=mixed_platform/lib/run_generated.dart
+          test ! -e "$collision"
+          trap 'rm -f "$collision"' EXIT
+          printf '%s\n' 'const runGenerated = "collision";' > "$collision"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'Generated file collides with source: lib/run_generated.dart' "$output"
+          rm "$collision"
+          trap - EXIT
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run //mixed_platform:fake_unknown_run
+          python3 ../../tools/ci/watch_protocol_test.py
+          mkdir -p pub_workspace/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["workspace_app"],"packages":[]}' > pub_workspace/.dart_tool/package_graph.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          root="$base/rules_flutter_run/mixed_platform/fake_workspace_run"
+          grep -F "Flutter run: cwd=$root/pub_workspace/app " "$output" | grep -F -- "--filesystem-root=$root " | grep -F -- '--debug'
+          test "$root/$(files //pub_workspace/app:lib/main.dart)" -ef pub_workspace/app/lib/main.dart
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_workspace_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          mkdir -p external_app/app/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"external_app","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > external_app/app/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["external_app"],"packages":[]}' > external_app/app/.dart_tool/package_graph.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_external_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          root="$base/rules_flutter_run/mixed_platform/fake_external_run"
+          entry="$(files '@external_app//app:lib/alternate$release.dart')"
+          overlay="$root/${entry%/lib/*}"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-root=$root "
+          grep -F -- '--dart-define=RUN_VALUE=neutral' "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
+          test "$root/$entry" -ef 'external_app/app/lib/alternate$release.dart'
+
+      # Composed app: the APK check fails the build on a planted mismatch.
+      - name: Consumer composed app release APK check
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          python3 ../../tools/ci/composed_build.py release "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_release.log
+
+      - name: Consumer composed app debug APK check
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          python3 ../../tools/ci/composed_build.py debug "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_debug.log
+
+      # Capture both modes' action graphs, compare SDK-derived strip inputs and
+      # AAR payloads, and require each ABI's missing AAR library to fail.
+      - name: Consumer composed app direct-route graph and AAR guard
+        continue-on-error: true
+        run: python3 tools/ci/composed_route_guard.py "$RUNNER_TEMP"
+
+      - name: Compare the consumer lock
+        if: always()
+        run: python3 tools/ci/lock_experiment.py compare
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: lock-c
+          path: tests/consumer/MODULE.bazel.lock
+
+  lock_b_with_a:
+    name: lock_b_with_a
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: lock_a
+    env:
+      BAZEL_LOCKFILE_MODE: error
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
+          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
+          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
+          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Measurement flags
+        run: |
+          echo "build --jobs=32" >> "$HOME/.bazelrc"
+          :
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: lock-a
+          path: tests/consumer
+
+      - name: Install Android SDK platforms for consumer tests
+        run: |
+          set -euo pipefail
+          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
+
+      - name: Fat standalone native link fixture
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel test -c opt --@rules_flutter_core//flutter:mode=release \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
+          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
+            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
+            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
+            //standalone_link:debug_packaging_test
+
+      - name: Standalone hooks action graph guards
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --selftest
+          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 --fixture-compiles "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
+          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
+
+      - name: Plugin hub guard against private loads
+        continue-on-error: true
+        run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
+
+      - name: Example plugin hub public-load guard
+        continue-on-error: true
+        working-directory: examples/pub_plugins
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src
+
+      - name: Consumer plugin hubs public-load guard
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src @composed_plugins//:generated_plugin_registrant_src @composed_override_plugins//:generated_plugin_registrant_src
+
+      - name: Consumer hand-wired app mode and DEX checks
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          apk="bazel-bin/hand_wired_app/hand_wired_app_unsigned.apk"
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
+          python3 ../../tools/ci/hand_wired_dex_check.py debug "$apk"
+          bazel build -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
+          python3 ../../tools/ci/hand_wired_dex_check.py release "$apk"
+
+      - name: Consumer mixed-platform debug and Android asset selection
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -euo pipefail
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:fake_app //mixed_platform:fake_debug_app //mixed_platform:android_app_mixed_debug //mixed_platform:android_app
+          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:android_run_value //mixed_platform:fake_run_value //mixed_platform:fake_core_without_run
+          if bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_core_without_run_target >"$RUNNER_TEMP/missing-run-info.log" 2>&1; then
+            cat "$RUNNER_TEMP/missing-run-info.log"
+            exit 1
+          fi
+          grep -F 'does not provide core run information' "$RUNNER_TEMP/missing-run-info.log"
+          mkdir -p mixed_platform/.dart_tool
+          output="$RUNNER_TEMP/fake-preflight.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[]}' > mixed_platform/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"mixed_platform","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > mixed_platform/.dart_tool/package_config.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
+          printf '%s\n' '{"roots":["mixed_platform"],"packages":[]}' > mixed_platform/.dart_tool/package_graph.json
+          output="$RUNNER_TEMP/fake-run.log"
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
+          files() { bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} "$1" --output=files 2>/dev/null; }
+          root="$base/rules_flutter_run/mixed_platform/fake_run"
+          overlay="$root/mixed_platform"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-scheme=org-dartlang-root --filesystem-root=$root " | grep -F -- '--debug'
+          grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=fake-value'
+          test "$root/$(files //mixed_platform:lib/run_entry.dart)" -ef mixed_platform/lib/run_entry.dart
+          test -L "$overlay/lib/run_generated.dart"
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- --help >"$output" 2>&1 || { cat "$output"; exit 1; }
+          grep -F 'Run your Flutter app on an attached device.' "$output"
+          if grep -F 'Available commands:' "$output"; then exit 1; fi
+          mkdir "$root.lock"
+          printf '%s\n' 99999999 > "$root.lock/pid"
+          mkdir "$root.lock.takeover"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run target is already running or has a stale takeover mutex: $root.lock.takeover" "$output"
+          test "$(cat "$root.lock/pid")" = 99999999
+          rmdir "$root.lock.takeover"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test ! -e "$root.lock"
+          if bazel run --nolegacy_external_runfiles -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F "Flutter run overlay: $overlay" "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_missing_core_run >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'fake_missing_core' "$output" | grep -F '<app>_deployable'
+          collision=mixed_platform/lib/run_generated.dart
+          test ! -e "$collision"
+          trap 'rm -f "$collision"' EXIT
+          printf '%s\n' 'const runGenerated = "collision";' > "$collision"
+          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          grep -F 'Generated file collides with source: lib/run_generated.dart' "$output"
+          rm "$collision"
+          trap - EXIT
+          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run //mixed_platform:fake_unknown_run
+          python3 ../../tools/ci/watch_protocol_test.py
+          mkdir -p pub_workspace/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["workspace_app"],"packages":[]}' > pub_workspace/.dart_tool/package_graph.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          root="$base/rules_flutter_run/mixed_platform/fake_workspace_run"
+          grep -F "Flutter run: cwd=$root/pub_workspace/app " "$output" | grep -F -- "--filesystem-root=$root " | grep -F -- '--debug'
+          test "$root/$(files //pub_workspace/app:lib/main.dart)" -ef pub_workspace/app/lib/main.dart
+          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_workspace_deployable.fake"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          mkdir -p external_app/app/.dart_tool
+          printf '%s\n' '{"configVersion":2,"packages":[{"name":"external_app","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > external_app/app/.dart_tool/package_config.json
+          printf '%s\n' '{"roots":["external_app"],"packages":[]}' > external_app/app/.dart_tool/package_graph.json
+          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_external_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
+            cat "$output"
+            exit 1
+          fi
+          root="$base/rules_flutter_run/mixed_platform/fake_external_run"
+          entry="$(files '@external_app//app:lib/alternate$release.dart')"
+          overlay="$root/${entry%/lib/*}"
+          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-root=$root "
+          grep -F -- '--dart-define=RUN_VALUE=neutral' "$output"
+          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
+          test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
+          test "$root/$entry" -ef 'external_app/app/lib/alternate$release.dart'
+
+      # Composed app: the APK check fails the build on a planted mismatch.
+      - name: Consumer composed app release APK check
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          python3 ../../tools/ci/composed_build.py release "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_release.log
+
+      - name: Consumer composed app debug APK check
+        continue-on-error: true
+        working-directory: tests/consumer
+        run: |
+          set -o pipefail
+          python3 ../../tools/ci/composed_build.py debug "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_debug.log
+
+      # Capture both modes' action graphs, compare SDK-derived strip inputs and
+      # AAR payloads, and require each ABI's missing AAR library to fail.
+      - name: Consumer composed app direct-route graph and AAR guard
+        continue-on-error: true
+        run: python3 tools/ci/composed_route_guard.py "$RUNNER_TEMP"
+
+      - name: Compare the consumer lock
+        if: always()
+        run: python3 tools/ci/lock_experiment.py compare
+
+  android:
+    name: android  jobs=${{ matrix.jobs }} hits=${{ matrix.hits }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        jobs: [auto, 32]
+        hits: [accepted, refused]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
+          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
+          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
+          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Measurement flags
+        run: |
+          echo "build --jobs=${{ matrix.jobs }}" >> "$HOME/.bazelrc"
+          if [ '${{ matrix.hits }}' = refused ]; then echo 'build --noremote_accept_cached' >> "$HOME/.bazelrc"; fi
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
 
       - name: bazel test //...
-        working-directory: rules_flutter_core
+        working-directory: rules_flutter_android
         run: |
           set -o pipefail
-          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel test //... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} 2>&1 | tee ../bazel_test_core.log
+          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel test //... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} 2>&1 | tee ../bazel_test_android.log
 
-      - name: Writable SDK cache opt-outs
-        run: python3 tools/ci/writable_cache_test.py
+      - name: Registrant parity tests in debug mode
+        working-directory: rules_flutter_android
+        run: bazel test --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //tests/registrant_parity:all
 
-      - name: Dart code generation through the SDK wrapper
-        working-directory: rules_flutter_core/tests/developer_tools/build_runner_fixture
+      - name: Report cache statistics
+        if: always()
+        run: python3 tools/ci/cache_stats.py bazel_test_android.log
+
+      - name: Memory summary
+        if: always()
+        run: awk 'NR==1{m=$1} $1<m{m=$1} $2>s{s=$2} $3>w{w=$3} END{print "MEM min_available_mb", int(m/1024), "max_swap_mb", int(s/1024), "max_workers", w, "samples", NR}' "$RUNNER_TEMP/mem.txt"
+
+  example:
+    name: example ${{ matrix.example.name }} jobs=${{ matrix.jobs }} hits=${{ matrix.hits }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        jobs: [auto, 32]
+        hits: [accepted, refused]
+        example:
+          - {name: demo_app, directory: examples/demo_app, description: demo app}
+          - {name: demo_app_debug, directory: examples/demo_app, description: demo app debug, mode: debug}
+          - {name: pub_plugins, directory: examples/pub_plugins, description: pub plugins}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ matrix.os == 'macos-15' && env.BAZELISK_SHA256_DARWIN_ARM64 || env.BAZELISK_SHA256_LINUX_AMD64 }}
+          # demo_app and pub_plugins share the module's remote cache (write
+          # on pull_request).
+          cache-mode: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && env.BAZEL_CACHE_MODE || '' }}
+          cache-host: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && secrets.BAZEL_CACHE_HOST || '' }}
+          cache-project-id: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && secrets.BAZEL_CACHE_PROJECT_ID || '' }}
+          cache-token: ${{ (matrix.example.directory == 'examples/demo_app' || matrix.example.name == 'pub_plugins') && secrets.BAZEL_CACHE_TOKEN_RW || '' }}
+
+      - name: Measurement flags
         run: |
-          set -euo pipefail
-          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- pub get
-          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel run --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //flutter:dart -- run build_runner build
-          git diff --exit-code -- pubspec.lock lib/model.g.dart
-      # The core output base is not read by later steps; release it before the consumer builds.
-      - name: Release core output base
-        working-directory: rules_flutter_core
+          echo "build --jobs=${{ matrix.jobs }}" >> "$HOME/.bazelrc"
+          if [ '${{ matrix.hits }}' = refused ]; then echo 'build --noremote_accept_cached' >> "$HOME/.bazelrc"; fi
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
+
+      - name: APK inventory rejects an unlisted app
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
+        run: python3 tools/ci/apk_inventory_probe.py --golden tools/ci/example_hashes_linux.txt
+
+      - name: Check standalone recipe version rejection
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
+        working-directory: examples/demo_app
+        run: python3 ../../tools/ci/standalone_asset_rejections.py --version-only --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
+
+      # Runs before the example's first build: cached outputs have no worker spawns to check.
+      - name: Test kernel invariants
+        working-directory: ${{ matrix.example.directory }}
+        run: |
+          ../../tools/ci/test_kernel_invariants.sh ${{ matrix.example.mode == 'debug' && '-c fastbuild --@rules_flutter_core//flutter:mode=debug' || '-c opt' }}
+
+      # Kernel checks need worker spawns; the ABI sequence needs fresh production outputs.
+      - name: Reset measured ABI sequence
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
+        working-directory: ${{ matrix.example.directory }}
         run: bazel clean --expunge
 
-      - name: Validate Pub lock cases
-        run: python3 tools/ci/pub_lock_case_matrix.py --bazel bazel --log-dir "$RUNNER_TEMP/pub-lock-matrix"
-      - name: Dynamic namespace rejection
-        working-directory: tests/namespace_dynamic
-        run: |
-          set -euo pipefail
-          output="$RUNNER_TEMP/dynamic_namespace.log"
-          if bazel build --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //:dynamic_namespace_failure 2>&1 | tee "$output"; then
-            echo "dynamic namespace build unexpectedly succeeded" >&2
-            exit 1
-          fi
-          for expected in \
-            "Unsupported namespace expression" \
-            "android/build.gradle" \
-            '"com.example." + project.name'; do
-            if ! grep -Fq "$expected" "$output"; then
-              echo "dynamic namespace output lacked: $expected" >&2
-              exit 1
-            fi
-          done
-      - name: BuildConfig validation rejection
-        working-directory: tests/consumer
-        run: python3 build_config_probe.py
-      - name: Core Consumer isolation
-        working-directory: tests/core_consumer
-        run: |
-          set -euo pipefail
-          core_output_base="$(mktemp -d)"
-          trap 'chmod -R u+w "$core_output_base" 2>/dev/null; rm -rf "$core_output_base"' EXIT
-          env -u ANDROID_HOME -u ANDROID_NDK_HOME \
-            python3 ../../tools/ci/android_toolchain_probe.py \
-            --scenario core-isolation --output-base "$core_output_base"
-
-      - name: Consumer missing-NDK scenario
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          missing_output_base="$(mktemp -d)"
-          trap 'chmod -R u+w "$missing_output_base" 2>/dev/null; rm -rf "$missing_output_base"' EXIT
-          python3 ../../tools/ci/android_toolchain_probe.py \
-            --scenario missing-ndk --output-base "$missing_output_base"
-
-  consumer_all:
-    name: consumer_all cache=${{ matrix.cache }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        cache: [full, none]
-    steps:
-      - run: |
-          nproc
-          free -g
-          printf 'build --jobs=32\n%s\n' "${{ matrix.cache == 'none' && 'build --noremote_accept_cached' || '' }}" >> "$HOME/.bazelrc"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/flutter-bazel
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
-          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
-          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
-          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
-          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
-
-      - name: Install Android SDK platforms for consumer tests
-        run: |
-          set -euo pipefail
-          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
-
-      - name: Per-plugin Android SDK fixture
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --@androidsdk//:api_level=37.0 --android_platforms=@rules_android//:arm64-v8a)
-          bazel build "${flags[@]}" //compile_sdk:app //compile_sdk:recipe_app //compile_sdk:testonly_library
-          python3 ../../tools/ci/compile_sdk_graph_guard.py --selftest --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
-          python3 ../../tools/ci/compile_sdk_graph_guard.py --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
-          if bazel build "${flags[@]}" //compile_sdk:unmodified_app > "$RUNNER_TEMP/compile-sdk-rejection.log" 2>&1; then
-            echo "Expected plugin compilation without the SDK override to fail" >&2
-            exit 1
-          fi
-          grep -F 'only safe' "$RUNNER_TEMP/compile-sdk-rejection.log"
-
-      - name: Consumer API test
-        working-directory: tests/consumer
+      # Query declared targets first so stale or omitted configured labels fail.
+      # Raw APK and canonical entry hashes distinguish content from ZIP-layout
+      # changes. gen_snapshot, the NDK's per-host clang, and the gzip encoder
+      # are not byte-reproducible across host platforms, so each OS gates
+      # against its own recorded table.
+      - name: APK hash gate
         run: |
           set -o pipefail
-          bazel build --nobuild -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:analysis_only 2>&1 | tee ../../bazel_consumer_analysis_only.log
-          bazel build --nobuild --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_api.log
+          python3 tools/ci/example_hashes.py --check --only ${{ matrix.example.name }} \
+            --golden tools/ci/example_hashes_${{ matrix.os == 'ubuntu-latest' && 'linux' || 'macos' }}.txt \
+            2>&1 | tee bazel_example_hash_${{ matrix.example.name }}.log
 
-      - name: Consumer pub workspace checks
-        working-directory: tests/consumer
+      - name: Standalone demo hooks graph guard
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app'
+        working-directory: examples/demo_app
         run: |
           set -euo pipefail
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package
-          bazel test -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package_test
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/app:core //pub_workspace/app2:core
-
-      - name: Consumer host wildcard analysis
-        working-directory: tests/consumer
-        run: |
-          set -o pipefail
-          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_debug.log
-          bazel build --nobuild -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_release.log
-
-      - name: Consumer Android toolchain inventory
-        working-directory: tests/consumer
-        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario inventory
-
-      - name: Consumer NDK compile probe
-        working-directory: tests/consumer
-        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario compile-probe
-
-      - name: Lock portability gate
-        run: |
-          python3 tools/ci/android_toolchain_probe.py --scenario lock-portability
-
-      - name: Consumer behaviour checks
-        working-directory: tests/consumer
-        run: |
-          set -o pipefail
-          bazel test --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_test.log
-          kernel_args=(-c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a)
-          bazel build "${kernel_args[@]}" //:inputs_only_apk //:inputs_overlay_apk //:app_core_jit_kernel_neutral_android
-          for apk in inputs_only_apk inputs_overlay_apk; do
-            python3 ../../tools/ci/test_apk_kernel_check.py --hand-wired \
-              --bazel-arg=-c --bazel-arg=fastbuild \
-              --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
-              --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
-              --bazel-arg=--repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
-              --bazel-arg=--android_platforms=@rules_android//:arm64-v8a \
-              --app-core //:app_core --app-apk "//:$apk" --test "//:$apk=//:app_core_jit_kernel_neutral_android"
-          done
-          python3 ../../tools/ci/plugin_graph_guard.py --selftest
-          python3 ../../tools/ci/plugin_graph_guard.py
-          python3 ../../tools/ci/plugin_deps_rejection.py
-          python3 ../../tools/ci/plugin_error_prone_probe.py
-          python3 ../../tools/ci/plugin_error_prone_probe.py --selftest
-          python3 ../../tools/ci/plugin_dependencies_probe.py
-          python3 ../../tools/ci/plugin_dependencies_probe.py --selftest
-          python3 ../../tools/ci/core_target_os_rejection.py
-          python3 ../../tools/ci/native_hook_env_analysis.py
-          python3 ../../tools/ci/maven_identity_check.py
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:consumer_rules_r8
-          python3 ../../tools/ci/consumer_rules_check.py
-
-      - name: Fat standalone native link fixture
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel test -c opt --@rules_flutter_core//flutter:mode=release \
+          python3 ../../tools/ci/standalone_hook_graph_guard.py \
+            --target //android/app:demo_app --count 1 --manifest-only \
             --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
-            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
             --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
-            //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
-          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
-            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
-            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
-            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
-            //standalone_link:debug_packaging_test
+            -c opt --@rules_flutter_core//flutter:mode=release
 
-      - name: Standalone hooks action graph guards
-        working-directory: tests/consumer
+      - name: Android signing command guard
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app_debug'
+        working-directory: examples/demo_app
         run: |
           set -euo pipefail
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --selftest
-          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 --fixture-compiles "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
-      - name: Plugin hub guard against private loads
-        run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
+          python3 ../../tools/ci/android_signing_guard.py --target //android/app:demo_app --binary-target //android/app:demo_app_binary \
+            --bazel-arg=-c --bazel-arg=fastbuild \
+            --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
+            --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }}
 
-      - name: Example plugin hub public-load guard
-        working-directory: examples/pub_plugins
-        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src
-
-      - name: Consumer plugin hubs public-load guard
-        working-directory: tests/consumer
-        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src @composed_plugins//:generated_plugin_registrant_src @composed_override_plugins//:generated_plugin_registrant_src
-
-      - name: Consumer hand-wired app mode and DEX checks
-        working-directory: tests/consumer
+      - name: Build and check debug test APKs
+        if: matrix.example.name == 'no_plugins' || matrix.example.name == 'pub_plugins'
+        working-directory: ${{ matrix.example.directory }}
         run: |
           set -euo pipefail
-          apk="bazel-bin/hand_wired_app/hand_wired_app_unsigned.apk"
-          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
-          python3 ../../tools/ci/hand_wired_dex_check.py debug "$apk"
-          bazel build -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
-          python3 ../../tools/ci/hand_wired_dex_check.py release "$apk"
+          common=(-c fastbuild --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --@rules_flutter_core//flutter:mode=debug --remote_download_outputs=all)
+          if [[ "${{ matrix.example.name }}" == no_plugins ]]; then
+            tests=(//android/app:no_plugins_smoke //android/app:no_plugins_prebuilt //android/app:no_plugins_suffix //android/app:no_plugins_flutter_activity)
+            checks=(//android/app:no_plugins_smoke_check_test //android/app:no_plugins_prebuilt_check_test //android/app:no_plugins_suffix_check_test //android/app:no_plugins_flutter_activity_check_test)
+            runners=(//android/app:no_plugins_integration_pass_test //android/app:no_plugins_integration_fail_test //android/app:no_plugins_integration_lifecycle_test //android/app:no_plugins_integration_timeout_test //android/app:no_plugins_integration_crash_test //android/app:no_plugins_integration_deadline_test)
+            bazel build "${common[@]}" //android/app:no_plugins "${tests[@]}" "${checks[@]}" "${runners[@]}" \
+              //android/app:no_plugins_smoke_core_kernel_neutral_android \
+              //integration_test:prebuilt_core_kernel_neutral_android \
+              //android/app:no_plugins_suffix_core_kernel_neutral_android \
+              //android/app:no_plugins_flutter_activity_core_kernel_neutral_android
+            python3 ../../tools/ci/test_apk_kernel_check.py --bazel-arg=-c --bazel-arg=fastbuild --bazel-arg=--@rules_flutter_core//flutter:mode=debug --app-core //:core --app-apk //android/app:no_plugins \
+              --test //android/app:no_plugins_smoke=//android/app:no_plugins_smoke_core_kernel_neutral_android \
+              --test //android/app:no_plugins_prebuilt=//integration_test:prebuilt_core_kernel_neutral_android \
+              --test //android/app:no_plugins_suffix=//android/app:no_plugins_suffix_core_kernel_neutral_android \
+              --test //android/app:no_plugins_flutter_activity=//android/app:no_plugins_flutter_activity_core_kernel_neutral_android
+          else
+            bazel build "${common[@]}" //android/app:pub_plugins //android/app:pub_plugins_smoke //android/app:pub_plugins_smoke_check_test //android/app:pub_plugins_smoke_integration_test \
+              //android/app:permissions //android/app:permissions_permissions_granted_test //android/app:permissions_permissions_ungranted_test \
+              //android/app:pub_plugins_smoke_core_kernel_neutral_android
+            python3 ../../tools/ci/test_apk_kernel_check.py --bazel-arg=-c --bazel-arg=fastbuild --bazel-arg=--@rules_flutter_core//flutter:mode=debug --app-core //:app --app-apk //android/app:pub_plugins \
+              --test //android/app:pub_plugins_smoke=//android/app:pub_plugins_smoke_core_kernel_neutral_android
+          fi
 
-      - name: Consumer mixed-platform debug and Android asset selection
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:fake_app //mixed_platform:fake_debug_app //mixed_platform:android_app_mixed_debug //mixed_platform:android_app
-          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:android_run_value //mixed_platform:fake_run_value //mixed_platform:fake_core_without_run
-          if bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_core_without_run_target >"$RUNNER_TEMP/missing-run-info.log" 2>&1; then
-            cat "$RUNNER_TEMP/missing-run-info.log"
-            exit 1
-          fi
-          grep -F 'does not provide core run information' "$RUNNER_TEMP/missing-run-info.log"
-          mkdir -p mixed_platform/.dart_tool
-          output="$RUNNER_TEMP/fake-preflight.log"
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
-          printf '%s\n' '{"configVersion":2,"packages":[]}' > mixed_platform/.dart_tool/package_config.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
-          printf '%s\n' '{"configVersion":2,"packages":[{"name":"mixed_platform","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > mixed_platform/.dart_tool/package_config.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
-          printf '%s\n' '{"roots":["mixed_platform"],"packages":[]}' > mixed_platform/.dart_tool/package_graph.json
-          output="$RUNNER_TEMP/fake-run.log"
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
-          files() { bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} "$1" --output=files 2>/dev/null; }
-          root="$base/rules_flutter_run/mixed_platform/fake_run"
-          overlay="$root/mixed_platform"
-          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-scheme=org-dartlang-root --filesystem-root=$root " | grep -F -- '--debug'
-          grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=fake-value'
-          test "$root/$(files //mixed_platform:lib/run_entry.dart)" -ef mixed_platform/lib/run_entry.dart
-          test -L "$overlay/lib/run_generated.dart"
-          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- --help >"$output" 2>&1 || { cat "$output"; exit 1; }
-          grep -F 'Run your Flutter app on an attached device.' "$output"
-          if grep -F 'Available commands:' "$output"; then exit 1; fi
-          mkdir "$root.lock"
-          printf '%s\n' 99999999 > "$root.lock/pid"
-          mkdir "$root.lock.takeover"
-          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F "Flutter run target is already running or has a stale takeover mutex: $root.lock.takeover" "$output"
-          test "$(cat "$root.lock/pid")" = 99999999
-          rmdir "$root.lock.takeover"
-          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F "Flutter run overlay: $overlay" "$output"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          test ! -e "$root.lock"
-          if bazel run --nolegacy_external_runfiles -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F "Flutter run overlay: $overlay" "$output"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_missing_core_run >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'fake_missing_core' "$output" | grep -F '<app>_deployable'
-          collision=mixed_platform/lib/run_generated.dart
-          test ! -e "$collision"
-          trap 'rm -f "$collision"' EXIT
-          printf '%s\n' 'const runGenerated = "collision";' > "$collision"
-          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'Generated file collides with source: lib/run_generated.dart' "$output"
-          rm "$collision"
-          trap - EXIT
-          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run //mixed_platform:fake_unknown_run
-          python3 ../../tools/ci/watch_protocol_test.py
-          mkdir -p pub_workspace/.dart_tool
-          printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
-          printf '%s\n' '{"roots":["workspace_app"],"packages":[]}' > pub_workspace/.dart_tool/package_graph.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          root="$base/rules_flutter_run/mixed_platform/fake_workspace_run"
-          grep -F "Flutter run: cwd=$root/pub_workspace/app " "$output" | grep -F -- "--filesystem-root=$root " | grep -F -- '--debug'
-          test "$root/$(files //pub_workspace/app:lib/main.dart)" -ef pub_workspace/app/lib/main.dart
-          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_workspace_deployable.fake"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          mkdir -p external_app/app/.dart_tool
-          printf '%s\n' '{"configVersion":2,"packages":[{"name":"external_app","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > external_app/app/.dart_tool/package_config.json
-          printf '%s\n' '{"roots":["external_app"],"packages":[]}' > external_app/app/.dart_tool/package_graph.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_external_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          root="$base/rules_flutter_run/mixed_platform/fake_external_run"
-          entry="$(files '@external_app//app:lib/alternate$release.dart')"
-          overlay="$root/${entry%/lib/*}"
-          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-root=$root "
-          grep -F -- '--dart-define=RUN_VALUE=neutral' "$output"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
-          test "$root/$entry" -ef 'external_app/app/lib/alternate$release.dart'
-      # Composed app: the APK check fails the build on a planted mismatch.
-      - name: Consumer composed app release APK check
-        working-directory: tests/consumer
+      # Collect APK execution evidence before test targets populate their outputs.
+      - name: bazel test //...
+        if: ${{ !cancelled() }}
+        working-directory: ${{ matrix.example.directory }}
         run: |
           set -o pipefail
-          python3 ../../tools/ci/composed_build.py release "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_release.log
+          bazel test --build_tests_only //... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} ${{ matrix.example.mode == 'debug' && '-c fastbuild --@rules_flutter_core//flutter:mode=debug' || '-c opt' }} 2>&1 | tee ../../bazel_example_test_${{ matrix.example.name }}.log
+          if [[ "${{ matrix.example.directory }}" != "examples/local_plugin" ]]; then
+            bazel build //:run_android --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} ${{ matrix.example.mode == 'debug' && '-c fastbuild --@rules_flutter_core//flutter:mode=debug' || '-c opt' }}
+          fi
 
-      - name: Consumer composed app debug APK check
-        working-directory: tests/consumer
+      # Host tests must not reach the Android SDK or NDK through any action input or environment.
+      - name: Host test closure has no Android SDK or NDK
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && matrix.example.name == 'demo_app' }}
+        working-directory: ${{ matrix.example.directory }}
+        run: |
+          python3 ../../tools/ci/host_test_closure.py \
+            --lockfile-mode "${{ env.BAZEL_LOCKFILE_MODE }}" \
+            "$RUNNER_TEMP/host_test_aquery.json"
+
+      # The update target is manual, so bazel test never builds it. Building it
+      # keeps its launcher compiling without writing goldens.
+      - name: bazel build golden update target
+        if: ${{ !cancelled() && matrix.example.directory == 'examples/demo_app' }}
+        working-directory: ${{ matrix.example.directory }}
         run: |
           set -o pipefail
-          python3 ../../tools/ci/composed_build.py debug "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_debug.log
+          bazel build //:test/golden_test_update_goldens --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} ${{ matrix.example.mode == 'debug' && '-c fastbuild --@rules_flutter_core//flutter:mode=debug' || '-c opt' }} 2>&1 | tee ../../bazel_example_golden_${{ matrix.example.name }}.log
 
-      # Capture both modes' action graphs, compare SDK-derived strip inputs and
-      # AAR payloads, and require each ABI's missing AAR library to fail.
-      - name: Consumer composed app direct-route graph and AAR guard
-        run: python3 tools/ci/composed_route_guard.py "$RUNNER_TEMP"
-
-      - name: Upload composed direct-route graphs
+      - name: Report cache statistics
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: composed-direct-route-evidence-consumer_all-${{ matrix.cache }}
-          path: |
-            ${{ runner.temp }}/composed-*-aquery.json
-            ${{ runner.temp }}/direct-*.apk
-            ${{ runner.temp }}/composed-*.aar
-            ${{ runner.temp }}/aar_missing_native_*.log
-          if-no-files-found: warn
-
-  consumer_1:
-    name: consumer_1 cache=${{ matrix.cache }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        cache: [full, none]
-    steps:
-      - run: |
-          nproc
-          free -g
-          printf 'build --jobs=32\n%s\n' "${{ matrix.cache == 'none' && 'build --noremote_accept_cached' || '' }}" >> "$HOME/.bazelrc"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/flutter-bazel
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
-          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
-          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
-          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
-          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
-
-      - name: Install Android SDK platforms for consumer tests
         run: |
-          set -euo pipefail
-          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
+          python3 tools/ci/cache_stats.py \
+            bazel_example_test_${{ matrix.example.name }}.log \
+            bazel_example_hash_${{ matrix.example.name }}.log
 
-      - name: Per-plugin Android SDK fixture
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --@androidsdk//:api_level=37.0 --android_platforms=@rules_android//:arm64-v8a)
-          bazel build "${flags[@]}" //compile_sdk:app //compile_sdk:recipe_app //compile_sdk:testonly_library
-          python3 ../../tools/ci/compile_sdk_graph_guard.py --selftest --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
-          python3 ../../tools/ci/compile_sdk_graph_guard.py --lockfile-mode=${{ env.BAZEL_LOCKFILE_MODE }}
-          if bazel build "${flags[@]}" //compile_sdk:unmodified_app > "$RUNNER_TEMP/compile-sdk-rejection.log" 2>&1; then
-            echo "Expected plugin compilation without the SDK override to fail" >&2
-            exit 1
-          fi
-          grep -F 'only safe' "$RUNNER_TEMP/compile-sdk-rejection.log"
-
-      - name: Consumer API test
-        working-directory: tests/consumer
-        run: |
-          set -o pipefail
-          bazel build --nobuild -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:analysis_only 2>&1 | tee ../../bazel_consumer_analysis_only.log
-          bazel build --nobuild --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_api.log
-
-      - name: Consumer pub workspace checks
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package
-          bazel test -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/member:package_test
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //pub_workspace/app:core //pub_workspace/app2:core
-
-      - name: Consumer host wildcard analysis
-        working-directory: tests/consumer
-        run: |
-          set -o pipefail
-          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_debug.log
-          bazel build --nobuild -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" //... 2>&1 | tee ../../bazel_consumer_host_release.log
-
-      - name: Consumer Android toolchain inventory
-        working-directory: tests/consumer
-        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario inventory
-
-      - name: Consumer NDK compile probe
-        working-directory: tests/consumer
-        run: python3 ../../tools/ci/android_toolchain_probe.py --scenario compile-probe
-
-      - name: Lock portability gate
-        run: |
-          python3 tools/ci/android_toolchain_probe.py --scenario lock-portability
-
-      - name: Consumer behaviour checks
-        working-directory: tests/consumer
-        run: |
-          set -o pipefail
-          bazel test --build_tests_only -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //... 2>&1 | tee ../../bazel_consumer_test.log
-          kernel_args=(-c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a)
-          bazel build "${kernel_args[@]}" //:inputs_only_apk //:inputs_overlay_apk //:app_core_jit_kernel_neutral_android
-          for apk in inputs_only_apk inputs_overlay_apk; do
-            python3 ../../tools/ci/test_apk_kernel_check.py --hand-wired \
-              --bazel-arg=-c --bazel-arg=fastbuild \
-              --bazel-arg=--@rules_flutter_core//flutter:mode=debug \
-              --bazel-arg=--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
-              --bazel-arg=--repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
-              --bazel-arg=--android_platforms=@rules_android//:arm64-v8a \
-              --app-core //:app_core --app-apk "//:$apk" --test "//:$apk=//:app_core_jit_kernel_neutral_android"
-          done
-          python3 ../../tools/ci/plugin_graph_guard.py --selftest
-          python3 ../../tools/ci/plugin_graph_guard.py
-          python3 ../../tools/ci/plugin_deps_rejection.py
-          python3 ../../tools/ci/plugin_error_prone_probe.py
-          python3 ../../tools/ci/plugin_error_prone_probe.py --selftest
-          python3 ../../tools/ci/plugin_dependencies_probe.py
-          python3 ../../tools/ci/plugin_dependencies_probe.py --selftest
-          python3 ../../tools/ci/core_target_os_rejection.py
-          python3 ../../tools/ci/native_hook_env_analysis.py
-          python3 ../../tools/ci/maven_identity_check.py
-          bazel build -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //:consumer_rules_r8
-          python3 ../../tools/ci/consumer_rules_check.py
-
-  consumer_2:
-    name: consumer_2 cache=${{ matrix.cache }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        cache: [full, none]
-    steps:
-      - run: |
-          nproc
-          free -g
-          printf 'build --jobs=32\n%s\n' "${{ matrix.cache == 'none' && 'build --noremote_accept_cached' || '' }}" >> "$HOME/.bazelrc"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/flutter-bazel
-        with:
-          bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
-          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
-          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
-          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
-          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
-
-      - name: Install Android SDK platforms for consumer tests
-        run: |
-          set -euo pipefail
-          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "platforms;android-37.0"
-
-      - name: Fat standalone native link fixture
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel test -c opt --@rules_flutter_core//flutter:mode=release \
-            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
-            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
-            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
-            //standalone_link:alpha_symbols_test //standalone_link_beta:beta_symbols_test
-          bazel test -c fastbuild --@rules_flutter_core//flutter:mode=debug \
-            --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} \
-            --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
-            --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a \
-            //standalone_link:debug_packaging_test
-
-      - name: Standalone hooks action graph guards
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --selftest
-          flags=(--lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a,@rules_android//:x86_64,@rules_android//:armeabi-v7a -c opt --@rules_flutter_core//flutter:mode=release)
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --count 1 --fixture-compiles "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link_beta:beta_apk --count 1 "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_link:apk --target //standalone_link_beta:beta_apk --count 2 "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_fake_assets_action --manifest-only --no-platform-terms "${flags[@]}"
-          python3 ../../tools/ci/standalone_hook_graph_guard.py --target //standalone_mixed:core_android_assets_action --count 0 "${flags[@]}"
-      - name: Plugin hub guard against private loads
-        run: python3 tools/ci/plugin_hub_boundary_guard.py --selftest
-
-      - name: Example plugin hub public-load guard
-        working-directory: examples/pub_plugins
-        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src
-
-      - name: Consumer plugin hubs public-load guard
-        working-directory: tests/consumer
-        run: python3 ../../tools/ci/plugin_hub_boundary_guard.py @flutter_plugins//:generated_plugin_registrant_src @composed_plugins//:generated_plugin_registrant_src @composed_override_plugins//:generated_plugin_registrant_src
-
-      - name: Consumer hand-wired app mode and DEX checks
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          apk="bazel-bin/hand_wired_app/hand_wired_app_unsigned.apk"
-          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
-          python3 ../../tools/ci/hand_wired_dex_check.py debug "$apk"
-          bazel build -c opt --@rules_flutter_core//flutter:mode=release --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //hand_wired_app:hand_wired_app
-          python3 ../../tools/ci/hand_wired_dex_check.py release "$apk"
-
-      - name: Consumer mixed-platform debug and Android asset selection
-        working-directory: tests/consumer
-        run: |
-          set -euo pipefail
-          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:fake_app //mixed_platform:fake_debug_app //mixed_platform:android_app_mixed_debug //mixed_platform:android_app
-          bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a //mixed_platform:android_run_value //mixed_platform:fake_run_value //mixed_platform:fake_core_without_run
-          if bazel build --nobuild -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_core_without_run_target >"$RUNNER_TEMP/missing-run-info.log" 2>&1; then
-            cat "$RUNNER_TEMP/missing-run-info.log"
-            exit 1
-          fi
-          grep -F 'does not provide core run information' "$RUNNER_TEMP/missing-run-info.log"
-          mkdir -p mixed_platform/.dart_tool
-          output="$RUNNER_TEMP/fake-preflight.log"
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
-          printf '%s\n' '{"configVersion":2,"packages":[]}' > mixed_platform/.dart_tool/package_config.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
-          printf '%s\n' '{"configVersion":2,"packages":[{"name":"mixed_platform","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > mixed_platform/.dart_tool/package_config.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'bazel run @rules_flutter_core//flutter -- pub get' "$output"
-          printf '%s\n' '{"roots":["mixed_platform"],"packages":[]}' > mixed_platform/.dart_tool/package_graph.json
-          output="$RUNNER_TEMP/fake-run.log"
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          base="$(bazel info output_base --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }})"
-          files() { bazel cquery -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} "$1" --output=files 2>/dev/null; }
-          root="$base/rules_flutter_run/mixed_platform/fake_run"
-          overlay="$root/mixed_platform"
-          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-scheme=org-dartlang-root --filesystem-root=$root " | grep -F -- '--debug'
-          grep -F -- '-t lib/run_entry.dart' "$output" | grep -F -- '--dart-define=RUN_VALUE=fake-value'
-          test "$root/$(files //mixed_platform:lib/run_entry.dart)" -ef mixed_platform/lib/run_entry.dart
-          test -L "$overlay/lib/run_generated.dart"
-          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_deployable.fake"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- --help >"$output" 2>&1 || { cat "$output"; exit 1; }
-          grep -F 'Run your Flutter app on an attached device.' "$output"
-          if grep -F 'Available commands:' "$output"; then exit 1; fi
-          mkdir "$root.lock"
-          printf '%s\n' 99999999 > "$root.lock/pid"
-          mkdir "$root.lock.takeover"
-          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F "Flutter run target is already running or has a stale takeover mutex: $root.lock.takeover" "$output"
-          test "$(cat "$root.lock/pid")" = 99999999
-          rmdir "$root.lock.takeover"
-          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F "Flutter run overlay: $overlay" "$output"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          test ! -e "$root.lock"
-          if bazel run --nolegacy_external_runfiles -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run -- -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F "Flutter run overlay: $overlay" "$output"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          if bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_missing_core_run >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'fake_missing_core' "$output" | grep -F '<app>_deployable'
-          collision=mixed_platform/lib/run_generated.dart
-          test ! -e "$collision"
-          trap 'rm -f "$collision"' EXIT
-          printf '%s\n' 'const runGenerated = "collision";' > "$collision"
-          if BUILD_WORKSPACE_DIRECTORY="$PWD" bazel-bin/mixed_platform/fake_run.sh -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          grep -F 'Generated file collides with source: lib/run_generated.dart' "$output"
-          rm "$collision"
-          trap - EXIT
-          bazel build -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_run //mixed_platform:fake_unknown_run
-          python3 ../../tools/ci/watch_protocol_test.py
-          mkdir -p pub_workspace/.dart_tool
-          printf '%s\n' '{"configVersion":2,"packages":[{"name":"workspace_app","rootUri":"../app/","packageUri":"lib/","languageVersion":"3.0"}]}' > pub_workspace/.dart_tool/package_config.json
-          printf '%s\n' '{"roots":["workspace_app"],"packages":[]}' > pub_workspace/.dart_tool/package_graph.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_workspace_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          root="$base/rules_flutter_run/mixed_platform/fake_workspace_run"
-          grep -F "Flutter run: cwd=$root/pub_workspace/app " "$output" | grep -F -- "--filesystem-root=$root " | grep -F -- '--debug'
-          test "$root/$(files //pub_workspace/app:lib/main.dart)" -ef pub_workspace/app/lib/main.dart
-          grep -F -- "--use-application-binary=" "$output" | grep -F "fake_workspace_deployable.fake"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          mkdir -p external_app/app/.dart_tool
-          printf '%s\n' '{"configVersion":2,"packages":[{"name":"external_app","rootUri":"../","packageUri":"lib/","languageVersion":"3.0"}]}' > external_app/app/.dart_tool/package_config.json
-          printf '%s\n' '{"roots":["external_app"],"packages":[]}' > external_app/app/.dart_tool/package_graph.json
-          if bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} //mixed_platform:fake_external_run -- -v -d rules-flutter-nonexistent-device >"$output" 2>&1; then
-            cat "$output"
-            exit 1
-          fi
-          root="$base/rules_flutter_run/mixed_platform/fake_external_run"
-          entry="$(files '@external_app//app:lib/alternate$release.dart')"
-          overlay="$root/${entry%/lib/*}"
-          grep -F "Flutter run: cwd=$overlay " "$output" | grep -F -- "--filesystem-root=$root "
-          grep -F -- '--dart-define=RUN_VALUE=neutral' "$output"
-          grep -F "No supported devices found with name or id matching 'rules-flutter-nonexistent-device'" "$output"
-          test "$(readlink "$overlay/lib")" = "$PWD/external_app/app/lib"
-          test "$root/$entry" -ef 'external_app/app/lib/alternate$release.dart'
-      # Composed app: the APK check fails the build on a planted mismatch.
-      - name: Consumer composed app release APK check
-        working-directory: tests/consumer
-        run: |
-          set -o pipefail
-          python3 ../../tools/ci/composed_build.py release "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_release.log
-
-      - name: Consumer composed app debug APK check
-        working-directory: tests/consumer
-        run: |
-          set -o pipefail
-          python3 ../../tools/ci/composed_build.py debug "$RUNNER_TEMP" 2>&1 | tee ../../bazel_composed_debug.log
-
-      # Capture both modes' action graphs, compare SDK-derived strip inputs and
-      # AAR payloads, and require each ABI's missing AAR library to fail.
-      - name: Consumer composed app direct-route graph and AAR guard
-        run: python3 tools/ci/composed_route_guard.py "$RUNNER_TEMP"
-
-      - name: Upload composed direct-route graphs
+      - name: Memory summary
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: composed-direct-route-evidence-consumer_2-${{ matrix.cache }}
-          path: |
-            ${{ runner.temp }}/composed-*-aquery.json
-            ${{ runner.temp }}/direct-*.apk
-            ${{ runner.temp }}/composed-*.aar
-            ${{ runner.temp }}/aar_missing_native_*.log
-          if-no-files-found: warn
+        run: awk 'NR==1{m=$1} $1<m{m=$1} $2>s{s=$2} $3>w{w=$3} END{print "MEM min_available_mb", int(m/1024), "max_swap_mb", int(s/1024), "max_workers", w, "samples", NR}' "$RUNNER_TEMP/mem.txt"
 
+  standalone_assets_parity:
+    name: standalone_assets_parity  jobs=${{ matrix.jobs }} hits=${{ matrix.hits }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        jobs: [auto, 32]
+        hits: [accepted, refused]
+        example: [pub_plugins]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ matrix.os == 'macos-15' && env.BAZELISK_SHA256_DARWIN_ARM64 || env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ matrix.example == 'pub_plugins' && env.BAZEL_CACHE_MODE || '' }}
+          cache-host: ${{ matrix.example == 'pub_plugins' && secrets.BAZEL_CACHE_HOST || '' }}
+          cache-project-id: ${{ matrix.example == 'pub_plugins' && secrets.BAZEL_CACHE_PROJECT_ID || '' }}
+          cache-token: ${{ matrix.example == 'pub_plugins' && secrets.BAZEL_CACHE_TOKEN_RW || '' }}
+
+      - name: Measurement flags
+        run: |
+          echo "build --jobs=${{ matrix.jobs }}" >> "$HOME/.bazelrc"
+          if [ '${{ matrix.hits }}' = refused ]; then echo 'build --noremote_accept_cached' >> "$HOME/.bazelrc"; fi
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
+
+      - name: Compare standalone asset trees
+        working-directory: examples/${{ matrix.example }}
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py //:tar_parity_assets ${{ matrix.example == 'no_plugins' && '//:core_android_assets_action' || '//:standalone_parity_assets' }} -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+
+      - name: Compare standalone asset trees (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py --absent-from //standalone_parity:standalone_assets --absent assets/ios.txt --absent shaders/ios.frag --require-in //standalone_parity:standalone_assets --require assets/android.txt --require shaders/app.frag --require shaders/retry.frag --require packages/shader_fixture/shaders/a.frag --require packages/shader_fixture/shaders/b.frag --require packages/material_ui/shaders/ink_sparkle.frag --require AssetManifest.bin //standalone_parity:core_android_assets_action //standalone_parity:standalone_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
+
+      - name: Compare standalone tester asset trees
+        if: matrix.example == 'pub_plugins'
+        working-directory: examples/pub_plugins
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py //:app_test_assets //:standalone_test_assets -- --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+
+      - name: Compare standalone tester asset trees (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_assets_parity.py --absent-from //standalone_parity:standalone_assets --absent assets/ios.txt --absent shaders/ios.frag --absent packages/dev_assets_pkg/assets/dev.txt --absent packages/dev_assets_pkg/fonts/dev_fixture.ttf --absent-license "Dev fixture license." --require-in //standalone_parity:standalone_test_assets --require assets/android.txt --require assets/ios.txt --require shaders/ios.frag --require shaders/app.frag --require shaders/retry.frag --require packages/shader_fixture/shaders/a.frag --require packages/shader_fixture/shaders/b.frag --require packages/material_ui/shaders/ink_sparkle.frag --require AssetManifest.bin --require packages/dev_assets_pkg/assets/dev.txt --require packages/dev_assets_pkg/fonts/dev_fixture.ttf --require-license "Dev fixture license." //standalone_parity:core_test_assets //standalone_parity:standalone_test_assets -- -c opt --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} --sandbox_default_allow_network=false
+
+      - name: Run eligibility rejection checks
+        working-directory: examples/${{ matrix.example }}
+        run: |
+          python3 ../../tools/ci/standalone_asset_rejections.py --bazel bazel --lockfile-mode "${{ env.BAZEL_LOCKFILE_MODE }}"
+
+      - name: Run eligibility rejection checks (consumer fixture)
+        if: matrix.example == 'no_plugins'
+        working-directory: tests/consumer
+        run: |
+          python3 ../../tools/ci/standalone_asset_rejections.py --bazel bazel --lockfile-mode "${{ env.BAZEL_LOCKFILE_MODE }}" -- -c opt --repo_env=ANDROID_NDK_HOME="$ANDROID_NDK_HOME" --android_platforms=@rules_android//:arm64-v8a
+
+  # Manual-only: builds and runs the pub_plugins integration tests on a
+  # KVM-accelerated emulator. Never runs on push or pull_request, so ordinary
+  # CI never needs a device.
+
+      - name: Memory summary
+        if: always()
+        run: awk 'NR==1{m=$1} $1<m{m=$1} $2>s{s=$2} $3>w{w=$3} END{print "MEM min_available_mb", int(m/1024), "max_swap_mb", int(s/1024), "max_workers", w, "samples", NR}' "$RUNNER_TEMP/mem.txt"
+
+  conformance:
+    name: conformance  jobs=${{ matrix.jobs }} hits=${{ matrix.hits }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        jobs: [auto, 32]
+        hits: [accepted, refused]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ env.BAZELISK_SHA256_LINUX_AMD64 }}
+          cache-mode: ${{ env.BAZEL_CACHE_MODE }}
+          cache-host: ${{ secrets.BAZEL_CACHE_HOST }}
+          cache-project-id: ${{ secrets.BAZEL_CACHE_PROJECT_ID }}
+          cache-token: ${{ secrets.BAZEL_CACHE_TOKEN_RW }}
+
+      - name: Measurement flags
+        run: |
+          echo "build --jobs=${{ matrix.jobs }}" >> "$HOME/.bazelrc"
+          if [ '${{ matrix.hits }}' = refused ]; then echo 'build --noremote_accept_cached' >> "$HOME/.bazelrc"; fi
+          nohup bash tools/ci/mem_sampler.sh > /dev/null 2>&1 &
+
+      - name: bazel test //tests/flutter_test_conformance/... and the test-kernel driver
+        working-directory: rules_flutter_core
+        run: |
+          set -o pipefail
+          env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel test //tests/flutter_test_conformance/... //flutter/private/test_kernel_driver/... //tests/test_kernel_driver/... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} 2>&1 | tee ../bazel_test_conformance.log
+
+      # A helper edit re-runs only the tests that read it, on the worker path.
+      - name: Test suite helper edit re-runs importers only
+        run: bash tools/ci/test_suite_helper_edit.sh
+
+      - name: Memory summary
+        if: always()
+        run: awk 'NR==1{m=$1} $1<m{m=$1} $2>s{s=$2} $3>w{w=$3} END{print "MEM min_available_mb", int(m/1024), "max_swap_mb", int(s/1024), "max_workers", w, "samples", NR}' "$RUNNER_TEMP/mem.txt"
