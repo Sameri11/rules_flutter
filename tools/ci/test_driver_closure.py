@@ -99,10 +99,40 @@ class Release:
         self.revision = (self.sdk / "revision").read_text().strip()
         if self.revision != declared:
             raise RuntimeError(f"dart-sdk/revision {self.revision} != DEPS dart_revision {declared}")
+        start = time.time()
         archive = get(f"https://github.com/dart-lang/sdk/archive/{self.revision}.tar.gz")
         self.archive_sha256 = hashlib.sha256(archive).hexdigest()
         untar(archive, work / "sdk", 1)
+        self.archive_seconds = round(time.time() - start, 1)
         self.deps = (work / "sdk/DEPS").read_text()
+        self.git_seconds, self.git_differences = self.sparse_git()
+
+    def sparse_git(self):
+        """Fetches only the compiler packages with git; returns (seconds, files that differ from the archive)."""
+        repo = self.work / "sdk-git"
+        start = time.time()
+
+        def git(*args):
+            return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout
+
+        repo.mkdir()
+        git("init", "-q")
+        git("remote", "add", "origin", "https://github.com/dart-lang/sdk.git")
+        git("config", "core.sparseCheckout", "true")
+        (repo / ".git/info/sparse-checkout").write_text(
+            "".join(f"/pkg/{name}/lib/\n/pkg/{name}/pubspec.yaml\n" for name in SDK_PKGS))
+        git("fetch", "-q", "--depth=1", "--filter=blob:none", "origin", self.revision)
+        git("checkout", "-q", "--detach", "FETCH_HEAD")
+        if git("rev-parse", "HEAD").strip() != self.revision:
+            raise RuntimeError("git fetched another commit")
+        seconds = round(time.time() - start, 1)
+
+        def files(root):
+            return {str(path.relative_to(root)): path.read_bytes() for name in SDK_PKGS
+                    for path in [root / "pkg" / name / "pubspec.yaml", *(root / "pkg" / name / "lib").rglob("*")] if path.is_file()}
+
+        fetched, archived = files(repo), files(self.work / "sdk")
+        return seconds, sorted(name for name in fetched.keys() | archived.keys() if fetched.get(name) != archived.get(name))
 
     def dep_rev(self, name):
         return re.search(rf'"{name}":\s*"(\w+)"', self.deps)[1]
@@ -216,7 +246,11 @@ def main():
     row, failed = {"flutter": args.version, "host": HOST}, []
     try:
         release = Release(args.version, work)
-        row |= {"dart_revision": release.revision, "engine": release.engine, "sdk_archive_sha256": release.archive_sha256}
+        row |= {"dart_revision": release.revision, "engine": release.engine, "sdk_archive_sha256": release.archive_sha256,
+                "archive seconds": release.archive_seconds, "git seconds": release.git_seconds,
+                "git differs from archive": release.git_differences}
+        if release.git_differences:
+            failed.append("git sources")
         pinned = pins()
 
         git = {
