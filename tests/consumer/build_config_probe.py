@@ -6,8 +6,8 @@ Run explicitly with:
     python3 tests/consumer/build_config_probe.py
 
 Each case copies the checked-in consumer fixture into a temporary module, changes
-only its build_config_field tags, and runs a fresh `bazel query @flutter_plugins//:all`.
-A separate output base makes every repository-generation failure independently observable.
+only its build_config_field tags, and runs `bazel query @flutter_plugins//:all`.
+Every case must fail with its own diagnostic, so the cases can share one output base.
 """
 
 from __future__ import annotations
@@ -96,131 +96,88 @@ def replace_tags(config: str, declarations: list[str]) -> str:
     return config.replace("plugins.project(\n", insertion + "\nplugins.project(\n", 1)
 
 
-def run_case(name: str, declarations: list[str], expected: str) -> None:
-    with tempfile.TemporaryDirectory(prefix="rules-flutter-build-config-") as tmp:
-        workspace = Path(tmp) / "consumer"
-        shutil.copytree(
-            FIXTURE,
-            workspace,
-            ignore=shutil.ignore_patterns(
-                "bazel-*",
-                "MODULE.bazel.lock",
-                "*.checked",
-            ),
+def query_copy(tmp: Path, edit) -> subprocess.CompletedProcess[str]:
+    """Queries a fresh copy of the consumer whose Android config `edit` changed."""
+    workspace = tmp / "consumer"
+    shutil.rmtree(workspace, ignore_errors=True)
+    shutil.copytree(
+        FIXTURE,
+        workspace,
+        ignore=shutil.ignore_patterns("bazel-*", "MODULE.bazel.lock", "*.checked"),
+    )
+    module = workspace / "MODULE.bazel"
+    text = module.read_text()
+    for name in ("rules_flutter_core", "rules_flutter_android"):
+        text = text.replace(
+            'path = "../../{}"'.format(name),
+            'path = "{}"'.format(ROOT / name),
         )
-        module = workspace / "MODULE.bazel"
-        text = module.read_text()
-        for name in ("rules_flutter_core", "rules_flutter_android"):
-            text = text.replace(
-                'path = "../../{}"'.format(name),
-                'path = "{}"'.format(ROOT / name),
-            )
-        module.write_text(text)
-        (workspace / ".bazelrc").write_text("common --enable_bzlmod\n")
-        config_path = workspace / "android" / "config.MODULE.bazel"
-        config_path.write_text(replace_tags(config_path.read_text(), declarations))
-        output_root = Path(tmp) / "output-user-root"
-        command = [
+    module.write_text(text)
+    (workspace / ".bazelrc").write_text("common --enable_bzlmod\n")
+    config_path = workspace / "android" / "config.MODULE.bazel"
+    config_path.write_text(edit(config_path.read_text()))
+    return subprocess.run(
+        [
             "bazel",
-            "--output_user_root=" + str(output_root),
+            "--output_user_root=" + str(tmp / "output-user-root"),
             "query",
             "--lockfile_mode=update",
             "--noshow_progress",
             "--noshow_loading_progress",
             "@flutter_plugins//:all",
-        ]
-        result = subprocess.run(
-            command,
-            cwd=workspace,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            check=False,
-        )
-        subprocess.run(
-            ["bazel", "--output_user_root=" + str(output_root), "shutdown"],
-            cwd=workspace,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        if result.returncode == 0:
-            raise AssertionError("{} unexpectedly succeeded".format(name))
-        if expected not in result.stdout:
-            raise AssertionError(
-                "{} diagnostic did not contain {!r}:\n{}".format(
-                    name,
-                    expected,
-                    result.stdout,
-                ),
-            )
-        print("{}: rejected with {}".format(name, expected))
+        ],
+        cwd=workspace,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
 
 
-
-def run_missing_consumer_rule_case() -> None:
-    with tempfile.TemporaryDirectory(prefix="rules-flutter-consumer-rules-") as tmp:
-        workspace = Path(tmp) / "consumer"
-        shutil.copytree(
-            FIXTURE,
-            workspace,
-            ignore=shutil.ignore_patterns("bazel-*", "MODULE.bazel.lock", "*.checked"),
+def run_case(tmp: Path, name: str, declarations: list[str], expected: str) -> None:
+    result = query_copy(tmp, lambda config: replace_tags(config, declarations))
+    if result.returncode == 0:
+        raise AssertionError("{} unexpectedly succeeded".format(name))
+    if expected not in result.stdout:
+        raise AssertionError(
+            "{} diagnostic did not contain {!r}:\n{}".format(name, expected, result.stdout),
         )
-        module = workspace / "MODULE.bazel"
-        text = module.read_text()
-        for name in ("rules_flutter_core", "rules_flutter_android"):
-            text = text.replace(
-                'path = "../../{}"'.format(name),
-                'path = "{}"'.format(ROOT / name),
-            )
-        module.write_text(text)
-        (workspace / ".bazelrc").write_text("common --enable_bzlmod\n")
-        config_path = workspace / "android" / "config.MODULE.bazel"
-        config = config_path.read_text()
-        config = config.replace(
+    print("{}: rejected with {}".format(name, expected))
+
+
+def run_missing_consumer_rule_case(tmp: Path) -> None:
+    result = query_copy(
+        tmp,
+        lambda config: config.replace(
             "plugins.project(\n",
             'plugins.package(name = "namespace_bare", consumer_rules = ["android/missing.pro"])\n\n'
             "plugins.project(\n",
             1,
+        ),
+    )
+    expected = "consumer_rules file does not exist relative to its package root: android/missing.pro"
+    if result.returncode == 0 or expected not in result.stdout:
+        raise AssertionError(
+            "explicit missing consumer rule was not rejected with its path:\n" + result.stdout
         )
-        config_path.write_text(config)
-        output_root = Path(tmp) / "output-user-root"
-        command = [
-            "bazel",
-            "--output_user_root=" + str(output_root),
-            "query",
-            "--lockfile_mode=update",
-            "--noshow_progress",
-            "--noshow_loading_progress",
-            "@flutter_plugins//:all",
-        ]
-        result = subprocess.run(
-            command,
-            cwd=workspace,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            check=False,
-        )
-        subprocess.run(
-            ["bazel", "--output_user_root=" + str(output_root), "shutdown"],
-            cwd=workspace,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        expected = "consumer_rules file does not exist relative to its package root: android/missing.pro"
-        if result.returncode == 0 or expected not in result.stdout:
-            raise AssertionError(
-                "explicit missing consumer rule was not rejected with its path:\n" + result.stdout
-            )
-        print("explicit missing consumer rule: rejected with the selected path")
+    print("explicit missing consumer rule: rejected with the selected path")
 
 
 def main() -> int:
-    for name, (declarations, expected) in CASES.items():
-        run_case(name, declarations, expected)
-    run_missing_consumer_rule_case()
+    with tempfile.TemporaryDirectory(prefix="rules-flutter-build-config-") as directory:
+        tmp = Path(directory)
+        try:
+            for name, (declarations, expected) in CASES.items():
+                run_case(tmp, name, declarations, expected)
+            run_missing_consumer_rule_case(tmp)
+        finally:
+            subprocess.run(
+                ["bazel", "--output_user_root=" + str(tmp / "output-user-root"), "shutdown"],
+                cwd=tmp / "consumer",
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
     return 0
 
 
