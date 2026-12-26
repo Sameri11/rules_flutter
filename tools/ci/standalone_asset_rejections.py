@@ -230,15 +230,28 @@ def main():
             expected,
         )
     if root.name == "pub_plugins":
-        check(
-            args.bazel,
-            "off",
-            args.bazel_flags,
-            target,
-            [(root / "android" / "config.MODULE.bazel", without_recipe)],
-            "objective_c recipe removed",
-            "hook package objective_c has no recipe for Target OS android",
-        )
+        # `off` would re-evaluate every extension, and flutter's downloads all pinned
+        # engine archives to do so. `update` re-evaluates only the edited one.
+        try:
+            check(
+                args.bazel,
+                "update",
+                args.bazel_flags,
+                target,
+                [
+                    (root / "android" / "config.MODULE.bazel", without_recipe),
+                    (root / "MODULE.bazel.lock", lambda text: text),
+                ],
+                "objective_c recipe removed",
+                "hook package objective_c has no recipe for Target OS android",
+            )
+        finally:
+            # The server still holds the edited lock and would write it on shutdown;
+            # analyzing the restored module replaces it.
+            subprocess.run(
+                [args.bazel, "build", "--nobuild", f"--lockfile_mode={args.lockfile_mode}", *args.bazel_flags, target],
+                check=True,
+            )
     if root.name == "demo_app":
         check(
             args.bazel,
