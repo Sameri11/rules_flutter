@@ -1,0 +1,17 @@
+name: SDK lookup failures
+on:
+  push:
+    branches: [prototype/sdk-lookup-503]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: >-
+          SHARED_ROOT="$RUNNER_TEMP/root" python3 tools/ci/first_call.py "$PWD"
+          ok ok ok ok ok ok ok ok ok ok ok
+          metadata-503 last-metadata-503 archive-503 registry-503
+          metadata-503 last-metadata-503 archive-503
