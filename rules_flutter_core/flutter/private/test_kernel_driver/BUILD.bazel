@@ -7,7 +7,7 @@ package(default_visibility = [
 
 exports_files(["driver.dart"])
 
-# Built only when something depends on it: fetching the SDK and native sources is not free, so the
+# Built only when something depends on it: fetching the Dart SDK sources is not free, so the
 # toolchain does not reference this target.
 driver_dill(
     name = "driver",

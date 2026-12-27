@@ -1841,6 +1841,12 @@ def _action_regions(name, tree):
 def _driver_environment_is_removal_only(source):
     tree = ast.parse(source)
     parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    if any(
+        (isinstance(node, ast.keyword) and node.arg == "environ")
+        or (isinstance(node, ast.Attribute) and node.attr == "getenv")
+        for node in ast.walk(tree)
+    ):
+        return False
     accesses = [
         node for node in ast.walk(tree)
         if isinstance(node, ast.Attribute) and node.attr == "environ"
@@ -1881,6 +1887,9 @@ def _environment_guard_selftest():
 value = rctx.os.environ.get("HOME")"""
     if _driver_environment_is_removal_only(unrelated):
         raise AssertionError("environment value read beside removal was accepted")
+    for capture in ('home = rctx.getenv("HOME")', 'repository_rule(implementation = _impl, environ = ["HOME"])'):
+        if _driver_environment_is_removal_only(allowed + "\n" + capture):
+            raise AssertionError("captured host environment was accepted: " + capture)
 
 
 def _private_label_selftest():

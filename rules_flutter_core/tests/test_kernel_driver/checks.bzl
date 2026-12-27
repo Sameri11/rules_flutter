@@ -11,7 +11,7 @@ _SHA256 = 'if command -v sha256sum >/dev/null 2>&1; then sha256_of() { sha256sum
 
 def _golden_test_impl(ctx):
     if len(ctx.files.driver) != 1:
-        fail("driver_golden_test: no test-kernel driver source was generated")
+        fail("driver_golden_test: there is no test-kernel driver; a warning above has the compile errors")
     tc = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
     drv = ctx.files.driver[0]
     version_file = ctx.file.version_file
