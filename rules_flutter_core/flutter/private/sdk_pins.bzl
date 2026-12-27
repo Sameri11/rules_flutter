@@ -392,7 +392,7 @@ def _flutter_extension_impl(module_ctx):
 
     if host == None:
         message = "Flutter SDK provisioning does not support host {} {}.".format(module_ctx.os.name, module_ctx.os.arch)
-        flutter_sdk(name = "flutter_sdk", failure_message = message)
+        flutter_sdk(name = "flutter_sdk", failure_message = message, version = tag.version)
         flutter_sdk_lockfile(name = "flutter_tools_lockfile")
         _create_engine_artifact_repos(artifact_tags, {}, tag, message)
         return module_ctx.extension_metadata(reproducible = True, facts = {tag.version: pins})

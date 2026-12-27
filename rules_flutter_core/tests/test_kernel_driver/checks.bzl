@@ -1,8 +1,8 @@
-"""Checks on the test-kernel driver: its bytes per Flutter version and platform dill, its SDK-hash
-guard, and the empty output of an unpinned version."""
+"""Checks on the test-kernel driver: its bytes per Flutter version and platform dill, and its SDK-hash guard."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("//flutter/private:test_kernel_driver.bzl", "compile_errors")
 
 def _runfile(ctx, f):
     return '"$TEST_SRCDIR/{}/{}"'.format(ctx.workspace_name, f.short_path)
@@ -11,7 +11,7 @@ _SHA256 = 'if command -v sha256sum >/dev/null 2>&1; then sha256_of() { sha256sum
 
 def _golden_test_impl(ctx):
     if len(ctx.files.driver) != 1:
-        fail("driver_golden_test: no test-kernel driver for this Flutter version; see flutter/private/test_kernel_driver/pins.bzl")
+        fail("driver_golden_test: no test-kernel driver source was generated")
     tc = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
     drv = ctx.files.driver[0]
     version_file = ctx.file.version_file
@@ -104,10 +104,24 @@ driver_rejects_test = rule(
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
 
-def _unpinned_impl(ctx):
-    # driver_dill with no sources, which an unpinned version yields, must build no file.
-    env = analysistest.begin(ctx)
-    asserts.equals(env, [], analysistest.target_under_test(env)[DefaultInfo].files.to_list())
-    return analysistest.end(env)
+def _compile_errors_test_impl(ctx):
+    env = unittest.begin(ctx)
+    source = "org-dartlang-root:///driver.dart:9:12: Error: Unknown method."
+    asserts.equals(env, source, compile_errors(source))
+    result_id = "550e8400-e29b-41d4-a716-446655440000"
+    protocol = "result " + result_id + "\n" + result_id + "\n" + source + "\n" + result_id
+    asserts.equals(env, source, compile_errors(protocol))
+    mixed_internal = source + "\norg-dartlang-root:///driver.dart:12:3: Internal problem: compiler assertion failed"
+    asserts.equals(env, "", compile_errors(mixed_internal))
+    warning_heavy = "\n".join(["Warning: deprecated API"] * 24 + [source] + ["Warning: deprecated API"] * 24)
+    excerpt = compile_errors(warning_heavy)
+    excerpt_lines = excerpt.split("\n")
+    asserts.equals(env, source, excerpt_lines[0])
+    asserts.equals(env, 20, len(excerpt_lines))
+    asserts.true(env, source in excerpt)
+    asserts.false(env, result_id in excerpt)
+    asserts.equals(env, "", compile_errors("Error: Couldn't read package config"))
+    asserts.equals(env, "", compile_errors("plain output"))
+    return unittest.end(env)
 
-unpinned_driver_test = analysistest.make(_unpinned_impl)
+compile_errors_test = unittest.make(_compile_errors_test_impl)

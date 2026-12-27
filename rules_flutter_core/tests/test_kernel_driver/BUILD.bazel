@@ -1,5 +1,5 @@
 load("//flutter/private:test_kernel_driver.bzl", "driver_dill")
-load(":checks.bzl", "driver_golden_test", "driver_rejects_test", "unpinned_driver_test")
+load(":checks.bzl", "compile_errors_test", "driver_golden_test", "driver_rejects_test")
 load(":golden.bzl", "golden_entries")
 load(":identity.bzl", "test_kernel_identity_test")
 
@@ -42,7 +42,7 @@ driver_golden_test(
 # A driver whose -Dsdk_hash is wrong; the revision file is the only difference from the real one.
 driver_dill(
     name = "wrong_revision_driver",
-    srcs = ["@test_kernel_driver_src//:srcs"],
+    srcs = ["@test_kernel_driver_check//:srcs"],
     driver = "@test_kernel_driver_src//:driver.dart",
     revision = "wrong_revision.txt",
 )
@@ -52,15 +52,4 @@ driver_rejects_test(
     driver = ":wrong_revision_driver",
 )
 
-# No sources, which is what an unpinned version yields. The driver file is a local stub, so the
-# source repository is not fetched.
-driver_dill(
-    name = "unpinned_driver",
-    srcs = [],
-    driver = "unpinned_driver.dart",
-)
-
-unpinned_driver_test(
-    name = "unpinned_driver_test",
-    target_under_test = ":unpinned_driver",
-)
+compile_errors_test(name = "compile_errors_test")

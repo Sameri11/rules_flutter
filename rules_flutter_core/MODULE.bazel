@@ -15,27 +15,33 @@ flutter_dev.cache_entry(
     stamps = ["fake-platform.stamp"],
 )
 
-# The test-kernel driver's source closure, at the pins of the SDK it is built with.
-test_kernel_driver_src = use_repo_rule("//flutter/private:test_kernel_driver.bzl", "test_kernel_driver_src")
+# The test-kernel driver's source closure, from the selected SDK archive and Flutter lock.
+test_driver_archive = use_extension("//flutter/private:test_driver_archive_pin.bzl", "test_driver_archive_pin")
+test_driver_archive.src(
+    name = "test_kernel_driver_src",
+    check_name = "test_kernel_driver_check",
+    dartaotruntime = "@flutter_sdk//:dartaotruntime",
+    driver_source = "//flutter/private/test_kernel_driver:driver.dart",
+    frontend_server = "@flutter_sdk//:frontend_server.snapshot",
+    lock = "@flutter_tools_lockfile//:pubspec.lock",
+    sdk_revision = "@flutter_sdk//:dart_sdk_revision",
+    unavailable_version = "@flutter_sdk//:unavailable_version",
+    version_file = "@flutter_sdk//:flutter.version.json",
+    vm_platform = "@flutter_sdk//:vm_platform_strong.dill",
+)
+use_repo(test_driver_archive, "test_kernel_driver_check", "test_kernel_driver_src")
 
 host_git_repository = use_repo_rule("//flutter/private:host_git.bzl", "host_git_repository")
 
 host_git_repository(name = "host_git")
 
-test_kernel_driver_src(
-    name = "test_kernel_driver_src",
-    driver_source = "//flutter/private/test_kernel_driver:driver.dart",
-    sdk_revision = "@flutter_sdk//:dart_sdk_revision",
-    version_file = "@flutter_sdk//:flutter.version.json",
-)
-
-# The metadata parser's source closure, at the pins of the SDK it is used with.
+# The metadata parser's source closure, from the selected SDK's Flutter lock.
 test_metadata_parser_src = use_repo_rule("//flutter/private:test_kernel_driver.bzl", "metadata_parser_src")
 
 test_metadata_parser_src(
     name = "test_metadata_parser_src",
+    lock = "@flutter_tools_lockfile//:pubspec.lock",
     parser_source = "//flutter/private/test_metadata:parser.dart",
-    version_file = "@flutter_sdk//:flutter.version.json",
 )
 
 use_repo(flutter, "flutter_sdk", "flutter_tools_lockfile")

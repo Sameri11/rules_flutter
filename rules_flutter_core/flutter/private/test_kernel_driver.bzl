@@ -1,94 +1,298 @@
 """The test-kernel driver: a Dart program over the SDK's own front_end, built as a kernel.
 
-- `test_kernel_driver_src` fetches the driver's source closure at the pins for the Flutter
-  version in use and writes driver.dill's sources into one repository. Without a pin it writes
-  empty files, and `driver_dill` then builds no driver.dill.
+- `test_kernel_driver_sources` downloads the Dart SDK archive at the selected SDK revision
+  and derives the driver's pub closure from Flutter's lock.
+- `test_kernel_driver_check` checks the driver against the selected SDK and forwards either
+  the driver's sources or the empty fallback source set.
 - `driver_dill` compiles driver.dill with the toolchain's frontend_server and VM platform.
   Paths in argv are repository-relative, and the kernel uses org-dartlang-root URIs, so the
   bytes do not depend on where the checkout is. -Dsdk_hash comes from the toolchain's Dart SDK
   revision. The driver itself rejects a -Dsdk_hash that differs from the import dill's header.
 """
 
-load("//flutter/private/test_kernel_driver:pins.bzl", "PARSER_PINS", "PINS", "select_parser_pin")
+load(":pub_lock_parser.bzl", "language_version", "pubspec_dependencies", "resolve_lock")
 
 visibility(["//flutter/...", "//tests/..."])
 
-_ATTEMPTS = 3
+# The compiler packages driver.dart imports, from the Dart SDK's pkg/ directory.
+_SDK_PACKAGES = ["_fe_analyzer_shared", "build_integration", "front_end", "kernel", "vm"]
 
-def _fetch(rctx, url, sha256, strip_prefix, output):
-    """Downloads and unpacks `url`, retrying a bounded number of times on transient failures."""
-    for attempt in range(_ATTEMPTS):
-        res = rctx.download_and_extract(
-            url = [url],
-            sha256 = sha256,
-            strip_prefix = strip_prefix,
-            output = output,
-            allow_fail = True,
-        )
-        if res.success:
-            return
-        if attempt + 1 < _ATTEMPTS:
-            rctx.execute(["sleep", "5"])
-    fail("test_kernel_driver: fetching {} failed after {} attempts: {}".format(url, _ATTEMPTS, res.error))
+_OPT_OUT = "--@rules_flutter_core//flutter:test_kernel_compiler=frontend_server"
+REMEDIES = "Redirect the download with --downloader_config, or use {}.".format(_OPT_OUT)
+
+def _fetch_sdk_packages(rctx, revision, sha256):
+    """Extracts pkg/ of the pinned SDK archive. Bazel's own warning names the cause of a failure."""
+    url = "https://github.com/dart-lang/sdk/archive/{}.tar.gz".format(revision)
+    result = rctx.download_and_extract(
+        url = url,
+        sha256 = sha256,
+        output = "sdk/pkg",
+        strip_prefix = "sdk-{}/pkg".format(revision),
+        allow_fail = True,
+    )
+    if not result.success:
+        fail("test_kernel_driver: cannot download {}; the warning above has the cause. {}".format(url, REMEDIES))
+
+    # Only these are compiled; pkg/ as a whole is over 300 MB.
+    for package in rctx.path("sdk/pkg").readdir():
+        if package.basename not in _SDK_PACKAGES:
+            rctx.delete(package)
+            continue
+        for entry in package.readdir():
+            if entry.basename not in ["lib", "pubspec.yaml"]:
+                rctx.delete(entry)
+
+_DRIVER_COMPILE_WARNING_BZL = """def _warn_driver_compile_failure_impl(ctx):
+    print("WARNING: test_kernel_driver: driver compilation failed; falling back to frontend_server:\\n" + ctx.attr.message)
+    return [DefaultInfo()]
+
+warn_driver_compile_failure = rule(
+    implementation = _warn_driver_compile_failure_impl,
+    attrs = {"message": attr.string(mandatory = True)},
+)
+"""
 
 _NO_DRIVER_BUILD = """package(default_visibility = ["//visibility:public"])
 
-exports_files(["driver.dart", "package_config.json"])
+load(":driver_compile_error.bzl", "warn_driver_compile_failure")
 
-filegroup(name = "srcs", srcs = [])
+warn_driver_compile_failure(
+    name = "driver_compile_warning",
+    message = {message},
+)
+
+filegroup(
+    name = "srcs",
+    srcs = [],
+    data = [":driver_compile_warning"],
+)
 """
 
-def _test_kernel_driver_src_impl(rctx):
-    version = json.decode(rctx.read(rctx.attr.version_file))["frameworkVersion"]
-    pin = PINS.get(version)
-    if pin == None:
-        rctx.file("driver.dart", "")
+def compile_errors(output):
+    """Classifies frontend_server output for the compile-check fallback.
 
-        # buildifier: disable=print
-        print("test_kernel_driver: Flutter {} has no driver pin; test kernels use the slower frontend_server action. Add the version to pins.bzl to use the driver.".format(version))
-        rctx.file("package_config.json", "{}\n")
-        rctx.file("BUILD.bazel", _NO_DRIVER_BUILD)
-        return
+    Args:
+      output: The compiler's combined output.
 
-    host = rctx.read(rctx.attr.sdk_revision).strip()
-    rev = pin["dart_revision"]
-    if host != rev:
-        fail("test_kernel_driver: Flutter {} has Dart revision {}, but its driver pin is {}. Update the pin in flutter/private/test_kernel_driver/pins.bzl.".format(version, host, rev))
+    Returns:
+      The source errors, or "" when it reports anything else.
+    """
+    lines = output.strip().split("\n")
+    result_lines = [line for line in lines if line.startswith("result ")]
+    result_id = result_lines[0][len("result "):] if result_lines else ""
+    lines = [line for line in lines if not result_id or result_id not in line]
+    errors = []
+    for line in lines:
+        if "Internal problem:" in line:
+            return ""
+        if line.startswith("Error: "):
+            errors.append(line)
+        elif ": Error: " in line:
+            errors.append(line)
+    if not errors:
+        return ""
 
-    _fetch(rctx, "https://github.com/dart-lang/sdk/archive/{}.tar.gz".format(rev), pin["sdk_sha256"], "sdk-" + rev, "sdk")
-    _fetch(rctx, "https://github.com/dart-lang/native/archive/{}.tar.gz".format(pin["native_commit"]), pin["native_sha256"], "native-" + pin["native_commit"], "native")
-    for name, ver, sha256 in pin["pub_archives"]:
-        _fetch(rctx, "https://pub.dev/api/archives/{}-{}.tar.gz".format(name, ver), sha256, "", "pub/{}-{}".format(name, ver))
+    for line in errors:
+        if line.startswith("Error: "):
+            return ""
+        location = line.partition(": Error: ")[0]
+        position = location.rsplit(":", 2)
+        if len(position) != 3 or not position[1].isdigit() or not position[2].isdigit():
+            return ""
 
-    rctx.file("driver.dart", rctx.read(rctx.attr.driver_source))
+    first_error = [index for index, line in enumerate(lines) if line in errors][0]
+    return "\n".join(lines[first_error:first_error + 20])
+
+def _check_driver_compiles(rctx, revision):
+    """Compiles the driver once. Returns the compile errors, or "" when it compiles; fails on anything else."""
+
+    inputs = [
+        rctx.attr.driver_source,
+        rctx.attr.package_config,
+        rctx.attr.lock,
+        rctx.attr.sdk_revision,
+        rctx.attr.dartaotruntime,
+        rctx.attr.frontend_server,
+        rctx.attr.vm_platform,
+    ]
+    for source in inputs:
+        rctx.watch(source)
+    runtime, frontend_server, platform = [rctx.path(path) for path in inputs[4:]]
+    driver = rctx.path(rctx.attr.driver_source)
+    source_root = driver.dirname
+    result = rctx.execute([
+        runtime,
+        frontend_server,
+        "--target=vm",
+        "--no-print-incremental-dependencies",
+        "--platform=" + platform.basename,
+        "--sdk-root=" + str(platform.dirname) + "/",
+        "-Dsdk_hash=" + revision[:10],
+        "--filesystem-root=" + str(source_root),
+        "--filesystem-scheme=org-dartlang-root",
+        "--packages=org-dartlang-root:///package_config.json",
+        "--output-dill=" + str(rctx.path("driver-check.dill")),
+        "org-dartlang-root:///" + driver.basename,
+    ], environment = {name: None for name in rctx.os.environ})
+    rctx.delete("driver-check.dill")
+    if result.return_code == 0:
+        return ""
+    errors = compile_errors(result.stdout + result.stderr) if result.return_code == 254 else ""
+    if not errors:
+        fail("test_kernel_driver: the compile check failed with exit code {}:\n{}\nTo compile tests without the driver, use {}.".format(result.return_code, (result.stdout + result.stderr).strip(), _OPT_OUT))
+    return errors
+
+def _fetch_closure(rctx, roots, local, remedies):
+    """Fetches the runtime dependency closure of `roots` at the versions of Flutter's pubspec.lock.
+
+    Args:
+      rctx: the repository context.
+      roots: package names to start from.
+      local: package name to directory, for packages already in the repository.
+      remedies: download-failure guidance for this repository.
+
+    Returns:
+      Package name to directory, `local` included.
+    """
+    hosted = {p["name"]: p for p in resolve_lock(rctx.read(rctx.attr.lock))["hosted"]}
+    found = {}
+    wave = roots
+
+    # Starlark has no while loop; no wave is empty before the closure is complete, so the
+    # package count bounds the number of waves.
+    for _ in range(len(hosted) + len(local)):
+        pending = []
+        for name in wave:
+            if name in local:
+                found[name] = local[name]
+                continue
+            if name not in hosted:
+                fail("test_kernel_driver: Flutter's pubspec.lock has no hosted package {}".format(name))
+            package = hosted[name]
+            found[name] = "pub/{}-{}".format(name, package["version"])
+            archive = found[name] + ".tar.gz"
+            pending.append((archive, found[name], rctx.download(
+                url = "{}/api/archives/{}-{}.tar.gz".format(package["url"], name, package["version"]),
+                sha256 = package["sha256"],
+                output = archive,
+                block = False,
+                allow_fail = True,
+            )))
+        for archive, output, download in pending:
+            if not download.wait().success:
+                fail("cannot download {}; the warning above has the cause. {}".format(archive.removeprefix("pub/"), remedies))
+            rctx.extract(archive, output)
+            rctx.delete(archive)
+        wave = {
+            dep: None
+            for name in wave
+            for dep in pubspec_dependencies(rctx.read(found[name] + "/pubspec.yaml"))
+            if dep not in found
+        }.keys()
+        if not wave:
+            return found
+    fail("test_kernel_driver: the dependency closure did not terminate")
+
+def _write_package_config(rctx, packages):
     rctx.file("package_config.json", json.encode_indent({
         "configVersion": 2,
-        "packages": [{"name": name, "rootUri": root, "packageUri": package_uri} for name, root, package_uri in pin["packages"]],
+        "packages": [
+            {
+                "languageVersion": language_version(rctx.read(root + "/pubspec.yaml")),
+                "name": name,
+                "packageUri": "lib/",
+                "rootUri": root + "/",
+            }
+            for name, root in sorted(packages.items())
+        ],
     }, indent = "  ") + "\n")
 
-    srcs = ["sdk/pkg/{}/lib/**".format(p) for p in pin["sdk_pkgs"]] + \
-           ["sdk/pkg/{}/pubspec.yaml".format(p) for p in pin["sdk_pkgs"]] + \
-           ["native/pkgs/record_use/lib/**", "native/pkgs/record_use/pubspec.yaml", "pub/*/lib/**", "pub/*/pubspec.yaml"]
-    rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
+_BUILD = """package(default_visibility = ["//visibility:public"])
 
-exports_files(["driver.dart", "package_config.json"])
+exports_files(["{main}", "package_config.json"])
 
 filegroup(
     name = "srcs",
     srcs = glob({srcs}, allow_empty = False) + [
-        "driver.dart",
+        "{main}",
         "package_config.json",
     ],
 )
-""".format(srcs = json.encode(srcs)))
+"""
 
-test_kernel_driver_src = repository_rule(
-    implementation = _test_kernel_driver_src_impl,
-    doc = "The driver's source closure for the pinned Flutter version, with its package config.",
+def _write_build(rctx, main, packages):
+    rctx.file("BUILD.bazel", _BUILD.format(
+        main = main,
+        srcs = json.encode([root + suffix for root in sorted(packages.values()) for suffix in ["/lib/**", "/pubspec.yaml"]]),
+    ))
+
+# Without an SDK there is nothing to build; the toolchain reports why.
+_NO_SDK_BUILD = """package(default_visibility = ["//visibility:public"])
+
+exports_files(["{main}", "package_config.json"])
+
+filegroup(name = "srcs")
+"""
+
+_NO_SDK_CHECK_BUILD = """package(default_visibility = ["//visibility:public"])
+
+filegroup(name = "srcs")
+"""
+
+def _test_kernel_driver_sources_impl(rctx):
+    rctx.file("driver.dart", rctx.read(rctx.attr.driver_source))
+    if not rctx.attr.sdk_sha256:
+        rctx.file("package_config.json", "{}\\n")
+        rctx.file("BUILD.bazel", _NO_SDK_BUILD.format(main = "driver.dart"))
+        return rctx.repo_metadata(reproducible = True)
+    revision = rctx.read(rctx.attr.sdk_revision).strip()
+    _fetch_sdk_packages(rctx, revision, rctx.attr.sdk_sha256)
+    packages = _fetch_closure(rctx, _SDK_PACKAGES, {name: "sdk/pkg/" + name for name in _SDK_PACKAGES}, REMEDIES)
+    _write_package_config(rctx, packages)
+    _write_build(rctx, "driver.dart", packages)
+    return rctx.repo_metadata(reproducible = True)
+
+test_kernel_driver_sources = repository_rule(
+    implementation = _test_kernel_driver_sources_impl,
+    doc = "The sha256-verified SDK package sources and Flutter-lock pub closure for the driver.",
     attrs = {
-        "version_file": attr.label(allow_single_file = True, mandatory = True),
         "driver_source": attr.label(allow_single_file = True, mandatory = True),
+        "lock": attr.label(allow_single_file = True, mandatory = True),
         "sdk_revision": attr.label(allow_single_file = True, mandatory = True),
+        "sdk_sha256": attr.string(doc = "Empty when no Flutter SDK is available."),
+    },
+)
+
+def _test_kernel_driver_check_impl(rctx):
+    if not rctx.attr.sdk_sha256:
+        rctx.file("BUILD.bazel", _NO_SDK_CHECK_BUILD)
+        return rctx.repo_metadata(reproducible = False)
+
+    revision = rctx.read(rctx.attr.sdk_revision).strip()
+    errors = _check_driver_compiles(rctx, revision)
+    if errors:
+        rctx.file("driver_compile_error.bzl", _DRIVER_COMPILE_WARNING_BZL)
+        rctx.file("BUILD.bazel", _NO_DRIVER_BUILD.format(message = json.encode(errors)))
+    else:
+        rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
+
+filegroup(name = "srcs", srcs = ["{sources}"])
+""".format(sources = rctx.attr.sources))
+    return rctx.repo_metadata(reproducible = False)
+
+test_kernel_driver_check = repository_rule(
+    implementation = _test_kernel_driver_check_impl,
+    doc = "The host-specific compile check that selects the worker driver sources.",
+    attrs = {
+        "dartaotruntime": attr.label(allow_single_file = True, mandatory = True),
+        "driver_source": attr.label(allow_single_file = True, mandatory = True),
+        "frontend_server": attr.label(allow_single_file = True, mandatory = True),
+        "lock": attr.label(allow_single_file = True, mandatory = True),
+        "package_config": attr.label(allow_single_file = True, mandatory = True),
+        "sdk_revision": attr.label(allow_single_file = True, mandatory = True),
+        "sdk_sha256": attr.string(),
+        "sources": attr.label(mandatory = True),
+        "vm_platform": attr.label(allow_single_file = True, mandatory = True),
     },
 )
 
@@ -141,7 +345,7 @@ def _driver_dill_impl(ctx):
 
 driver_dill = rule(
     implementation = _driver_dill_impl,
-    doc = "driver.dill: the test-kernel driver compiled by the toolchain's frontend_server. Builds nothing when the Flutter version has no pin.",
+    doc = "driver.dill: the test-kernel driver compiled by the toolchain's frontend_server. Builds nothing when the source repository has no driver sources.",
     attrs = {
         "driver": attr.label(allow_single_file = [".dart"], mandatory = True),
         "srcs": attr.label_list(allow_files = True, mandatory = True),
@@ -153,44 +357,22 @@ driver_dill = rule(
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
 
-_PARSER_BUILD = """package(default_visibility = ["//visibility:public"])
-
-exports_files(["package_config.json", "parser.dart"])
-
-filegroup(
-    name = "srcs",
-    srcs = glob(["pub/*/lib/**", "pub/*/pubspec.yaml"], allow_empty = False) + [
-        "package_config.json",
-        "parser.dart",
-    ],
-)
-"""
-
 def _metadata_parser_src_impl(rctx):
-    version = json.decode(rctx.read(rctx.attr.version_file))["frameworkVersion"]
-    _, pin, warning = select_parser_pin(version, PARSER_PINS)
-    if warning:
-        # buildifier: disable=print
-        print(warning)
-
+    if not resolve_lock(rctx.read(rctx.attr.lock))["hosted"]:
+        rctx.file("parser.dart", rctx.read(rctx.attr.parser_source))
+        rctx.file("BUILD.bazel", _NO_SDK_BUILD.format(main = "parser.dart"))
+        return rctx.repo_metadata(reproducible = True)
+    packages = _fetch_closure(rctx, ["test_core"], {}, "Redirect the download with --downloader_config.")
     rctx.file("parser.dart", rctx.read(rctx.attr.parser_source))
-    packages = []
-    for name, ver, sha256, language_version in pin["pub_archives"]:
-        _fetch(rctx, "https://pub.dev/api/archives/{}-{}.tar.gz".format(name, ver), sha256, "", "pub/{}-{}".format(name, ver))
-        packages.append({
-            "languageVersion": language_version,
-            "name": name,
-            "packageUri": "lib/",
-            "rootUri": "pub/{}-{}/".format(name, ver),
-        })
-    rctx.file("package_config.json", json.encode_indent({"configVersion": 2, "packages": packages}, indent = "  ") + "\n")
-    rctx.file("BUILD.bazel", _PARSER_BUILD)
+    _write_package_config(rctx, packages)
+    _write_build(rctx, "parser.dart", packages)
+    return rctx.repo_metadata(reproducible = True)
 
 metadata_parser_src = repository_rule(
     implementation = _metadata_parser_src_impl,
-    doc = "The metadata parser's source closure and package config: test_core's parseMetadata and its pub dependencies, at the pins for the Flutter version in use.",
+    doc = "The metadata parser's source closure and package config: test_core's parseMetadata and its pub dependencies.",
     attrs = {
-        "version_file": attr.label(allow_single_file = True, mandatory = True),
+        "lock": attr.label(allow_single_file = True, mandatory = True),
         "parser_source": attr.label(allow_single_file = True, mandatory = True),
     },
 )
