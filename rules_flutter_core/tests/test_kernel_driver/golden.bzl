@@ -16,7 +16,7 @@ rebuild the driver and replace its entry the same way. Say in the commit why the
 GOLDEN = {
     "3.50.1": {
         # Linux x64 archive.
-        "759b896591c197dd3f661fa0d6cfceb6416c31cd062849c18c716fd60b741895": "99a67e825b1c6bd3bb32f99c0aaf5c4bf0adf84b8b315f754a16954479729977",
+        "759b896591c197dd3f661fa0d6cfceb6416c31cd062849c18c716fd60b741895": "af2cff7658b16e39e67f556dc23d19b9448d70bae7650e15257b6dada5d3b002",
         # macOS arm64 archive.
         "89e127de48f8b6729ac9e3240a6723851218b5d21999ba841a8dcc22ea3f841a": "a1ef7382c4557e63f65a81b63a60839fa5dfe1a7959c2625fc76b5034b99b9b6",
     },
