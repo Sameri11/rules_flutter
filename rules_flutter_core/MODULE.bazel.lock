@@ -641,6 +641,11 @@
         "schema": 2,
         "version": "3.50.1"
       }
+    },
+    "//flutter/private:test_driver_archive_pin.bzl%test_driver_archive_pin": {
+      "3.50.1": {
+        "sdk_sha256": "a0aae8ba3088a0a4b0b793d8d860da7fbc602330489385c25f6834925cb759a1"
+      }
     }
   },
   "factsVersions": {}
