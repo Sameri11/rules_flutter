@@ -13,6 +13,7 @@ MODULES = ("rules_flutter_core", "rules_flutter_android")
 EXEMPTIONS = {
     "rules_flutter_core/flutter/private/sdk_pins.bzl": "module-extension TOFU pin downloads",
 }
+RECORDED_SHA_DOWNLOAD = "rules_flutter_core/flutter/private/test_driver_archive_pin.bzl"
 DOWNLOAD_METHODS = {"download", "download_and_extract"}
 
 
@@ -65,6 +66,16 @@ def check_sources(sources):
             violations.append(f"{filename}: parse error: {error}")
             continue
         calls_found += len(calls)
+        if filename == RECORDED_SHA_DOWNLOAD:
+            if (
+                len(calls) != 1
+                or calls[0][1] != "download"
+                or "result.sha256" not in source
+            ):
+                violations.append(
+                    f"{filename}: expected exactly one download whose sha256 is recorded"
+                )
+            continue
         if filename in EXEMPTIONS:
             continue
         for line, method, keywords in calls:
@@ -105,6 +116,9 @@ def _selftest():
     assert not check_sources(
         {"rules_flutter_core/flutter/private/sdk_pins.bzl": "ctx.download(url = url)"}
     )
+    archive = "rules_flutter_core/flutter/private/test_driver_archive_pin.bzl"
+    assert not check_sources({archive: "result = ctx.download(url = url); digest = result.sha256"})
+    assert "exactly one" in check_sources({archive: "result = ctx.download(url = url); digest = result.sha256; ctx.download(url = other)"})[0]
     assert "parse error" in check_sources(
         {"rules_flutter_android/private/bad.bzl": "ctx.download(url = ["}
     )[0]

@@ -4,6 +4,34 @@
 # Extra arguments are Bazel options passed to every command, e.g. a mode flag.
 set -euo pipefail
 
+if [ "${1:-}" = "--selftest" ]; then
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  script=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+  mkdir "$work/bin"
+  cat > "$work/bin/bazel" <<'BAZEL'
+#!/usr/bin/env bash
+if [ "$TEST_QUERY" = failed ]; then
+  echo "query failed" >&2
+  exit 2
+fi
+exit 0
+BAZEL
+  chmod +x "$work/bin/bazel"
+  if TEST_QUERY=failed PATH="$work/bin:$PATH" "$script" >"$work/failed.log" 2>&1; then
+    echo "selftest failed: query error was accepted" >&2
+    exit 1
+  fi
+  grep -Fq "could not query test-kernel labels" "$work/failed.log"
+  if TEST_QUERY=empty PATH="$work/bin:$PATH" "$script" >"$work/empty.log" 2>&1; then
+    echo "selftest failed: empty query was accepted" >&2
+    exit 1
+  fi
+  grep -Fq "no dart_test_kernel targets" "$work/empty.log"
+  echo "OK: failed and empty test-kernel queries are rejected"
+  exit 0
+fi
+
 os=$(uname -s)
 lockfile_mode=${BAZEL_LOCKFILE_MODE:-error}
 extra=("--lockfile_mode=$lockfile_mode" "$@")
@@ -50,11 +78,14 @@ kernel_outputs() {
     ${extra[@]+"${extra[@]}"} "$@" -- "set($(tr '\n' ' ' < "$work/labels"))" | LC_ALL=C sort
 }
 
-bazel query 'kind(dart_test_kernel, //...)' ${extra[@]+"${extra[@]}"} | LC_ALL=C sort > "$work/labels"
+if ! bazel query 'kind(dart_test_kernel, //...)' ${extra[@]+"${extra[@]}"} > "$work/query.out"; then
+  echo "FAIL: could not query test-kernel labels" >&2
+  exit 1
+fi
+LC_ALL=C sort "$work/query.out" > "$work/labels"
 if [ ! -s "$work/labels" ]; then
-  echo "no dart_test_kernel targets; nothing to check"
-  : > "kernel-digests-$os.txt"
-  exit 0
+  echo "FAIL: query returned no dart_test_kernel targets" >&2
+  exit 1
 fi
 
 # (a) and (b): default build on the worker, then frontend_server, byte-compared.
@@ -151,4 +182,4 @@ bazel build "${build_flags[@]}" ${extra[@]+"${extra[@]}"} -- "//$app_pkg:undecla
 expect_undeclared_import_failure undeclared_generated_import_probe_kernel
 restore_probe
 
-echo "OK: test kernel worker invariants hold for $(wc -l < "$work/labels" | tr -d ' ') kernels"
+echo "OK: test kernel worker invariants hold for $(wc -l < "$work/labels" | tr -d ' ') kernels; kernels were built by the worker"
