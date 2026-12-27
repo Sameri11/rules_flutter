@@ -14,6 +14,7 @@ genrule(
         "//flutter/private:rules.bzl",
         "//flutter/private:flutter_test.bzl",
         "//flutter/private:device_test.bzl",
+        "//flutter/private:test_driver_archive_pin.bzl",
         "//flutter/private:test_kernel_driver.bzl",
         "//flutter/private:core.bzl",
         "//flutter/private:debug_core.bzl",

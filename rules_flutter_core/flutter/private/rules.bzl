@@ -794,8 +794,6 @@ def _dart_test_kernel_impl(ctx):
         import_dill = package.test_deps if ctx.attr.dart_defines else package.deps_lib,
     )
 
-    # Without a pin for the Flutter version there is no driver. frontend_server, or no
-    # driver, selects the frontend_server action.
     drivers = ctx.files._test_kernel_driver
     use_driver = bool(drivers) and ctx.attr._test_kernel_compiler[BuildSettingInfo].value == "worker"
 
@@ -846,9 +844,9 @@ dart_test_kernel = rule(
     doc = """The debug kernel of one flutter_test.
 
 Compiles the test's debug kernel over the package inputs its `package` provides, through the
-test-kernel driver as a persistent worker when the Flutter version has a pin. Set
-`//flutter:test_kernel_compiler=frontend_server` to use frontend_server instead, as
-dart_jit_kernel does; a Flutter version without a pin uses frontend_server too.
+test-kernel driver as a persistent worker. If the driver does not compile against a
+future SDK, the build warns and uses frontend_server for that version. Set
+`//flutter:test_kernel_compiler=frontend_server` to opt out explicitly.
 It takes the test's own dart_defines and none of the app's: `flutter test` reads
 defines from its command line only, so an app's defines never reach a test.
 

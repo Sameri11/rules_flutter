@@ -19,6 +19,7 @@ FILES = {
     "test": "flutter/private/flutter_test.bzl",
     "device_test": "flutter/private/device_test.bzl",
     "test_driver": "flutter/private/test_kernel_driver.bzl",
+    "test_driver_archive": "flutter/private/test_driver_archive_pin.bzl",
     "core": "flutter/private/core.bzl",
     "debug_core": "flutter/private/debug_core.bzl",
     "android_inputs": "flutter/private/android_inputs_rules.bzl",
@@ -749,12 +750,16 @@ class Checker:
 
         # Repository rules that capture host environment would key on it.
         driver = self.tree("test_driver", "I")
-        if driver is not None and any(
+        if driver is not None and not _driver_environment_is_removal_only(self.sources["test_driver"]):
+            self.fail("I", "test_kernel_driver.bzl may only remove environment variables for the compile check")
+
+        archive = self.tree("test_driver_archive", "I")
+        if archive is not None and any(
             (isinstance(node, ast.keyword) and node.arg == "environ")
             or (isinstance(node, ast.Attribute) and node.attr in ("environ", "getenv"))
-            for node in ast.walk(driver)
+            for node in ast.walk(archive)
         ):
-            self.fail("I", "test_kernel_driver.bzl must not capture the host environment")
+            self.fail("I", "test_driver_archive_pin.bzl must not capture the host environment")
 
     def check_j(self):
         # A test runs with its declared env and env_inherit, and no other host state.
@@ -1833,7 +1838,62 @@ def _action_regions(name, tree):
     return regions
 
 
+def _driver_environment_is_removal_only(source):
+    tree = ast.parse(source)
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    if any(
+        (isinstance(node, ast.keyword) and node.arg == "environ")
+        or (isinstance(node, ast.Attribute) and node.attr == "getenv")
+        for node in ast.walk(tree)
+    ):
+        return False
+    accesses = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and node.attr == "environ"
+    ]
+    removals = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.DictComp) or len(node.generators) != 1:
+            continue
+        generator = node.generators[0]
+        iterator = generator.iter
+        if not (
+            isinstance(node.key, ast.Name) and node.key.id == "name"
+            and isinstance(node.value, ast.Constant) and node.value.value is None
+            and isinstance(generator.target, ast.Name) and generator.target.id == "name"
+            and isinstance(iterator, ast.Attribute) and iterator.attr == "environ"
+            and isinstance(iterator.value, ast.Attribute) and iterator.value.attr == "os"
+            and isinstance(iterator.value.value, ast.Name) and iterator.value.value.id == "rctx"
+        ):
+            continue
+        keyword = parents.get(node)
+        call = parents.get(keyword) if isinstance(keyword, ast.keyword) else None
+        if (
+            isinstance(keyword, ast.keyword) and keyword.arg == "environment"
+            and isinstance(call, ast.Call) and _call_path(call) == ["rctx", "execute"]
+        ):
+            removals.append(iterator)
+    return not accesses or (len(accesses) == len(removals) == 1)
+
+
+def _environment_guard_selftest():
+    allowed = "rctx.execute([], environment = {name: None for name in rctx.os.environ})"
+    captured = 'rctx.execute([], environment = {"HOME": rctx.os.environ["HOME"]})'
+    if not _driver_environment_is_removal_only(allowed):
+        raise AssertionError("environment-removal compile check was rejected")
+    if _driver_environment_is_removal_only(captured):
+        raise AssertionError("captured host environment was accepted")
+    unrelated = """rctx.execute([], environment = {name: None for name in rctx.os.environ})
+value = rctx.os.environ.get("HOME")"""
+    if _driver_environment_is_removal_only(unrelated):
+        raise AssertionError("environment value read beside removal was accepted")
+    for capture in ('home = rctx.getenv("HOME")', 'repository_rule(implementation = _impl, environ = ["HOME"])'):
+        if _driver_environment_is_removal_only(allowed + "\n" + capture):
+            raise AssertionError("captured host environment was accepted: " + capture)
+
+
 def _private_label_selftest():
+    _environment_guard_selftest()
     cases = (
         '@rules_flutter_core//flutter/private:target',
         '@rules_flutter_core//flutter/private/subpackage:target',

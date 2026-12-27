@@ -124,6 +124,7 @@ exports_files(
         "repo.bzl",
         "rules.bzl",
         "flutter_tools_snapshot.bzl",
+        "test_driver_archive_pin.bzl",
         "test_kernel_driver.bzl",
         "sdk_pins.bzl",
         "sdk_tree.bzl",

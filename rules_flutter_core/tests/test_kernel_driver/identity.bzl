@@ -28,7 +28,7 @@ def _quote(args):
 def _identity_test_impl(ctx):
     tc = ctx.toolchains["//flutter/private:flutter_toolchain_type"].flutter
     if len(ctx.files.driver) != 1:
-        fail("test_kernel_identity: no test-kernel driver for this Flutter version; see flutter/private/test_kernel_driver/pins.bzl")
+        fail("test_kernel_identity: there is no test-kernel driver; a warning above has the compile errors")
     driver = ctx.files.driver[0]
 
     sdk_root = _sdk_root(tc.platform_debug)
@@ -131,7 +131,7 @@ test_kernel_identity_test = rule(
         "driver": attr.label(
             allow_files = True,
             default = "//flutter/private/test_kernel_driver:driver",
-            doc = "The driver.dill; unset when the Flutter version has no pin.",
+            doc = "The driver.dill; empty when the driver does not compile against the selected SDK.",
         ),
     },
     toolchains = ["//flutter/private:flutter_toolchain_type"],

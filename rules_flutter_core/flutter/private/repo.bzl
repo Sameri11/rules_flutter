@@ -8,12 +8,13 @@ def _flutter_sdk_stub(ctx):
     ctx.file("pubspec.lock", "packages: {}\nsdks: {}\n")
     ctx.file("pubspec.yaml", "name: flutter_tools\n")
     ctx.file("packages/flutter_tools/bin/flutter_tools.dart", "")
+    ctx.file("unavailable_version", ctx.attr.version)
     message = ctx.attr.failure_message or "The root module must declare flutter.sdk(version = \"X.Y.Z\") to build Flutter targets."
     build = """load(%s, "flutter_sdk_missing")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutter_tools.dart"])
+exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutter_tools.dart", "unavailable_version"])
 """ % repr(str(Label("//flutter/private:sdk_failure.bzl")))
     for target in [
         "dart",
@@ -51,7 +52,10 @@ exports_files(["pubspec.lock", "pubspec.yaml", "packages/flutter_tools/bin/flutt
 
 flutter_sdk = repository_rule(
     implementation = _flutter_sdk_stub,
-    attrs = {"failure_message": attr.string()},
+    attrs = {
+        "failure_message": attr.string(),
+        "version": attr.string(doc = "The selected SDK version, when there is one but not for this host."),
+    },
 )
 
 def _flutter_tools_lockfile_impl(ctx):
