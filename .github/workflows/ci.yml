@@ -150,6 +150,9 @@ jobs:
           set -o pipefail
           env -u ANDROID_HOME -u ANDROID_NDK_HOME bazel test //... --lockfile_mode=${{ env.BAZEL_LOCKFILE_MODE }} 2>&1 | tee ../bazel_test_core.log
 
+      - name: Test-kernel driver failures
+        run: python3 tools/ci/test_driver_failures.py
+
       - name: Writable SDK cache opt-outs
         run: python3 tools/ci/writable_cache_test.py
 
