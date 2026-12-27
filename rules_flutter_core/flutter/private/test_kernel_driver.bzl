@@ -31,7 +31,7 @@ def _fetch_sdk_packages(rctx, revision, sha256):
         allow_fail = True,
     )
     if not result.success:
-        fail("test_kernel_driver: cannot download {}; the warning above has the cause. {}".format(url, REMEDIES))
+        fail("test_kernel_driver: cannot download {}; any download warning above has the cause. {}".format(url, REMEDIES))
 
     # Only these are compiled; pkg/ as a whole is over 300 MB.
     for package in rctx.path("sdk/pkg").readdir():
@@ -171,16 +171,17 @@ def _fetch_closure(rctx, roots, local, remedies):
             package = hosted[name]
             found[name] = "pub/{}-{}".format(name, package["version"])
             archive = found[name] + ".tar.gz"
-            pending.append((archive, found[name], rctx.download(
-                url = "{}/api/archives/{}-{}.tar.gz".format(package["url"], name, package["version"]),
+            url = "{}/api/archives/{}-{}.tar.gz".format(package["url"], name, package["version"])
+            pending.append((url, archive, found[name], rctx.download(
+                url = url,
                 sha256 = package["sha256"],
                 output = archive,
                 block = False,
                 allow_fail = True,
             )))
-        for archive, output, download in pending:
+        for url, archive, output, download in pending:
             if not download.wait().success:
-                fail("cannot download {}; the warning above has the cause. {}".format(archive.removeprefix("pub/"), remedies))
+                fail("cannot download {}; any download warning above has the cause. {}".format(url, remedies))
             rctx.extract(archive, output)
             rctx.delete(archive)
         wave = {
@@ -242,7 +243,7 @@ filegroup(name = "srcs")
 def _test_kernel_driver_sources_impl(rctx):
     rctx.file("driver.dart", rctx.read(rctx.attr.driver_source))
     if not rctx.attr.sdk_sha256:
-        rctx.file("package_config.json", "{}\\n")
+        rctx.file("package_config.json", "{}\n")
         rctx.file("BUILD.bazel", _NO_SDK_BUILD.format(main = "driver.dart"))
         return rctx.repo_metadata(reproducible = True)
     revision = rctx.read(rctx.attr.sdk_revision).strip()

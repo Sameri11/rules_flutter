@@ -28,7 +28,7 @@ def _impl(module_ctx):
             url = "https://github.com/dart-lang/sdk/archive/{}.tar.gz".format(revision)
             result = module_ctx.download(url = url, output = "sdk.tar.gz", allow_fail = True)
             if not result.success:
-                fail("test_kernel_driver: cannot download {}; the warning above has the cause. {}".format(url, REMEDIES))
+                fail("test_kernel_driver: cannot download {}; any download warning above has the cause. {}".format(url, REMEDIES))
             digest = result.sha256
             facts = {version: {"sdk_sha256": digest}}
     else:
