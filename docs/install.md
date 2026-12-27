@@ -61,8 +61,11 @@ recorded in the lock. Overrides never change the lock.
 Fetching can reach GitHub even after the SDK version is pinned: the tools
 lockfile comes from `raw.githubusercontent.com` on each resolution, and the
 default `framework_source` comes from `github.com` when the SDK is fetched.
-If either host is blocked, rewrite `github.com` and
-`raw.githubusercontent.com` with Bazel's `--downloader_config`.
+Host tests also fetch a sha256-verified archive from the GitHub
+`dart-lang/sdk` repository at the selected Flutter SDK's Dart revision, plus
+the hosted packages in its pub lock from pub.dev. Rewrite `github.com`,
+`raw.githubusercontent.com`, and `pub.dev` with Bazel's `--downloader_config`
+when those hosts are blocked.
 
 ```starlark
 flutter.sdk(
