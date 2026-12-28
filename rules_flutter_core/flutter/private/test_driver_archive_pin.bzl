@@ -17,30 +17,31 @@ def _impl(module_ctx):
 
     # A complete pin lets the archive download overlap SDK provisioning.
     selected = module_ctx.read(tag.selected_version).strip()
-    pin = module_ctx.facts.get(selected, {}) if selected else {}
+    sdk_selected = bool(selected)
+    if not sdk_selected:
+        selected = module_ctx.read(tag.unavailable_version).strip()
+    pin = module_ctx.facts.get(selected, {}) if sdk_selected else {}
     if pin.get("sdk_sha256") and pin.get("dart_revision"):
         return _repos(module_ctx, tag, pin["dart_revision"], pin["sdk_sha256"], {selected: pin})
 
-    # Keep the pin when this host has only an SDK stub.
+    # Another host may have written the pin; an SDK stub is diagnosed when its toolchain is used.
     module_ctx.watch(tag.sdk_revision)
     if module_ctx.path(tag.sdk_revision).exists:
         revision = module_ctx.read(tag.sdk_revision).strip()
         if len(revision) != 40 or revision.strip("0123456789abcdef"):
             fail("test_kernel_driver: the Flutter SDK's Dart revision is not a commit id: {}".format(repr(revision)))
-        version = json.decode(module_ctx.read(tag.version_file))["frameworkVersion"]
-        digest = module_ctx.facts.get(version, {}).get("sdk_sha256", "")
-        facts = {version: {"dart_revision": revision, "sdk_sha256": digest}}
+        digest = pin.get("sdk_sha256", "")
+        facts = {selected: {"dart_revision": revision, "sdk_sha256": digest}}
         if not digest:
             url = "https://github.com/dart-lang/sdk/archive/{}.tar.gz".format(revision)
             result = module_ctx.download(url = url, output = "sdk.tar.gz", allow_fail = True)
             if not result.success:
                 fail("test_kernel_driver: cannot download {}; any download warning above has the cause. {}".format(url, REMEDIES))
             digest = result.sha256
-            facts = {version: {"dart_revision": revision, "sdk_sha256": digest}}
+            facts = {selected: {"dart_revision": revision, "sdk_sha256": digest}}
     else:
-        version = module_ctx.read(tag.unavailable_version)
-        existing = module_ctx.facts.get(version)
-        facts = {version: existing} if existing else {}
+        existing = module_ctx.facts.get(selected)
+        facts = {selected: existing} if existing else {}
     return _repos(module_ctx, tag, revision, digest, facts)
 
 def _repos(module_ctx, tag, revision, digest, facts):
@@ -80,7 +81,6 @@ _src = tag_class(attrs = {
     "selected_version": attr.label(mandatory = True),
     "unavailable_version": attr.label(mandatory = True),
     "vm_platform": attr.label(mandatory = True),
-    "version_file": attr.label(mandatory = True),
 })
 
 test_driver_archive_pin = module_extension(
