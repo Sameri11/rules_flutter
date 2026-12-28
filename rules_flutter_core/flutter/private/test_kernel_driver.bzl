@@ -1,9 +1,10 @@
 """The test-kernel driver: a Dart program over the SDK's own front_end, built as a kernel.
 
-- `test_kernel_driver_sources` downloads the Dart SDK archive at the selected SDK revision
-  and derives the driver's pub closure from Flutter's lock.
-- `test_kernel_driver_check` checks the driver against the selected SDK and forwards either
-  the driver's sources or the empty fallback source set.
+- `test_kernel_driver_sources` downloads the Dart SDK archive at the revision recorded in the
+  lock and derives the driver's pub closure from Flutter's lock.
+- `test_kernel_driver_check` rejects a recorded revision that differs from the selected SDK,
+  compiles the driver against that SDK, and forwards either the driver's sources or the empty
+  fallback source set.
 - `driver_dill` compiles driver.dill with the toolchain's frontend_server and VM platform.
   Paths in argv are repository-relative, and the kernel uses org-dartlang-root URIs, so the
   bytes do not depend on where the checkout is. -Dsdk_hash comes from the toolchain's Dart SDK
@@ -246,8 +247,7 @@ def _test_kernel_driver_sources_impl(rctx):
         rctx.file("package_config.json", "{}\n")
         rctx.file("BUILD.bazel", _NO_SDK_BUILD.format(main = "driver.dart"))
         return rctx.repo_metadata(reproducible = True)
-    revision = rctx.read(rctx.attr.sdk_revision).strip()
-    _fetch_sdk_packages(rctx, revision, rctx.attr.sdk_sha256)
+    _fetch_sdk_packages(rctx, rctx.attr.revision, rctx.attr.sdk_sha256)
     packages = _fetch_closure(rctx, _SDK_PACKAGES, {name: "sdk/pkg/" + name for name in _SDK_PACKAGES}, REMEDIES)
     _write_package_config(rctx, packages)
     _write_build(rctx, "driver.dart", packages)
@@ -255,11 +255,11 @@ def _test_kernel_driver_sources_impl(rctx):
 
 test_kernel_driver_sources = repository_rule(
     implementation = _test_kernel_driver_sources_impl,
-    doc = "The sha256-verified SDK package sources and Flutter-lock pub closure for the driver.",
+    doc = "The sha256-verified SDK package sources at the recorded Dart revision and Flutter-lock pub closure for the driver.",
     attrs = {
         "driver_source": attr.label(allow_single_file = True, mandatory = True),
         "lock": attr.label(allow_single_file = True, mandatory = True),
-        "sdk_revision": attr.label(allow_single_file = True, mandatory = True),
+        "revision": attr.string(doc = "The Dart SDK commit."),
         "sdk_sha256": attr.string(doc = "Empty when no Flutter SDK is available."),
     },
 )
@@ -270,6 +270,8 @@ def _test_kernel_driver_check_impl(rctx):
         return rctx.repo_metadata(reproducible = False)
 
     revision = rctx.read(rctx.attr.sdk_revision).strip()
+    if revision != rctx.attr.revision:
+        fail("test_kernel_driver: MODULE.bazel.lock records Dart revision {}, but the Flutter SDK has {}. Remove the test_driver_archive_pin entry from the lock and update it with `bazel mod deps --lockfile_mode=update`.".format(rctx.attr.revision, revision))
     errors = _check_driver_compiles(rctx, revision)
     if errors:
         rctx.file("driver_compile_error.bzl", _DRIVER_COMPILE_WARNING_BZL)
@@ -290,6 +292,7 @@ test_kernel_driver_check = repository_rule(
         "frontend_server": attr.label(allow_single_file = True, mandatory = True),
         "lock": attr.label(allow_single_file = True, mandatory = True),
         "package_config": attr.label(allow_single_file = True, mandatory = True),
+        "revision": attr.string(),
         "sdk_revision": attr.label(allow_single_file = True, mandatory = True),
         "sdk_sha256": attr.string(),
         "sources": attr.label(mandatory = True),

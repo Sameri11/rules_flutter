@@ -1365,6 +1365,7 @@
     },
     "@@sameri11_rules_flutter_core+//flutter/private:test_driver_archive_pin.bzl%test_driver_archive_pin": {
       "3.50.1": {
+        "dart_revision": "fa8c1270c374c1346931583a17c3b7f278d3822d",
         "sdk_sha256": "a0aae8ba3088a0a4b0b793d8d860da7fbc602330489385c25f6834925cb759a1"
       }
     }
