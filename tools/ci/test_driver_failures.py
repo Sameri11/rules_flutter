@@ -206,7 +206,8 @@ def main():
             ],
         )
         LOCK.write_text(edit_pin(LOCK.read_text(), lambda all_facts, key: all_facts.pop(key)))
-        strict.ok("mod", "deps", "--lockfile_mode=update")
+        recording.ok("mod", "deps", "--lockfile_mode=update")
+        recording.shutdown()
         repaired = json.loads(LOCK.read_text())
         [repaired_pin] = next(
             values for key, values in repaired["facts"].items()
