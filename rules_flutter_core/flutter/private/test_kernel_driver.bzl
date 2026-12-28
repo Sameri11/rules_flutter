@@ -246,8 +246,7 @@ def _test_kernel_driver_sources_impl(rctx):
         rctx.file("package_config.json", "{}\n")
         rctx.file("BUILD.bazel", _NO_SDK_BUILD.format(main = "driver.dart"))
         return rctx.repo_metadata(reproducible = True)
-    revision = rctx.read(rctx.attr.sdk_revision).strip()
-    _fetch_sdk_packages(rctx, revision, rctx.attr.sdk_sha256)
+    _fetch_sdk_packages(rctx, rctx.attr.revision, rctx.attr.sdk_sha256)
     packages = _fetch_closure(rctx, _SDK_PACKAGES, {name: "sdk/pkg/" + name for name in _SDK_PACKAGES}, REMEDIES)
     _write_package_config(rctx, packages)
     _write_build(rctx, "driver.dart", packages)
@@ -259,7 +258,7 @@ test_kernel_driver_sources = repository_rule(
     attrs = {
         "driver_source": attr.label(allow_single_file = True, mandatory = True),
         "lock": attr.label(allow_single_file = True, mandatory = True),
-        "sdk_revision": attr.label(allow_single_file = True, mandatory = True),
+        "revision": attr.string(doc = "The Dart SDK commit."),
         "sdk_sha256": attr.string(doc = "Empty when no Flutter SDK is available."),
     },
 )
@@ -270,6 +269,8 @@ def _test_kernel_driver_check_impl(rctx):
         return rctx.repo_metadata(reproducible = False)
 
     revision = rctx.read(rctx.attr.sdk_revision).strip()
+    if revision != rctx.attr.revision:
+        fail("test_kernel_driver: MODULE.bazel.lock records Dart revision {}, but the Flutter SDK has {}. Remove the test_driver_archive_pin entry from the lock and update it with `bazel mod deps --lockfile_mode=update`.".format(rctx.attr.revision, revision))
     errors = _check_driver_compiles(rctx, revision)
     if errors:
         rctx.file("driver_compile_error.bzl", _DRIVER_COMPILE_WARNING_BZL)
@@ -290,6 +291,7 @@ test_kernel_driver_check = repository_rule(
         "frontend_server": attr.label(allow_single_file = True, mandatory = True),
         "lock": attr.label(allow_single_file = True, mandatory = True),
         "package_config": attr.label(allow_single_file = True, mandatory = True),
+        "revision": attr.string(),
         "sdk_revision": attr.label(allow_single_file = True, mandatory = True),
         "sdk_sha256": attr.string(),
         "sources": attr.label(mandatory = True),

@@ -26,6 +26,7 @@ test_driver_archive.src(
     lock = "@flutter_tools_lockfile//:pubspec.lock",
     sdk_revision = "@flutter_sdk//:dart_sdk_revision",
     unavailable_version = "@flutter_sdk//:unavailable_version",
+    selected_version = "@flutter_tools_lockfile//:version",
     version_file = "@flutter_sdk//:flutter.version.json",
     vm_platform = "@flutter_sdk//:vm_platform_strong.dill",
 )
