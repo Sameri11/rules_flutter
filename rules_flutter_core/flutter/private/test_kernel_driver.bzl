@@ -2,8 +2,9 @@
 
 - `test_kernel_driver_sources` downloads the Dart SDK archive at the revision recorded in the
   lock and derives the driver's pub closure from Flutter's lock.
-- `test_kernel_driver_check` rejects a recorded revision that differs from the selected SDK
-  and forwards either the driver's sources or the empty fallback source set.
+- `test_kernel_driver_check` rejects a recorded revision that differs from the selected SDK,
+  compiles the driver against that SDK, and forwards either the driver's sources or the empty
+  fallback source set.
 - `driver_dill` compiles driver.dill with the toolchain's frontend_server and VM platform.
   Paths in argv are repository-relative, and the kernel uses org-dartlang-root URIs, so the
   bytes do not depend on where the checkout is. -Dsdk_hash comes from the toolchain's Dart SDK
