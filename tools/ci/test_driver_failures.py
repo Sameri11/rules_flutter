@@ -183,6 +183,41 @@ def main():
         LOCK.write_text(pinned)
         done("strict lock without the pin")
 
+        [recorded_pin] = next(
+            values for key, values in json.loads(pinned)["facts"].items()
+            if key.endswith("%test_driver_archive_pin")
+        ).values()
+        wrong_revision = "0" * 40
+        if wrong_revision == recorded_pin["dart_revision"]:
+            wrong_revision = "1" * 40
+
+        def wrong_dart_revision(all_facts, key):
+            [pin] = all_facts[key].values()
+            pin["dart_revision"] = wrong_revision
+
+        LOCK.write_text(edit_pin(pinned, wrong_dart_revision))
+        strict.fails(
+            "build", "--nobuild", STRICT, DRIVER,
+            says=[
+                "MODULE.bazel.lock records Dart revision " + wrong_revision,
+                "but the Flutter SDK has " + recorded_pin["dart_revision"],
+                "Remove the test_driver_archive_pin entry from the lock",
+                "bazel mod deps --lockfile_mode=update",
+            ],
+        )
+        LOCK.write_text(edit_pin(LOCK.read_text(), lambda all_facts, key: all_facts.pop(key)))
+        strict.ok("mod", "deps", "--lockfile_mode=update")
+        repaired = json.loads(LOCK.read_text())
+        [repaired_pin] = next(
+            values for key, values in repaired["facts"].items()
+            if key.endswith("%test_driver_archive_pin")
+        ).values()
+        if repaired_pin["dart_revision"] != recorded_pin["dart_revision"]:
+            fail("the update instruction did not repair the Dart revision", json.dumps(repaired_pin))
+        strict.ok("build", "--nobuild", STRICT, DRIVER)
+        LOCK.write_text(pinned)
+        done("wrong Dart revision, then repaired lock")
+
         with DRIVER_DART.open("a") as driver:
             driver.write("\nvoid _planted() => _doesNotExist();\n")
         output = test_with(strict, exec_log, False)

@@ -1,4 +1,4 @@
-"""Repository rules for the provisioned Flutter SDK."""
+"""Repository rules for Flutter SDK inputs and lockfiles."""
 
 load(":pub_lock_parser.bzl", "parse_pubspec_lock")
 
@@ -78,12 +78,14 @@ def _flutter_tools_lockfile_impl(ctx):
     else:
         ctx.file("pubspec.lock", "packages: {}\nsdks: {}\n")
         ctx.file("pubspec.yaml", "name: flutter_tools\n")
-    ctx.file("BUILD.bazel", "exports_files([\"pubspec.lock\", \"pubspec.yaml\"])\n")
+    ctx.file("version", ctx.attr.version)
+    ctx.file("BUILD.bazel", "exports_files([\"pubspec.lock\", \"pubspec.yaml\", \"version\"])\n")
 
 flutter_sdk_lockfile = repository_rule(
     implementation = _flutter_tools_lockfile_impl,
     attrs = {
         "url": attr.string(),
         "sha256": attr.string(),
+        "version": attr.string(doc = "The Flutter version; empty when no SDK is available."),
     },
 )

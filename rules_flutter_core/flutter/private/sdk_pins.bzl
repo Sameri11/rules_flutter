@@ -440,6 +440,7 @@ def _flutter_extension_impl(module_ctx):
         name = "flutter_tools_lockfile",
         url = "https://raw.githubusercontent.com/flutter/flutter/{}/pubspec.lock".format(pins["framework_commit"]),
         sha256 = pins["flutter_tools_lock_sha256"],
+        version = pins["version"],
     )
     _create_engine_artifact_repos(artifact_tags, engine_artifacts, tag, "")
 
