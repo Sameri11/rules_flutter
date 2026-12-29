@@ -374,7 +374,11 @@ flutter_core(
         saved_lock = lock.read_bytes()
         try:
             lock.write_bytes(old_sdk_lock.read_bytes())
-            matrix.case("3.47-lock-under-3.50-sdk", expect_failure=True)
+            matrix.case(
+                "3.47-lock-under-3.50-sdk",
+                expect_failure=True,
+                expected_text="flutter_test from sdk depends on stack_trace",
+            )
         finally:
             lock.write_bytes(saved_lock)
 
