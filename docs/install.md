@@ -48,10 +48,16 @@ lock. Archive module trees do not supply a root module or a shared `.bazelrc`.
 There are no settings inherited from a rules checkout.
 
 `flutter.sdk(version = "X.Y.Z")` accepts stable versions 3.47.0 or newer.
-Older versions and pre-releases are unsupported. The first extension resolution
-downloads canonical artifacts and writes their pins to Facts in
-`MODULE.bazel.lock`; review and commit that lock before using
-`--lockfile_mode=error`.
+Older versions and pre-releases are unsupported. The standalone starter uses
+Flutter 3.50.1 for both its module configuration and the host `flutter create`
+command. Other Flutter versions need compatible generated Android sources,
+manifest, widget test, and SDK constraints; update `pubspec.lock` and resolve
+a new `MODULE.bazel.lock` rather than copying the fixture lock.
+
+The first extension resolution downloads canonical artifacts and writes their
+pins to `MODULE.bazel.lock`. Local build and test commands use Bazel's default
+update behavior; review and commit the module lock after both commands. CI
+checks those commands with `--lockfile_mode=error` after the locks are committed.
 
 To use a mirror, set `base_url` to redirect Flutter Storage downloads, or
 override single pieces with `urls` and `sha256`, keyed by the piece names

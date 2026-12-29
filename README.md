@@ -14,13 +14,15 @@ Flutter project.
 Install Bazel 9.2.0, Android SDK platform 36 and build-tools 36.0.0, and
 Android NDK 28 or newer. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`.
 `flutter.sdk(version = "3.50.1")` provisions Flutter through Bazel; stable
-Flutter 3.47.0 or newer is supported.
+Flutter 3.47.0 or newer is supported. Use host Flutter 3.50.1 for the
+`flutter create` command.
 
-Create the empty Android app with host Flutter:
+Create the empty Android app:
 
 ```sh
 flutter create --empty --org com.example --platforms android hello_bazel
 cd hello_bazel
+mkdir -p test
 ```
 
 Copy these six files from [`tests/archive_consumer`](tests/archive_consumer/)
@@ -37,8 +39,9 @@ bazel test //:tests
 ```
 
 Bazel updates `MODULE.bazel.lock` as needed. Review and commit it with
-`pubspec.lock`. Later builds and tests use the same commands. With a connected
-Android device, optionally build and launch the debug app:
+`pubspec.lock`. Later builds and tests use the same commands. The debug APK
+targets arm64-v8a; use an arm64-v8a Android device. After launch, the screen
+shows `Hello World!`. With a connected device, optionally build and launch:
 
 ```sh
 bazel build //android/app:app -c fastbuild --@rules_flutter_core//flutter:mode=debug

@@ -5,18 +5,14 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 fixture="$root/tests/archive_consumer"
 mode="${1:?usage: archive_consumer_check.sh checked|fresh}"
 work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/archive-consumer.XXXXXX")"
-cleanup() {
-  if [[ -n "${fresh_root:-}" ]]; then rm -rf "$fresh_root"; fi
-  rm -rf "$work"
-}
+cleanup() { rm -rf "$work"; }
 trap cleanup EXIT
 
 if [[ "$mode" == fresh ]]; then
   command -v flutter >/dev/null
-  fresh_root="$work/fresh"
-  mkdir -p "$fresh_root"
-  flutter create --empty --org com.example --platforms android "$fresh_root/hello_bazel"
-  app="$fresh_root/hello_bazel"
+  app="$work/fresh/hello_bazel"
+  mkdir -p "$(dirname "$app")"
+  flutter create --empty --org com.example --platforms android "$app"
   for path in .bazelversion .bazelrc MODULE.bazel BUILD.bazel android/app/BUILD.bazel test/widget_test.dart; do
     mkdir -p "$app/$(dirname "$path")"
     cp "$fixture/$path" "$app/$path"
@@ -38,10 +34,7 @@ if [[ "$mode" == checked && ! -e MODULE.bazel.lock ]]; then
   exit 1
 fi
 shasum -a 256 pubspec.lock MODULE.bazel
-bazel() {
-  command bazel --nohome_rc --remote_cache= --remote_executor= \\
-    --remote_upload_local_results=false --remote_accept_cached=false "$@"
-}
+bazel() { command bazel --nohome_rc "$@"; }
 reject() {
   local log="$work/$1.log" expected="$2" rc=0
   shift 2
@@ -56,11 +49,11 @@ reject() {
 if [[ "$mode" == fresh ]]; then
   bazel build //android/app:app_unsigned.apk
   bazel test //:tests
-else
-  lock_mode="${BAZEL_LOCKFILE_MODE:-error}"
-  bazel build //android/app:app_unsigned.apk "--lockfile_mode=$lock_mode"
-  bazel test //:tests "--lockfile_mode=$lock_mode"
+elif [[ "${BAZEL_LOCKFILE_MODE:-error}" == update ]]; then
+  bazel build //android/app:app_unsigned.apk --lockfile_mode=update
+  bazel test //:tests --lockfile_mode=update
 fi
+cp MODULE.bazel.lock "$work/strict.lock"
 
 bazel build //android/app:app_unsigned.apk --lockfile_mode=error
 shasum -a 256 bazel-bin/android/app/app_unsigned.apk
@@ -78,6 +71,7 @@ grep -F 'Found 0 widgets with text "Goodbye World!"' "$work/negative.log"
 restore_test
 trap cleanup EXIT
 bazel "${suite[@]}"
+cmp MODULE.bazel.lock "$work/strict.lock"
 python3 - "$root" <<'PY'
 import sys
 from pathlib import Path
@@ -88,3 +82,4 @@ violations = guard.check_lock(str(lock), lock.read_text())
 if violations:
     raise SystemExit("\n".join(violations))
 PY
+bazel clean --expunge
