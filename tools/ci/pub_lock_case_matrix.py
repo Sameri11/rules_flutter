@@ -370,7 +370,7 @@ flutter_core(
         finally:
             secondary.write_bytes(saved_git_lock)
 
-        old_sdk_lock = repo / "tests/archive_consumer/pubspec.lock"
+        old_sdk_lock = repo / "tools/ci/fixtures/archive_consumer_flutter_3_47.pubspec.lock"
         saved_lock = lock.read_bytes()
         try:
             lock.write_bytes(old_sdk_lock.read_bytes())

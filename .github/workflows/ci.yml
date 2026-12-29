@@ -792,6 +792,36 @@ jobs:
             bazel_example_test_${{ matrix.example.name }}.log \
             bazel_example_hash_${{ matrix.example.name }}.log
 
+      - name: Verify standalone Android starter
+        if: matrix.os == 'ubuntu-latest' && matrix.example.name == 'no_plugins'
+        run: bash tools/ci/archive_consumer_check.sh checked
+
+      - name: Upload standalone starter module lock
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-latest' && matrix.example.name == 'no_plugins'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: module-lock-archive-consumer-ubuntu-latest
+          path: tests/archive_consumer/MODULE.bazel.lock
+          if-no-files-found: error
+
+      - name: Upload standalone starter module lock
+        if: always() && github.event_name == 'workflow_dispatch' && matrix.os == 'macos-15' && matrix.example.name == 'no_plugins'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: module-lock-archive-consumer-macos-15
+          path: tests/archive_consumer/MODULE.bazel.lock
+          if-no-files-found: error
+
+      - uses: ./.github/actions/stock-flutter
+        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-latest' && matrix.example.name == 'no_plugins'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
+
+      - name: Verify fresh Android starter
+        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-latest' && matrix.example.name == 'no_plugins'
+        run: bash tools/ci/archive_consumer_check.sh fresh
+
   standalone_assets_parity:
     name: Standalone assets — ${{ matrix.os }} — ${{ matrix.example }}
     runs-on: ${{ matrix.os }}

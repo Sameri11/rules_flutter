@@ -24,7 +24,5 @@ build --android_platforms=@rules_android//:arm64-v8a
 build -c opt
 build --@rules_flutter_core//flutter:mode=release
 
-# The committed MODULE.bazel.lock pins every repository input. Build with
-# --lockfile_mode=error so an unresolved archive or dependency fails instead
-# of silently rewriting the lock; after an intentional dependency change,
-# regenerate once with --lockfile_mode=update and commit the result.
+# Bazel updates module locks during resolution. Review and commit intentional
+# changes to MODULE.bazel.lock.

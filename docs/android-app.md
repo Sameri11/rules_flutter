@@ -1,9 +1,7 @@
 # Android apps
 
-This guide describes the current checkout API for composing Flutter artifacts
-with Android Bazel rules. For installation and a standalone archive starter, see
-[Installing rules_flutter](install.md); the archive example predates the current
-platform descriptor API, so do not combine its files with this configuration.
+This guide describes composing Flutter artifacts with Android Bazel rules.
+For the standalone Android app setup, see [Installing rules_flutter](install.md).
 
 ## Core and Android app targets
 

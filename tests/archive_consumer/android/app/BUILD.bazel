@@ -1,0 +1,16 @@
+load("@rules_flutter_android//flutter:defs.bzl", "flutter_android_app")
+load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+
+flutter_android_app(
+    name = "app",
+    core = "//:core",
+    manifest_values = {"applicationId": "com.example.hello_bazel"},
+    plugins = None,
+    deps = [":main_activity"],
+)
+
+kt_android_library(
+    name = "main_activity",
+    srcs = ["src/main/kotlin/com/example/hello_bazel/MainActivity.kt"],
+    deps = [":app_inputs"],
+)
