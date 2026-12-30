@@ -21,16 +21,6 @@ exports_files([
     "target_toolchain.bzl",
 ])
 
-[
-    starlark_doc_extract(
-        name = "api_reference_" + entry,
-        src = entry + ".bzl",
-        deps = ["//flutter/private:doc_sources"],
-    )
-    for entry in ["composition", "defs", "extensions", "modes", "target_toolchain"]
-]
-
-
 # The Flutter SDK toolchain type, for rules outside this module. The type is
 # declared in flutter/private; this alias is the name other modules use.
 alias(

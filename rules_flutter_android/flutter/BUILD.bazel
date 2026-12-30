@@ -23,21 +23,6 @@ filegroup(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-[
-    starlark_doc_extract(
-        name = "api_reference_" + entry,
-        src = entry + ".bzl",
-        deps = [
-            "//flutter/private:doc_sources",
-            ":abis.bzl",
-            "@bazel_skylib//rules:common_settings",
-            "@rules_flutter_core//flutter:composition.bzl",
-            "@rules_flutter_core//flutter:defs.bzl",
-        ],
-    )
-    for entry in ["abis", "composition", "defs", "extensions", "native_build_env"]
-]
-
 # The embedding belongs to this ruleset; consumers need not import the repos.
 filegroup(
     name = "embedding_jar_debug",

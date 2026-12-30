@@ -7,12 +7,6 @@ load(":registrant_test.bzl", "registrant_test_suite")
 package(default_visibility = ["//visibility:private"])
 
 filegroup(
-    name = "doc_sources",
-    srcs = glob(["*.bzl"]),
-    visibility = ["//flutter:__pkg__"],
-)
-
-filegroup(
     name = "starlark_sources",
     srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
     visibility = ["//tools/ci:__pkg__"],

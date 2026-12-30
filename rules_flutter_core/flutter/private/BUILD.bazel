@@ -36,12 +36,6 @@ load(":toolchain.bzl", "flutter_toolchain")
 
 package(default_visibility = ["//visibility:private"])
 
-filegroup(
-    name = "doc_sources",
-    srcs = glob(["*.bzl"]),
-    visibility = ["//flutter:__pkg__"],
-)
-
 exports_files(
     [
         "standalone_asset_actions.bzl",
