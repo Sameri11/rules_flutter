@@ -7,7 +7,11 @@ load(":rules.bzl", "execroot_path")
 visibility(["//flutter"])
 
 FlutterDeployInfo = provider(
-    doc = "A prebuilt application that Flutter can run.",
+    doc = """Describes a prebuilt application for Flutter launchers.
+
+    `artifact` is the built application. A core `run_sources` value is required
+    and must be non-None for `flutter_run`; `reinstall_fingerprint` is optional.
+    """,
     fields = ["artifact", "reinstall_fingerprint", "run_sources"],
 )
 
@@ -109,6 +113,12 @@ flutter_run_rule = rule(
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
 
-def flutter_run(name, tags = [], **kwargs):
-    """Runs a Flutter application with ibazel change notifications enabled."""
-    flutter_run_rule(name = name, tags = (tags or []) + ["ibazel_notify_changes"], **kwargs)
+def flutter_run(name, tags = [], *, app, **kwargs):
+    """Runs the app from a platform deployable target with ibazel change notifications enabled.
+
+    `app` must provide `FlutterDeployInfo` with a prebuilt `artifact` and non-None
+    core `run_sources` (`FlutterRunSourcesInfo`). The platform deployable must
+    combine its platform rules with the core app. `reinstall_fingerprint` is
+    optional and enables reinstall detection when provided.
+    """
+    flutter_run_rule(name = name, tags = (tags or []) + ["ibazel_notify_changes"], app = app, **kwargs)
