@@ -1,0 +1,20 @@
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_assets")
+
+flutter_assets(
+    "positional",
+    FLUTTER_ANDROID.target_platforms,
+    "@rules_flutter_android//flutter:native_build_env",
+    package_config = "@pub//:project_package_config.json",
+    pub_srcs = ["@pub//:all"],
+    pubspec = "//:fixture_pubspec",
+    tags = ["manual"],
+)
+
+flutter_assets(
+    name = "reuse",
+    package_config = "@pub//:project_package_config.json",
+    pub_srcs = ["@pub//:all"],
+    pubspec = "//:fixture_pubspec",
+    target_platforms = FLUTTER_ANDROID.target_platforms,
+    target_slices = [":positional_target_slices"],
+)

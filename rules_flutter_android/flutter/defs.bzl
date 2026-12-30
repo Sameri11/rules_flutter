@@ -68,14 +68,26 @@ FLUTTER_ANDROID = _flutter_platform(
     ],
 )
 
-def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BUILD_ENV, **kwargs):
+def flutter_assets(
+        name,
+        target_platforms,
+        native_build_env = _ANDROID_NATIVE_BUILD_ENV,
+        *,
+        pubspec,
+        package_config,
+        pub_srcs,
+        **kwargs):
     """Declares a public FlutterAssets action with Android target slices.
 
     Args:
       name: Name of the generated target.
       target_platforms: Android target platforms whose slices are bundled.
       native_build_env: Native build environment label.
-      **kwargs: Arguments forwarded to the core flutter_assets rule.
+      pubspec: The flutter_pubspec target for the app.
+      package_config: The pub hub's project_package_config.json.
+      pub_srcs: The pub hub's all target, as a list of labels.
+      **kwargs: Forwarded to the core flutter_assets rule. Pass target_slices
+        to reuse declared slices instead of creating them from target_platforms.
     """
     if "target_slices" not in kwargs:
         slices_name = name + "_target_slices"
@@ -84,7 +96,14 @@ def flutter_assets(name, target_platforms, native_build_env = _ANDROID_NATIVE_BU
             target_platforms = target_platforms,
         )
         kwargs["target_slices"] = [":" + slices_name]
-    _core_flutter_assets(name = name, native_build_env = native_build_env, **kwargs)
+    _core_flutter_assets(
+        name = name,
+        native_build_env = native_build_env,
+        pubspec = pubspec,
+        package_config = package_config,
+        pub_srcs = pub_srcs,
+        **kwargs
+    )
 
 def flutter_android_app(name, **kwargs):
     """Declares an Android app and its `<name>_deployable` run target.
