@@ -1,0 +1,8 @@
+--- a/kotlin/BUILD.bazel
++++ b/kotlin/BUILD.bazel
+@@ -23,3 +23,5 @@
+     ),
+     visibility = ["//visibility:public"],
+ )
++
++exports_files(["android.bzl"])

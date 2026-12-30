@@ -1,0 +1,63 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@stardoc//stardoc:stardoc.bzl", "stardoc")
+
+# Stardoc requires every .bzl that a documented file loads, transitively, to be
+# a bzl_library dep. The rulesets' api_sources cover their own files. The rest
+# of the closure is in rules_android, rules_kotlin and rules_java, whose own
+# bzl_library graphs omit it, and some files there are not exported at all.
+# This module lists that closure itself; .bazelrc disables visibility checks.
+PRIVATE_LOADS = [
+    "@rules_android//rules:android_split_transition_bzl",
+    "@rules_android//rules:bzl",
+    "@rules_android_ndk//:rules.bzl",
+    "@rules_kotlin//kotlin:android.bzl",
+    "@rules_java//java/private:proto_support",
+    "@rules_kotlin//kotlin/internal/jvm:jvm",
+    "@rules_kotlin//kotlin/internal:internal",
+    "@rules_kotlin//kotlin/internal/utils:utils",
+    "@rules_kotlin//src/main/starlark/core/compile:compile",
+    "@rules_kotlin//src/main/starlark/core/plugin:plugin",
+]
+
+CORE_DEPS = ["@rules_flutter_core//flutter:api_sources"]
+
+ANDROID_DEPS = ["@rules_flutter_android//flutter:api_sources"] + PRIVATE_LOADS
+
+[stardoc(
+    name = "stardoc_core_%s" % f,
+    out = "stardoc_core_%s.md" % f,
+    input = "@rules_flutter_core//flutter:%s.bzl" % f,
+    func_template = "templates/func.vm",
+    module_extension_template = "templates/module_extension.vm",
+    rule_template = "templates/rule.vm",
+    render_main_repo_name = True,
+    deps = CORE_DEPS,
+) for f in ["composition", "defs", "extensions", "modes", "target_toolchain"]]
+
+[stardoc(
+    name = "stardoc_android_%s" % f,
+    out = "stardoc_android_%s.md" % f,
+    input = "@rules_flutter_android//flutter:%s.bzl" % f,
+    func_template = "templates/func.vm",
+    module_extension_template = "templates/module_extension.vm",
+    rule_template = "templates/rule.vm",
+    render_main_repo_name = True,
+    deps = ANDROID_DEPS,
+) for f in ["abis", "composition", "defs", "extensions", "native_build_env"]]
+
+# Regenerate with `bazel run //:api_reference`; `bazel test //:api_reference_tests` fails when a page is stale.
+write_source_files(
+    name = "api_reference",
+    files = {
+        "core_composition.md": ":stardoc_core_composition",
+        "core_defs.md": ":stardoc_core_defs",
+        "core_extensions.md": ":stardoc_core_extensions",
+        "core_modes.md": ":stardoc_core_modes",
+        "core_target_toolchain.md": ":stardoc_core_target_toolchain",
+        "android_abis.md": ":stardoc_android_abis",
+        "android_composition.md": ":stardoc_android_composition",
+        "android_defs.md": ":stardoc_android_defs",
+        "android_extensions.md": ":stardoc_android_extensions",
+        "android_native_build_env.md": ":stardoc_android_native_build_env",
+    },
+)
