@@ -20,10 +20,15 @@ exports_files([
     "extensions.bzl",
     "target_toolchain.bzl",
 ])
-starlark_doc_extract(
-    name = "api_reference_target_toolchain",
-    src = "target_toolchain.bzl",
-)
+
+[
+    starlark_doc_extract(
+        name = "api_reference_" + entry,
+        src = entry + ".bzl",
+        deps = ["//flutter/private:doc_sources"],
+    )
+    for entry in ["composition", "defs", "extensions", "modes", "target_toolchain"]
+]
 
 
 # The Flutter SDK toolchain type, for rules outside this module. The type is
