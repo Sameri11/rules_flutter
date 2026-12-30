@@ -245,7 +245,7 @@ flutter_android_manifest = rule(
     implementation = _flutter_android_manifest_impl,
     doc = "Injects pubspec version facts into an Android manifest.",
     attrs = {
-        "manifest": attr.label(allow_single_file = [".xml"], mandatory = True, doc = "The app's AndroidManifest.xml. The output copies it with the pubspec's build name and build number written as the version."),
+        "manifest": attr.label(allow_single_file = [".xml"], mandatory = True, doc = "The app's AndroidManifest.xml. The output copies it with the pubspec's build name and build number written as the version. It must not declare `android:versionCode` or `android:versionName`."),
         "pubspec": attr.label(mandatory = True, providers = [FlutterPubspecInfo], doc = "A flutter_pubspec target. Its build name and build number become the manifest's version."),
         "_injector": attr.label(
             default = "//flutter/private:inject_version.py",
@@ -259,8 +259,8 @@ def flutter_assets_dir(assets):
     """Returns the android_binary assets_dir value for an asset directory target.
 
     Args:
-      assets: A label, or a relative label string, of a target whose default output
-        is a Flutter asset directory, such as a `flutter_assets` target.
+      assets: A label, or a relative label string, of the `flutter_assets` target
+        itself, not a filegroup or alias that forwards it.
 
     Returns:
       The `<package>/<name>` path of that target. Targets in another repository get

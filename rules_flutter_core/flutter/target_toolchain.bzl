@@ -64,7 +64,7 @@ flutter_target_toolchain = rule(
         ),
         "slice_id": attr.string(
             mandatory = True,
-            doc = "Stable name for the slice. It names the slice's bundle directory and identifies the slice in target-slice metadata and asset outputs.",
+            doc = "Stable name for the slice. It identifies the slice in target-slice metadata and asset outputs.",
         ),
     },
 )

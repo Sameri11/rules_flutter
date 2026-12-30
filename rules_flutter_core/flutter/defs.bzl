@@ -25,7 +25,8 @@ def flutter_platform(
     Args:
       name: the platform's short name. The core names its per-platform targets
         with it and uses it as the key in per-platform maps such as
-        `native_build_env` and `hook_outputs`.
+        `native_build_env` and `hook_outputs`. With `experimental_standalone_assets` it is
+        also the Target OS, so it must be the OS name, such as `android`.
       target_platforms: the platform labels this platform builds for. Must not be empty.
       constraint: a constraint value that selects this platform's configuration.
       slices_rule: optional rule that returns split outputs keyed by

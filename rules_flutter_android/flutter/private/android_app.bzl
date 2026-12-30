@@ -92,7 +92,8 @@ def flutter_android_app(
         it defaults to `@flutter_maven` and may be overridden. With `inputs=`, an
         explicit value must match that inputs target's Maven repository.
       manifest: the app's AndroidManifest.xml. Its version is the version in the
-        core's pubspec.yaml.
+        core's pubspec.yaml. It must not declare `android:versionCode` or
+        `android:versionName`.
       manifest_values: values the manifest does not carry. `applicationId` is
         required. `applicationName`, `minSdkVersion` and `targetSdkVersion` default
         to Flutter's values. `versionCode` and `versionName` are refused: the
@@ -127,6 +128,8 @@ def flutter_android_app(
         `zipalign_alignment` apply to the final APK `<name>`. `nocompress_extensions`
         defaults to `.so` plus, in debug builds, FLUTTER_DEBUG_UNCOMPRESSED_ASSETS.
         `assets` and `assets_dir` are set by the macro and refused here.
+        Test APKs inherit the forwarded arguments unless their entry overrides them,
+        except `visibility`, which is always private; `testonly` defaults to True there.
     """
 
     if "debug_platforms" in kwargs:
@@ -334,7 +337,7 @@ sources, so `core` must provide FlutterRunSourcesInfo.""",
         "app": attr.label(
             mandatory = True,
             providers = [ApkInfo],
-            doc = "The APK that flutter_android_app declares under its name.",
+            doc = "The APK target to deploy, such as an android_binary or a flutter_android_app.",
         ),
         "core": attr.label(
             mandatory = True,

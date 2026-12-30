@@ -14,7 +14,7 @@ FlutterDeployInfo = provider(
     """,
     fields = {
         "artifact": "The built application file that the launcher installs.",
-        "reinstall_fingerprint": "Optional file. The launcher watches it for native changes and asks for a restart to reinstall when it changes.",
+        "reinstall_fingerprint": "Optional file. Under ibazel, the launcher watches it for native changes and asks for a restart to reinstall when it changes.",
         "run_sources": "FlutterRunSourcesInfo for the app's Dart sources. None here makes flutter_run fail.",
     },
 )
@@ -126,6 +126,8 @@ def flutter_run(name, tags = [], *, app, **kwargs):
     """Runs the app from a platform deployable target with ibazel change notifications enabled.
 
     The launcher is experimental. Build and test rules do not depend on it.
+
+    Before the first launch, run `bazel run @rules_flutter_core//flutter -- pub get` in the package that holds pubspec.yaml; the launcher fails without its package configuration.
 
     `app` must provide `FlutterDeployInfo` with a prebuilt `artifact` and non-None
     core `run_sources` (`FlutterRunSourcesInfo`). The platform deployable must

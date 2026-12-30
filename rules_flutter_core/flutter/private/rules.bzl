@@ -867,7 +867,7 @@ dart_test_kernel = rule(
 Compiles the test's debug kernel over the package inputs its `package` provides, through the
 test-kernel driver as a persistent worker. If the driver does not compile against a
 future SDK, the build warns and uses frontend_server for that version. Set
-`//flutter:test_kernel_compiler=frontend_server` to opt out explicitly.
+`@rules_flutter_core//flutter:test_kernel_compiler=frontend_server` to opt out explicitly.
 It takes the test's own dart_defines and none of the app's: `flutter test` reads
 defines from its command line only, so an app's defines never reach a test.
 
@@ -1083,7 +1083,7 @@ dart_jit_kernel = rule(
     implementation = _dart_jit_kernel_impl,
     doc = """Compiles Dart sources to a debug (JIT) kernel (.dill) via frontend_server.
 
-Never reads //flutter:mode: the action is the same under both modes, so one
+Never reads @rules_flutter_core//flutter:mode: the action is the same under both modes, so one
 kernel serves a debug app and a debug test alike. Its entrypoint may be any .dart
 file in the package; see _dart_entry_uri.""",
     attrs = {
@@ -1744,7 +1744,7 @@ flutter_assets = rule(
 NOTICES.Z, fonts, shaders, declared assets) for packaging into an APK.
 
 Mode-independent, and free of app Dart: it takes no sources, entrypoint or kernel, and
-its action key is the same under every `//flutter:mode`. flutter_tools still compiles the
+its action key is the same under every `@rules_flutter_core//flutter:mode`. flutter_tools still compiles the
 stub's package closure for record-use, so SDK and pub/path `.dart` are inputs; app `lib/`
 is not. The debug kernel and snapshots are not part of it: the core's debug
 asset bundle adds them.
@@ -1912,8 +1912,9 @@ pub_lock_check = rule(
     implementation = _pub_lock_check_impl,
     doc = """Validates a pub hub's `pubspec.lock` against the Flutter SDK and the fetched packages.
 
-Each pub hub declares one as `lock_check`. flutter_core runs it during build
-validation while the `check_pub_lock` flag is true, its default.""",
+Each pub hub declares one as `lock_check`. `flutter_core` and `flutter_package` run it
+during build validation while the `@rules_flutter_core//flutter:check_pub_lock` flag is
+true, its default.""",
     attrs = {
         "lock": attr.label(
             allow_single_file = True,
@@ -2099,7 +2100,7 @@ Use this target to check a `pubspec.lock` that is not owned by either macro.""",
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Source files that declare the path dependencies. Each `path:` dependency in the lock must be covered by one of them.",
+            doc = "Sources of the `path:` dependencies. Each `path:` dependency in the lock needs at least one file under its directory.",
         ),
         "_checker": attr.label(
             default = "//flutter/private:check_path_deps.py",

@@ -6,7 +6,7 @@
 load("@rules_flutter_android//flutter:composition.bzl", "FLUTTER_EMBEDDING_ARTIFACTS")
 ```
 
-The Maven coordinates (`group:artifact:version`) of the AndroidX libraries that the
+The Maven coordinates (`group:artifact:version`) of the AndroidX and ReLinker libraries that the
 Flutter Android embedding needs at runtime. The embedding jar is fetched without
 them, so a hand-wired target that uses the embedding depends on them too.
 `flutter_embedding_deps` turns them into labels.

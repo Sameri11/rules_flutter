@@ -13,7 +13,7 @@ A flutter_test is these targets:
                          annotations, as a Dart library the bootstrap imports.
   <name>_kernel          dart_test_kernel over the bootstrap, the test sources,
                          the driver and the package. Always debug: tests never
-                         read //flutter:mode.
+                         read @rules_flutter_core//flutter:mode.
 
 The launcher is a test so that Bazel sets TEST_SRCDIR, TEST_TMPDIR and the
 filter/shard variables for it.
