@@ -53,7 +53,7 @@ class Case:
     build: str
     # None: the query must succeed with exactly `labels`. Otherwise a regex the stderr must match.
     rejection: Optional[str] = None
-    # Valid forms only: the complete label set, relative to the package, as in `:app`.
+    # Valid forms only: the complete label set, relative to the package, as in `app`.
     labels: tuple[str, ...] = ()
     # Valid forms only: (label, tag) pairs. Labels do not show tags, so each is queried with attr(tags, ...).
     tags: tuple[tuple[str, str], ...] = ()
@@ -307,7 +307,14 @@ def selftest() -> None:
     expect_failure(valid, answers(labels_out=labels_ok + "//valid:extra\n"), "extra ['//valid:extra']")
     expect_failure(valid, answers(labels_out="//valid:app\n"), "missing ['//valid:app_debug_manifest']")
     expect_failure(valid, answers(tags_out=""), "//valid:app lacks tag manual")
-    expect_failure(valid, lambda expression: QueryResult(1, "", "ERROR: first\nERROR: last line"), "ERROR: last line")
+
+    def tag_query_fails(expression: str) -> QueryResult:
+        if expression.startswith("attr("):
+            return QueryResult(1, "", "ERROR: tag query broke")
+        return QueryResult(0, labels_ok, "")
+
+    expect_failure(valid, tag_query_fails, "tag query failed with status 1")
+    expect_failure(valid, lambda expression: QueryResult(1, "", "ERROR: first\nERROR: last line"), "ERROR: first\n    ERROR: last line")
     expect_failure(valid, lambda expression: QueryResult(0, "\n", "WARNING: only diagnostics"), "no labels")
 
     assert classify(rejected, package, lambda expression: QueryResult(1, "", "ERROR: a needle")) == "rejected as expected"
@@ -333,7 +340,13 @@ def selftest() -> None:
         assert not any(workspace.iterdir()), "package left behind after a run"
 
         files = Case("files", "", labels=("app",), files=DEBUG_MANIFEST_FILES)
-        run_cases(workspace, (files,), lambda expression: QueryResult(0, "//api_contract_files:app\n", ""))
+        package_dir = workspace / (PACKAGE_PREFIX + "files")
+
+        def manifest_present(expression: str) -> QueryResult:
+            assert (package_dir / "src/debug/AndroidManifest.xml").is_file(), "debug manifest not written before the query"
+            return QueryResult(0, "//{}:app\n".format(package_dir.name), "")
+
+        run_cases(workspace, (files,), manifest_present)
         assert not any(workspace.iterdir()), "package with files left behind"
     print("api_contract_check selftest passed")
 
