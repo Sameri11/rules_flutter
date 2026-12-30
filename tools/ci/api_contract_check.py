@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Check the public call forms of the Android app, assets and run macros with strict consumer queries.
 
-Run from tests/consumer. Each case writes one disposable package, queries its
-`:all` label with the lock mode from BAZEL_LOCKFILE_MODE and removes the package,
-also after a failure. Valid forms must load with labels on stdout. Rejected forms
-must fail with the expected message on stderr.
+Run from tests/consumer. Each case writes one disposable package, queries it
+with the lock mode from BAZEL_LOCKFILE_MODE and removes the package, also after
+a failure. A valid form must return exactly its expected labels, and its tags
+must hold. A rejected form must fail with the expected message on stderr.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from typing import Callable, Optional
 
 BAZEL = os.environ.get("BAZEL", "bazel")
 PACKAGE_PREFIX = "api_contract_"
+STDERR_TAIL_LINES = 6
 
 ANDROID_LOAD = 'load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app", "flutter_assets")'
 CORE_LOAD = 'load("@rules_flutter_core//flutter:defs.bzl", "flutter_run")'
@@ -38,6 +39,8 @@ ASSET_OPTIONS = [
     'pubspec = "//:fixture_pubspec"',
     'tags = ["manual"]',
 ]
+DEBUG_MANIFEST = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" />\n'
+DEBUG_MANIFEST_FILES = (("src/debug/AndroidManifest.xml", DEBUG_MANIFEST),)
 
 
 class CheckError(Exception):
@@ -48,8 +51,14 @@ class CheckError(Exception):
 class Case:
     name: str
     build: str
-    # None: the query must succeed with labels. Otherwise a regex the stderr must match.
+    # None: the query must succeed with exactly `labels`. Otherwise a regex the stderr must match.
     rejection: Optional[str] = None
+    # Valid forms only: the complete label set, relative to the package, as in `:app`.
+    labels: tuple[str, ...] = ()
+    # Valid forms only: (label, tag) pairs. Labels do not show tags, so each is queried with attr(tags, ...).
+    tags: tuple[tuple[str, str], ...] = ()
+    # Files written beside BUILD.bazel, as (relative path, text).
+    files: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -75,10 +84,42 @@ def assets(*arguments: str) -> str:
     return build(ANDROID_LOAD, "flutter_assets", [*arguments, *ASSET_OPTIONS])
 
 
+APP_LABELS = (
+    "app",
+    "app_binary",
+    "app_check_test",
+    "app_deployable",
+    "app_inputs",
+    "app_inputs_bundle",
+    "app_inputs_embedding",
+    "app_inputs_kernel_free_bundle",
+    "app_inputs_maven_repository",
+    "app_inputs_native",
+    "app_inputs_pubspec",
+    "app_inputs_registrant",
+    "app_manifest",
+)
+
+
 CASES = (
-    Case("app_core_positional_name", app('"app"', CORE, "plugins = None")),
-    Case("app_debug_manifest_none", app('"app"', CORE, "plugins = None", "debug_manifest = None")),
-    Case("app_reused_inputs", app('"app"', 'inputs = "//:hand_wired_inputs"')),
+    Case(
+        "app_core_positional_name",
+        app('"app"', CORE, "plugins = None"),
+        labels=APP_LABELS,
+    ),
+    Case(
+        "app_debug_manifest_none",
+        app('"app"', CORE, "plugins = None", "debug_manifest = None"),
+        labels=APP_LABELS,
+        files=DEBUG_MANIFEST_FILES,
+    ),
+    Case(
+        "app_debug_manifest_omitted",
+        app('"app"', CORE, "plugins = None"),
+        labels=(*APP_LABELS, "app_debug_manifest"),
+        files=DEBUG_MANIFEST_FILES,
+    ),
+    Case("app_reused_inputs", app('"app"', 'inputs = "//:hand_wired_inputs"'), labels=("app", "app_binary", "app_check_test", "app_deployable", "app_manifest")),
     Case(
         "run_positional_tags",
         build(
@@ -86,10 +127,13 @@ CASES = (
             "flutter_run",
             ['"run"', '["manual"]', 'app = "//mixed_platform:fake_deployable"', 'visibility = ["//visibility:public"]'],
         ),
+        labels=("run",),
+        tags=(("run", "manual"), ("run", "ibazel_notify_changes")),
     ),
     Case(
         "assets_three_positional",
         assets('"assets"', "FLUTTER_ANDROID.target_platforms", '"@rules_flutter_android//flutter:native_build_env"'),
+        labels=("assets", "assets_target_slices"),
     ),
     Case(
         "assets_reused_target_slices",
@@ -104,6 +148,7 @@ CASES = (
                 *ASSET_OPTIONS,
             ],
         ),
+        labels=("assets", "assets_target_slices", "reuse"),
     ),
     Case(
         "app_debug_platforms",
@@ -157,27 +202,56 @@ def lock_mode() -> str:
     return os.environ.get("BAZEL_LOCKFILE_MODE", "error")
 
 
-def query(target: str) -> QueryResult:
-    argv = [BAZEL, "query", "--lockfile_mode=" + lock_mode(), "--noshow_progress", "--output=label", target]
+def query(expression: str) -> QueryResult:
+    argv = [BAZEL, "query", "--lockfile_mode=" + lock_mode(), "--noshow_progress", "--output=label", expression]
     result = subprocess.run(argv, capture_output=True, text=True)
     return QueryResult(result.returncode, result.stdout, result.stderr)
 
 
-def classify(case: Case, result: QueryResult) -> str:
-    """Return a one-line outcome, or raise CheckError. Labels come from stdout only."""
-    if case.rejection is None:
-        if result.returncode != 0:
-            tail = result.stderr.strip().splitlines()[-1:] or [""]
-            raise CheckError("{}: query failed with status {}: {}".format(case.name, result.returncode, tail[0]))
-        labels = [line for line in result.stdout.splitlines() if line.strip()]
-        if not labels:
-            raise CheckError("{}: query succeeded with no labels".format(case.name))
-        return "accepted, {} labels".format(len(labels))
+def stderr_tail(result: QueryResult) -> str:
+    lines = result.stderr.strip().splitlines()[-STDERR_TAIL_LINES:]
+    return "\n    ".join(lines) or "(empty stderr)"
+
+
+def labels_of(result: QueryResult) -> set[str]:
+    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+
+
+def check_valid(case: Case, package: str, run_query: Callable[[str], QueryResult]) -> str:
+    result = run_query(package + ":all")
+    if result.returncode != 0:
+        raise CheckError("{}: query failed with status {}; stderr tail:\n    {}".format(case.name, result.returncode, stderr_tail(result)))
+    labels = labels_of(result)
+    if not labels:
+        raise CheckError("{}: query succeeded with no labels".format(case.name))
+    expected = {"{}:{}".format(package, name) for name in case.labels}
+    missing = sorted(expected - labels)
+    extra = sorted(labels - expected)
+    if missing or extra:
+        raise CheckError("{}: labels differ from the expected set: missing {}, extra {}".format(case.name, missing, extra))
+    for label, tag in case.tags:
+        tagged = run_query("attr(tags, {}, {}:all)".format(tag, package))
+        if tagged.returncode != 0:
+            raise CheckError("{}: tag query failed with status {}; stderr tail:\n    {}".format(case.name, tagged.returncode, stderr_tail(tagged)))
+        if "{}:{}".format(package, label) not in labels_of(tagged):
+            raise CheckError("{}: {}:{} lacks tag {}".format(case.name, package, label, tag))
+    return "accepted, {} labels, {} tags".format(len(labels), len(case.tags))
+
+
+def check_rejected(case: Case, package: str, run_query: Callable[[str], QueryResult]) -> str:
+    result = run_query(package + ":all")
     if result.returncode == 0:
         raise CheckError("{}: rejected form was accepted".format(case.name))
     if not re.search(case.rejection, result.stderr):
-        raise CheckError("{}: rejected with an unexpected message".format(case.name))
+        raise CheckError("{}: rejected with an unexpected message; expected /{}/; stderr tail:\n    {}".format(case.name, case.rejection, stderr_tail(result)))
     return "rejected as expected"
+
+
+def classify(case: Case, package: str, run_query: Callable[[str], QueryResult]) -> str:
+    """Return a one-line outcome, or raise CheckError."""
+    if case.rejection is None:
+        return check_valid(case, package, run_query)
+    return check_rejected(case, package, run_query)
 
 
 def write_case(workspace: Path, case: Case) -> Path:
@@ -186,16 +260,20 @@ def write_case(workspace: Path, case: Case) -> Path:
         raise CheckError("refusing to overwrite existing {}".format(directory.name))
     directory.mkdir()
     (directory / "BUILD.bazel").write_text(case.build)
+    for relative, text in case.files:
+        path = directory / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
     return directory
 
 
 def run_cases(workspace: Path, cases: tuple[Case, ...], run_query: Callable[[str], QueryResult]) -> list[str]:
-    """Return one line per case; a failed case's line starts with FAIL."""
+    """Return one line per case; a failed case's line starts with FAIL and may continue with a stderr tail."""
     lines = []
     for case in cases:
         directory = write_case(workspace, case)
         try:
-            lines.append("{}: {}".format(case.name, classify(case, run_query("//{}:all".format(directory.name)))))
+            lines.append("{}: {}".format(case.name, classify(case, "//" + directory.name, run_query)))
         except CheckError as error:
             lines.append("FAIL {}".format(error))
         finally:
@@ -204,37 +282,42 @@ def run_cases(workspace: Path, cases: tuple[Case, ...], run_query: Callable[[str
 
 
 def selftest() -> None:
-    valid = Case("valid", "")
+    package = "//valid"
+    valid = Case("valid", "", labels=("app", "app_debug_manifest"), tags=(("app", "manual"),))
     rejected = Case("rejected", "", r"needle")
+    labels_ok = "//valid:app\n//valid:app_debug_manifest\n"
 
-    assert classify(valid, QueryResult(0, "//valid:all\n", "WARNING: noise\n")) == "accepted, 1 labels"
-    for result in (
-        QueryResult(1, "", "ERROR: broken"),
-        QueryResult(0, "\n", "WARNING: only diagnostics"),
-    ):
-        try:
-            classify(valid, result)
-        except CheckError:
-            pass
-        else:
-            raise AssertionError("valid form was not rejected: {}".format(result))
+    def answers(labels_out: str = labels_ok, tags_out: str = "//valid:app\n") -> Callable[[str], QueryResult]:
+        def run_query(expression: str) -> QueryResult:
+            if expression.startswith("attr("):
+                return QueryResult(0, tags_out, "")
+            return QueryResult(0, labels_out, "WARNING: noise\n")
 
-    assert classify(rejected, QueryResult(1, "", "ERROR: a needle")) == "rejected as expected"
-    for result in (
-        QueryResult(0, "//valid:all\n", "needle"),
-        QueryResult(1, "", "ERROR: another failure"),
-    ):
+        return run_query
+
+    def expect_failure(case: Case, run_query: Callable[[str], QueryResult], needle: str) -> None:
         try:
-            classify(rejected, result)
-        except CheckError:
-            pass
+            classify(case, package, run_query)
+        except CheckError as error:
+            assert needle in str(error), str(error)
         else:
-            raise AssertionError("rejected form was not failed: {}".format(result))
+            raise AssertionError("{} was not rejected: {}".format(case.name, needle))
+
+    assert classify(valid, package, answers()) == "accepted, 2 labels, 1 tags"
+    expect_failure(valid, answers(labels_out=labels_ok + "//valid:extra\n"), "extra ['//valid:extra']")
+    expect_failure(valid, answers(labels_out="//valid:app\n"), "missing ['//valid:app_debug_manifest']")
+    expect_failure(valid, answers(tags_out=""), "//valid:app lacks tag manual")
+    expect_failure(valid, lambda expression: QueryResult(1, "", "ERROR: first\nERROR: last line"), "ERROR: last line")
+    expect_failure(valid, lambda expression: QueryResult(0, "\n", "WARNING: only diagnostics"), "no labels")
+
+    assert classify(rejected, package, lambda expression: QueryResult(1, "", "ERROR: a needle")) == "rejected as expected"
+    expect_failure(rejected, lambda expression: QueryResult(0, "//valid:app\n", "needle"), "rejected form was accepted")
+    expect_failure(rejected, lambda expression: QueryResult(1, "", "ERROR: another failure"), "ERROR: another failure")
 
     with tempfile.TemporaryDirectory() as directory:
         workspace = Path(directory)
 
-        def broken(target: str) -> QueryResult:
+        def broken(expression: str) -> QueryResult:
             raise RuntimeError("bazel unavailable")
 
         try:
@@ -245,9 +328,13 @@ def selftest() -> None:
             raise AssertionError("query exception was swallowed")
         assert not any(workspace.iterdir()), "package left behind after a failed query"
 
-        lines = run_cases(workspace, (valid, rejected), lambda target: QueryResult(0, "//x:all\n", ""))
-        assert lines[0].startswith("valid:") and lines[1].startswith("FAIL rejected:"), lines
+        lines = run_cases(workspace, (valid, rejected), lambda expression: QueryResult(0, "//x:all\n", ""))
+        assert lines[0].startswith("FAIL valid:") and lines[1].startswith("FAIL rejected:"), lines
         assert not any(workspace.iterdir()), "package left behind after a run"
+
+        files = Case("files", "", labels=("app",), files=DEBUG_MANIFEST_FILES)
+        run_cases(workspace, (files,), lambda expression: QueryResult(0, "//api_contract_files:app\n", ""))
+        assert not any(workspace.iterdir()), "package with files left behind"
     print("api_contract_check selftest passed")
 
 

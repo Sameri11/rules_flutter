@@ -14,6 +14,7 @@ FILES = {
     "android": "flutter/private/android.bzl",
     "android_defs": "flutter/defs.bzl",
     "android_app": "flutter/private/android_app.bzl",
+    "android_platform": "flutter/private/android_platform.bzl",
     "compile_sdk": "flutter/private/compile_sdk.bzl",
     "plugins": "flutter/private/plugins.bzl",
     "ndk": "flutter/private/ndk.bzl",
@@ -41,7 +42,7 @@ FILES = {
 }
 
 # Owned by rules_flutter_android: checked only when --android-root names that module.
-ANDROID_FILES = frozenset(("android", "android_defs", "android_app", "compile_sdk", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
+ANDROID_FILES = frozenset(("android", "android_defs", "android_app", "android_platform", "compile_sdk", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
 _CORE_PRIVATE_LABEL = re.compile(r"@@?rules_flutter_core[^/]*//flutter/private(?=[:/\"])")
 
 
@@ -227,7 +228,7 @@ class Checker:
             self.fail("A", "repo.bzl must not resolve a host Flutter SDK from PATH")
 
     def check_b(self):
-        for name in ("defs", "android", "android_defs", "android_app", "run", "test", "test_driver", "core", "android_inputs", "apk_check"):
+        for name in ("defs", "android", "android_defs", "android_app", "android_platform", "run", "test", "test_driver", "core", "android_inputs", "apk_check"):
             tree = self.tree(name, "B")
             if tree is None:
                 continue
