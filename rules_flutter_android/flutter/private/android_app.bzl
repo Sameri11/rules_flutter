@@ -7,11 +7,14 @@ after Android packaging. Each default is an argument. Variants of one app share 
 through `inputs`, so the engine strip, the AOT library and the asset copy are built once.
 """
 
+load("@rules_android//providers:providers.bzl", "ApkInfo")
 load("@rules_android//rules:rules.bzl", "android_binary", "android_library")
 load("@rules_flutter_core//flutter:composition.bzl", "flutter_debug_core")
+load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo", "FlutterRunSourcesInfo")
 load(":abis.bzl", "MIN_SDK")
-load(":android.bzl", "flutter_android_assets", "flutter_android_kernel_overlay", "flutter_android_manifest", "flutter_assets_dir")
+load(":android.bzl", "android_assets_platform_transition", "flutter_android_assets", "flutter_android_kernel_overlay", "flutter_android_manifest", "flutter_assets_dir")
 load(":android_inputs_rules.bzl", "flutter_android_inputs")
+load(":android_platform.bzl", "FLUTTER_ANDROID")
 load(":apk_check.bzl", "flutter_apk_check")
 load(":integration_test_runner.bzl", "flutter_android_integration_test")
 load(":maven_identity.bzl", "check_flutter_maven_repository")
@@ -45,6 +48,7 @@ _TEST_APK_TAG = "flutter-test-apk"
 
 def flutter_android_app(
         name,
+        *,
         core = None,
         inputs = None,
         plugins = _UNSET,
@@ -58,7 +62,6 @@ def flutter_android_app(
         test_apps = {},
         integration_tests = [],
         integration_test_defaults = {},
-        debug_platforms = None,
         **kwargs):
     """A Flutter app packaged by android_binary with the standard Android defaults.
 
@@ -66,7 +69,7 @@ def flutter_android_app(
     existing flutter_android_inputs target. `test_apps` declares debug APKs with
     the app's identity and Android inputs; test-only Dart artifacts can replace
     their kernel without creating another inputs target. Generated helper targets
-    carry the caller's tags plus `manual`.
+    carry the caller's tags plus `manual`. Use `<name>_deployable` with flutter_run.
 
     Args:
       name: the APK's target name.
@@ -76,8 +79,8 @@ def flutter_android_app(
         `<inputs>_bundle`, `<inputs>_native` and `<inputs>_pubspec` from its name.
         Its `core` and `plugins` are the ones it was declared with, and it must be
         visible from this package.
-      plugins: the plugin repository, e.g. "@flutter_plugins", or None for an app
-        without plugins.
+      plugins: with `core`, pass the plugin repository, e.g. "@flutter_plugins",
+        or None for an app without plugins. With `inputs`, omit this argument.
       maven_repo: optional Maven repository alias. With plugins it must resolve
         to the same canonical repository selected by the project; without plugins
         it defaults to `@flutter_maven` and may be overridden. With `inputs=`, an
@@ -109,12 +112,14 @@ def flutter_android_app(
         manifest requests at install (`adb install -g`); special app-op
         permissions are not covered. False leaves the post-install state, so
         the app prompts, for testing permission flows.
-      debug_platforms: descriptors used by generated debug cores.
       **kwargs: forwarded to android_binary, and tags and visibility also to
         `<name>_check_test`. `assets` and `assets_dir` are set by the macro and
         refused here.
     """
 
+    if "debug_platforms" in kwargs:
+        fail("flutter_android_app: `debug_platforms` is supplied by the Android app macro.")
+    debug_platforms = [FLUTTER_ANDROID]
     deps = deps or []
     maven_validation = []
 
@@ -280,6 +285,41 @@ def flutter_android_app(
         native_label = native_label,
         debug_platforms = debug_platforms,
     )
+
+    flutter_android_deployable(
+        name = name + "_deployable",
+        app = ":" + name,
+        core = core if core != None else inputs_label.same_package_label(inputs_label.name + "_bundle"),
+        visibility = kwargs.get("visibility"),
+        tags = kwargs.get("tags") or [],
+        testonly = kwargs.get("testonly", False),
+        target_compatible_with = kwargs.get("target_compatible_with", []),
+    )
+
+def _deployable_impl(ctx):
+    apk = ctx.attr.app[ApkInfo].signed_apk
+    fingerprint = ctx.actions.declare_file(ctx.label.name + ".fingerprint")
+    dart = ctx.toolchains["@rules_flutter_core//flutter:toolchain_type"].flutter.dart
+    ctx.actions.run(
+        executable = dart,
+        inputs = [apk, ctx.file._fingerprint_tool],
+        outputs = [fingerprint],
+        arguments = [ctx.file._fingerprint_tool.path, apk.path, fingerprint.path],
+        mnemonic = "FlutterReinstallFingerprint",
+    )
+    (core,) = ctx.attr.core
+    run_sources = core[FlutterRunSourcesInfo] if FlutterRunSourcesInfo in core else None
+    return [FlutterDeployInfo(artifact = apk, reinstall_fingerprint = fingerprint, run_sources = run_sources)]
+
+flutter_android_deployable = rule(
+    implementation = _deployable_impl,
+    attrs = {
+        "app": attr.label(mandatory = True, providers = [ApkInfo]),
+        "core": attr.label(mandatory = True, cfg = android_assets_platform_transition),
+        "_fingerprint_tool": attr.label(default = Label("//flutter:reinstall_fingerprint.dart"), allow_single_file = True),
+    },
+    toolchains = ["@rules_flutter_core//flutter:toolchain_type"],
+)
 
 def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_manifest, pubspec, manifest_values, resource_files, app_deps, app_extra_deps, debug_manifest_deps, app_kwargs, tags, native_label, debug_platforms):
     reserved = ["debug", "deployable", "inputs", "manifest", "debug_manifest", "maven_repo_check", "check_test", "binary"]
