@@ -141,10 +141,10 @@ packages for each split. `native` is the `<name>_native` target of each
 flutter_android_inputs the binary depends on, read in each split; its files are the
 split's declared Flutter libraries.
 
-Per ABI, lib/<abi>/ must hold exactly the declared names, each with the declared
+Per ABI, `lib/<abi>/` must hold exactly the declared names, each with the declared
 file's CRC-32, and its .so entries must be stored, so a missing, extra, changed or
 deflated library fails. Every mismatch is reported in one run. The expected set also
-holds the lib/<abi>/*.so entries of each AAR and library archive the binary packages
+holds the `lib/<abi>/*.so` entries of each AAR and library archive the binary packages
 for the split, with their CRC-32 taken from the archive. A name shipped by a file and
 an archive, or by two archives with different bytes, fails.
 

@@ -112,12 +112,12 @@ def platform_neutral_files_rule(configuration_transition):
     """
     return rule(
         implementation = _platform_neutral_files_impl,
-        doc = "Passes a target's files through under the supplied configuration reset.",
+        doc = "Passes a target's files through, built under this rule's configuration transition.",
         attrs = {
             "src": attr.label(
                 mandatory = True,
                 cfg = configuration_transition,
-                doc = "The target whose files pass through. It is built in the configuration that configuration_transition returns.",
+                doc = "The target whose files pass through. By default it is built for the host platform, so each target platform shares one copy.",
             ),
         },
     )
