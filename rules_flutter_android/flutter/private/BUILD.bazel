@@ -119,3 +119,9 @@ android_link_toolchain(
     name = "android_link_toolchain",
     visibility = ["//visibility:public"],
 )
+
+filegroup(
+    name = "api_sources",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//visibility:public"],
+)

@@ -150,3 +150,9 @@ filegroup(
 native_build_env(name = "native_build_env")
 
 flutter_android_target_toolchains()
+
+filegroup(
+    name = "api_sources",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//visibility:public"],
+)
