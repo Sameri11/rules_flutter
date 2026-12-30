@@ -57,7 +57,7 @@ ANDROID_DEPS = ["@rules_flutter_android//flutter:api_sources"] + PRIVATE_LOADS
     "native_build_env",
 ]]
 
-# Regenerate with `bazel run //:api_reference`; `bazel test //:api_reference_tests` fails when a page is stale.
+# Regenerate with `bazel run //:api_reference`; `bazel test //...` fails when a page is stale.
 write_source_files(
     name = "api_reference",
     files = {
