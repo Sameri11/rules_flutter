@@ -70,6 +70,7 @@ def render():
     assert ast.unparse(binding(ANDROID / 'defs.bzl', 'FLUTTER_ANDROID').func) == '_flutter_platform'
     yield '\n## FLUTTER_ANDROID\n\n`BUILD.bazel` · Android platform descriptor. Pass it in `platforms` to `flutter_core`.'
     yield snippet('BUILD.bazel', 'FLUTTER_ANDROID', 'flutter_core')
+    yield 'For manual asset wiring, pass `FLUTTER_ANDROID.target_platforms` to `flutter_assets`. The experimental standalone bundle uses `FLUTTER_ANDROID.shader_targets` and `FLUTTER_ANDROID.shader_compiler_args` as `shader_targets` and `shader_args`.'
     yield '## flutter_android_app\n\n`android/app/BUILD.bazel` · Packages an APK and declares `<name>_deployable` for [flutter_run](#flutter_run).'
     yield snippet('android/app/BUILD.bazel', 'flutter_android_app')
     yield '**Choose one:** pass `core` and an explicit `plugins` (use `None` for no plugins), or reuse `inputs` and omit both `core` and `plugins`. Set `manifest_values["applicationId"]` in either case.'
@@ -80,7 +81,7 @@ def render():
     assert kwargs(app)['mandatory'].value
     yield '\n## flutter_run\n\n`BUILD.bazel` · **Experimental.** Requires workspace package metadata. Run `bazel run @rules_flutter_core//flutter -- pub get` before launch.'
     yield snippet('BUILD.bazel', 'flutter_run')
-    yield f'`app` is required: a label providing `{ast.unparse(kwargs(app)["providers"].elts[0])}`, not an APK file. The macro adds `ibazel_notify_changes` to `tags` and forwards other attributes to `flutter_run_rule`.'
+    yield f'`app` is required: use the deployable target, not an APK file. Its `{ast.unparse(kwargs(app)["providers"].elts[0])}` must include `run_sources` from the core (`FlutterRunSourcesInfo`). Only `reinstall_fingerprint` is optional. The macro adds `ibazel_notify_changes` to `tags` and forwards other attributes to `flutter_run_rule`.'
 
 
 if __name__ == '__main__':
