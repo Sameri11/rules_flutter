@@ -93,7 +93,8 @@ Declare path dependency sources in `path_deps`.
 
 See [`tests/archive_consumer`](../tests/archive_consumer/) for the full checked
 configuration and [the Android app guide](android-app.md) for the current API
-and build target setup.
+and build target setup. The [API reference](api/README.md) lists the public
+rules, macros, providers, extensions, and labels that a consumer uses.
 
 ## Maven mirrors and pinning
 

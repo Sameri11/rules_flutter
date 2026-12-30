@@ -56,6 +56,7 @@ bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug //:run_android 
 ## Guides
 
 - [Install and configure the rules](docs/install.md)
+- [Look up public rules, macros, providers, and labels](docs/api/README.md)
 - [Run Dart and Flutter developer tools](docs/developer-tools.md)
 - [Configure an Android app without plugins](docs/android-app.md)
 - [Add Flutter plugins](docs/plugins.md)
