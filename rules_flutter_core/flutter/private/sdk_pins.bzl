@@ -449,7 +449,10 @@ def _flutter_extension_impl(module_ctx):
 _sdk_tag = tag_class(
     doc = "Provisions a stable Flutter SDK at version 3.47.0 or newer. `sha256` and `urls` override SDK-piece and declared engine-artifact pins by name; `base_url` mirrors Flutter storage URLs for both.",
     attrs = {
-        "version": attr.string(mandatory = True),
+        "version": attr.string(
+            mandatory = True,
+            doc = "The stable Flutter SDK version, as X.Y.Z, at 3.47.0 or newer. Prerelease versions are rejected. Only the root module's tag is read, and it must appear exactly once.",
+        ),
         "sha256": attr.string_dict(doc = "Optional SHA-256 overrides keyed by SDK piece or engine artifact name."),
         "urls": attr.string_list_dict(doc = "Optional download URL lists keyed by SDK piece or engine artifact name."),
         "unsafe_writable_cache": attr.bool(doc = "Leave the SDK cache writable for unsupported developer commands."),
@@ -468,13 +471,19 @@ _engine_artifact_tag = tag_class(
 )
 
 _cache_entry_tag = tag_class(
+    doc = "Adds SDK cache directories and stamp files. Entries from every module in the build are merged.",
     attrs = {
-        "directories": attr.string_list(),
-        "stamps": attr.string_list(),
+        "directories": attr.string_list(
+            doc = "Directories created under the SDK's bin/cache. `{host}` is replaced by the host's engine directory name.",
+        ),
+        "stamps": attr.string_list(
+            doc = "Cache entry names created under the SDK's bin/cache, each holding the Flutter engine revision.",
+        ),
     },
 )
 
 flutter_sdk_extension = module_extension(
     implementation = _flutter_extension_impl,
+    doc = "Provisions the Flutter SDK and its engine artifacts. Declare the `sdk` tag once, in the root module; `engine_artifact` and `cache_entry` tags may come from any module.",
     tag_classes = {"sdk": _sdk_tag, "engine_artifact": _engine_artifact_tag, "cache_entry": _cache_entry_tag},
 )

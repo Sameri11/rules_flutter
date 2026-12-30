@@ -1054,5 +1054,6 @@ _lock_tag = tag_class(
 
 pub = module_extension(
     implementation = _pub_impl,
+    doc = "Creates one pub hub repository per `lock` tag, from that tag's pubspec.lock. Hub names must be unique across every module that uses this extension.",
     tag_classes = {"lock": _lock_tag},
 )

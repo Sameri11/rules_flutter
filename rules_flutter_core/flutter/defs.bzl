@@ -22,11 +22,26 @@ def flutter_platform(
         shader_compiler_args = []):
     """Describes target slices and the transitions used to build their artifacts.
 
-    `slices_rule` returns split outputs keyed by `str(platform_label)`.
-    `neutral_files_rule` applies a 1:1 configuration transition to its source.
-    `native_build_env` supplies the environment for native asset hooks.
-    `shader_targets` are the platform-owned shader sources for the standalone bundle.
-    `shader_compiler_args` are the target backend flags for the platform's shaders.
+    Args:
+      name: the platform's short name. The core names its per-platform targets
+        with it and uses it as the key in per-platform maps such as
+        `native_build_env` and `hook_outputs`.
+      target_platforms: the platform labels this platform builds for. Must not be empty.
+      constraint: a constraint value that selects this platform's configuration.
+      slices_rule: optional rule that returns split outputs keyed by
+        `str(platform_label)`. None uses the core's `flutter_target_slices`.
+      neutral_files_rule: optional rule that applies a 1:1 configuration
+        transition to its source. None uses the core's default.
+      native_build_env: the default environment for native asset hooks on this
+        platform. A core `native_build_env` argument overrides it.
+      shader_targets: the platform-owned shader sources for the standalone bundle.
+      shader_compiler_args: the target backend flags for the platform's shaders.
+
+    Returns:
+      A struct with the fields `name`, `target_platforms`, `constraint`,
+      `slices_rule`, `neutral_files_rule`, `native_build_env`, `shader_targets`
+      and `shader_compiler_args`. `slices_rule` and `neutral_files_rule` hold the
+      core defaults when None was passed.
     """
     if not target_platforms:
         fail("flutter_platform: target_platforms must not be empty.")

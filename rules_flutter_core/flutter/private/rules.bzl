@@ -33,7 +33,13 @@ load(":pubspec.bzl", "FlutterPubspecInfo")
 
 FlutterRunSourcesInfo = provider(
     doc = "The source inputs used when running a Flutter application.",
-    fields = ["package", "pubspec", "entrypoint", "dart_defines", "generated"],
+    fields = {
+        "package": "The Bazel package of the app's Dart kernel target; empty for the repository root package.",
+        "pubspec": "File: the app's pubspec.yaml.",
+        "entrypoint": "The Dart entrypoint, relative to `package` when it lies under it, otherwise relative to the repository root.",
+        "dart_defines": "dict of string to string: the `-D` values the kernel was built with.",
+        "generated": "list of File: generated `.dart` inputs that the launcher overlays on the app's sources.",
+    },
 )
 
 FlutterTargetSliceInfo = provider(
@@ -97,15 +103,30 @@ def _flutter_target_slices_impl(ctx):
     ])]
 
 def flutter_target_slices_rule(slice_transition):
-    """Creates a split rule keyed by `str(platform_label)` for target-slice metadata."""
+    """Creates a split rule keyed by `str(platform_label)` for target-slice metadata.
+
+    Args:
+      slice_transition: a transition that returns one configuration per
+        `target_platforms` label, keyed by `str(label)`, each setting that label
+        as the platform.
+
+    Returns:
+      The rule. Each instance provides `FlutterTargetSlicesInfo`, with one
+      `FlutterTargetSliceInfo` per target platform, in `target_platforms` order.
+    """
     return rule(
         implementation = _flutter_target_slices_impl,
+        doc = "Provides target-slice metadata for each listed platform.",
         attrs = {
-            "target_platforms": attr.label_list(mandatory = True),
+            "target_platforms": attr.label_list(
+                mandatory = True,
+                doc = "The platform labels to slice, in order. Each slice is built in the configuration of its platform.",
+            ),
             "targets": attr.label_list(
                 default = [Label("//flutter/private:target_slice")],
                 cfg = slice_transition,
                 providers = [FlutterTargetSliceInfo],
+                doc = "Optional per-platform targets providing FlutterTargetSliceInfo. Leave unset to read each platform's target toolchain; a platform without one reports empty values.",
             ),
         },
     )
@@ -1889,16 +1910,53 @@ def _pub_lock_check_impl(ctx):
 
 pub_lock_check = rule(
     implementation = _pub_lock_check_impl,
+    doc = """Validates a pub hub's `pubspec.lock` against the Flutter SDK and the fetched packages.
+
+Each pub hub declares one as `lock_check`. flutter_core runs it during build
+validation while the `check_pub_lock` flag is true, its default.""",
     attrs = {
-        "lock": attr.label(allow_single_file = True, mandatory = True),
-        "package_config": attr.label(allow_single_file = True, mandatory = True),
-        "validation_manifests": attr.label(allow_files = True, mandatory = True),
-        "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True),
-        "git_cache": attr.label_keyed_string_dict(allow_files = True),
-        "git": attr.label(allow_files = True),
-        "checker": attr.label(default = "//flutter/private:validate_pub_lock.py", allow_single_file = True),
-        "root": attr.string(mandatory = True),
-        "hub": attr.string(mandatory = True),
+        "lock": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "The hub's pubspec.lock.",
+        ),
+        "package_config": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "The resolved package_config.json that the lock is checked against.",
+        ),
+        "validation_manifests": attr.label(
+            allow_files = True,
+            mandatory = True,
+            doc = "The validation manifests: the root pubspec.yaml, validation_manifest_exec_paths.json and the member pubspec.yaml files.",
+        ),
+        "pub_srcs": attr.label_list(
+            allow_files = True,
+            allow_empty = False,
+            mandatory = True,
+            doc = "The hub's package sources, which offline validation reads.",
+        ),
+        "git_cache": attr.label_keyed_string_dict(
+            allow_files = True,
+            doc = "Files from the cache of each git package, keyed by label, with the package name as value. The pub hub fills it for the lock's git packages.",
+        ),
+        "git": attr.label(
+            allow_files = True,
+            doc = "A Git executable. Required when git_cache is not empty; the check fails without it.",
+        ),
+        "checker": attr.label(
+            default = "//flutter/private:validate_pub_lock.py",
+            allow_single_file = True,
+            doc = "The validator script. Leave unset.",
+        ),
+        "root": attr.string(
+            mandatory = True,
+            doc = "The root package the lock describes, named in validation failures.",
+        ),
+        "hub": attr.string(
+            mandatory = True,
+            doc = "The pub hub's name. The validator receives it as an argument.",
+        ),
     },
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
@@ -2034,8 +2092,15 @@ pub_path_deps_check = rule(
 The `flutter_core` and `flutter_package` macros run this validation automatically.
 Use this target to check a `pubspec.lock` that is not owned by either macro.""",
     attrs = {
-        "pubspec_lock": attr.label(allow_single_file = True, mandatory = True),
-        "path_deps": attr.label_list(allow_files = True),
+        "pubspec_lock": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "The pubspec.lock to check.",
+        ),
+        "path_deps": attr.label_list(
+            allow_files = True,
+            doc = "Source files that declare the path dependencies. Each `path:` dependency in the lock must be covered by one of them.",
+        ),
         "_checker": attr.label(
             default = "//flutter/private:check_path_deps.py",
             allow_single_file = True,

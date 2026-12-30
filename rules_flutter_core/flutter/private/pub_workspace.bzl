@@ -4,7 +4,10 @@ visibility(["//flutter"])
 
 PubWorkspaceInfo = provider(
     doc = "Selected pub files for a workspace root and its members.",
-    fields = ["members", "root"],
+    fields = {
+        "members": "dict of member path to a struct with `debug`, `release` and `path_deps` File fields.",
+        "root": "A struct with `debug`, `release` and `path_deps` File fields for the workspace root.",
+    },
 )
 
 def _pub_workspace_impl(ctx):
@@ -26,14 +29,40 @@ def _pub_workspace_impl(ctx):
 
 pub_workspace = rule(
     implementation = _pub_workspace_impl,
+    doc = """Selects each workspace member's and the root's debug and release registrants and path-dependency files.
+
+Provides PubWorkspaceInfo. Each member's files are read from the position of its path in member_paths.""",
     attrs = {
-        "member_paths": attr.string_list(),
-        "member_debug": attr.label_list(allow_files = [".dart"]),
-        "member_release": attr.label_list(allow_files = [".dart"]),
-        "member_path_deps": attr.label_list(allow_files = [".json"]),
-        "root_debug": attr.label(allow_single_file = [".dart"], mandatory = True),
-        "root_release": attr.label(allow_single_file = [".dart"], mandatory = True),
-        "root_path_deps": attr.label(allow_single_file = [".json"], mandatory = True),
+        "member_paths": attr.string_list(
+            doc = "The workspace member paths, relative to the workspace root. The member_ lists below are parallel to it.",
+        ),
+        "member_debug": attr.label_list(
+            allow_files = [".dart"],
+            doc = "The debug plugin registrant of each member, in member_paths order.",
+        ),
+        "member_release": attr.label_list(
+            allow_files = [".dart"],
+            doc = "The release plugin registrant of each member, in member_paths order.",
+        ),
+        "member_path_deps": attr.label_list(
+            allow_files = [".json"],
+            doc = "The path-dependency JSON file of each member, in member_paths order.",
+        ),
+        "root_debug": attr.label(
+            allow_single_file = [".dart"],
+            mandatory = True,
+            doc = "The debug plugin registrant of the workspace root.",
+        ),
+        "root_release": attr.label(
+            allow_single_file = [".dart"],
+            mandatory = True,
+            doc = "The release plugin registrant of the workspace root.",
+        ),
+        "root_path_deps": attr.label(
+            allow_single_file = [".json"],
+            mandatory = True,
+            doc = "The path-dependency JSON file of the workspace root.",
+        ),
     },
 )
 

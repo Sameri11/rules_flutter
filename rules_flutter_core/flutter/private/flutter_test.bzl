@@ -713,8 +713,9 @@ def flutter_test_suite(
 
     A test whose directory has a `goldens/` directory gets its files and a
     `<name>_update_goldens` target, and so does every other test in that directory.
-    A directory without goldens gets neither. Declare the first golden with a
-    hand-written flutter_test, passing `goldens = glob(["test/goldens/**"],
+    A directory without goldens gets neither. The suite finds `goldens/**` beside
+    each test itself, so it rejects an explicit `goldens` argument. Declare the
+    first golden with a hand-written flutter_test, passing `goldens = glob(["test/goldens/**"],
     allow_empty = True)`, then run its `_update_goldens` target.
 
     Keyword arguments go to every test: `data`, `dart_defines`, `env`, `env_inherit`,
