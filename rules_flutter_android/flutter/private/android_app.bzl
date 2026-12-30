@@ -70,10 +70,10 @@ def flutter_android_app(
     the app's identity and Android inputs; test-only Dart artifacts can replace
     their kernel without creating another inputs target.
 
-    Helper targets such as `<name>_manifest`,
-    `<name>_inputs` and `<name>_binary` carry the caller's tags plus `manual`; `<name>`,
-    `<name>_check_test` and `<name>_deployable` carry only the caller's tags. Use
-    `<name>_deployable` with flutter_run.
+    Helper targets such as `<name>_manifest`, `<name>_inputs` and `<name>_binary`
+    carry the caller's tags plus `manual`; `<name>`, `<name>_check_test` and
+    `<name>_deployable` carry only the caller's tags. Use `<name>_deployable` with
+    flutter_run.
 
     Args:
       name: the APK's target name.
@@ -100,8 +100,8 @@ def flutter_android_app(
       resource_files: the app's resources. Defaults to `src/main/res/**`, which must
         match at least one file; `[]` opts out.
       debug_manifest: a manifest merged in debug mode only. Omitted, it merges
-        `src/debug/AndroidManifest.xml` when that file exists. Passing that path
-        explicitly requires the file to exist. None opts out.
+        `src/debug/AndroidManifest.xml` when that file exists. An explicit path,
+        including that one, must exist. None opts out.
       apk_check: whether to declare `<name>_check_test`, the APK's native-library
         check.
       deps: the app's own targets. The inputs target is appended.
@@ -119,16 +119,14 @@ def flutter_android_app(
         manifest requests at install (`adb install -g`); special app-op
         permissions are not covered. False leaves the post-install state, so
         the app prompts, for testing permission flows.
-      **kwargs: forwarded to android_binary. `tags`, `visibility` and `testonly`
-        also reach the APK's kernel overlay. `tags` and `visibility` also reach
-        `<name>_check_test`. `tags`, `visibility`, `testonly` and
-        `target_compatible_with` also reach `<name>_deployable`. The signing and
-        alignment attributes `debug_key`, `debug_signing_keys`,
-        `debug_signing_lineage_file`, `key_rotation_min_sdk` and
-        `zipalign_alignment` also reach the kernel overlay, so they must match the
-        binary. `nocompress_extensions` defaults to `.so` plus, in debug builds,
-        FLUTTER_DEBUG_UNCOMPRESSED_ASSETS. `assets` and `assets_dir` are set by the
-        macro and refused here.
+      **kwargs: forwarded to android_binary. `tags` and `visibility` also apply to
+        `<name>`, `<name>_check_test` and `<name>_deployable`. `testonly` applies to
+        `<name>` and `<name>_deployable`, and `target_compatible_with` to
+        `<name>_deployable`. The signing and alignment attributes `debug_key`,
+        `debug_signing_keys`, `debug_signing_lineage_file`, `key_rotation_min_sdk` and
+        `zipalign_alignment` apply to the final APK `<name>`. `nocompress_extensions`
+        defaults to `.so` plus, in debug builds, FLUTTER_DEBUG_UNCOMPRESSED_ASSETS.
+        `assets` and `assets_dir` are set by the macro and refused here.
     """
 
     if "debug_platforms" in kwargs:

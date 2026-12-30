@@ -160,7 +160,7 @@ split's failing placeholder, so building the check fails rather than passing unc
             allow_empty = False,
             cfg = android_split_transition,
             providers = [FlutterSplitNativeInfo],
-            doc = "The `<name>_native` targets of the flutter_android_inputs the binary depends on, read in each split.",
+            doc = "The `<name>_native` targets of the flutter_android_inputs the binary depends on, read in each split. At least one target is required.",
         ),
         "_checker": attr.label(default = _CHECKER, executable = True, cfg = "exec"),
     },

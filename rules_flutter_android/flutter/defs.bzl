@@ -2,6 +2,10 @@
 
 ## FLUTTER_ANDROID
 
+```starlark
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")
+```
+
 The Android platform descriptor. Manually wired assets read three of its fields:
 
 * `target_platforms`: the Bazel platform labels, one per ABI in `ABIS`. Pass it as
@@ -14,16 +18,16 @@ The Android platform descriptor. Manually wired assets read three of its fields:
 The `slices_rule` and `neutral_files_rule` fields are described under their own
 headings on this page.
 
-Load: `load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")`
-
 ## FLUTTER_DEBUG_UNCOMPRESSED_ASSETS
+
+```starlark
+load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS")
+```
 
 The entries that the default `nocompress_extensions` of `flutter_android_app` adds
 in debug builds: `kernel_blob.bin`, `isolate_snapshot_data` and `vm_snapshot_data`.
 Release builds add none of them. Include this list when you set
 `nocompress_extensions` yourself and still need the debug defaults.
-
-Load: `load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS")`
 """
 
 load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flutter_assets")

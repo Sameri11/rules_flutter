@@ -4,6 +4,10 @@ The ABI spelling is the name consumers use and the name that appears in APKs.
 
 ## ABIS
 
+```starlark
+load("@rules_flutter_android//flutter:abis.bzl", "ABIS")
+```
+
 The supported packaging ABIs, keyed by ABI name: `arm64-v8a`, `x86_64` and
 `armeabi-v7a`. Each value describes its ABI. `target_platform` is the Flutter engine
 target platform, such as `android-arm64`. `engine_dir` maps each build mode to its
@@ -11,18 +15,14 @@ engine directory; only `release` is set. `cpu_constraint` is the `@platforms` CP
 constraint that selects the ABI. `snapshot_flags` lists extra gen_snapshot flags and
 is empty for ABIs that need none.
 
-```
-load("@rules_flutter_android//flutter:abis.bzl", "ABIS")
-```
-
 ## ABI_PLATFORM_ATTRS
+
+```starlark
+load("@rules_flutter_android//flutter:abis.bzl", "ABI_PLATFORM_ATTRS")
+```
 
 Attributes that let a rule identify its ABI from its target platform. Merge them
 into the `attrs` of a rule that calls `abi_from_platform`.
-
-```
-load("@rules_flutter_android//flutter:abis.bzl", "ABI_PLATFORM_ATTRS")
-```
 """
 
 visibility("public")
