@@ -1,8 +1,12 @@
-"""Neutral Flutter build-mode names."""
+"""Neutral Flutter build-mode names.
+
+## MODES
+
+Flutter runtime modes accepted by the mode flag: release and debug.
+"""
 
 load("//flutter/private:modes.bzl", _MODES = "MODES")
 
 visibility("public")
 
-#: Flutter runtime modes accepted by the mode flag: release and debug.
 MODES = _MODES

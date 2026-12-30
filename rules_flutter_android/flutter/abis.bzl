@@ -1,6 +1,14 @@
 """Public Android ABI names and the target data mapped from each one.
 
 The ABI spelling is the name consumers use and the name that appears in APKs.
+
+## ABIS
+
+Android ABI names mapped to target and engine settings for packaging.
+
+## ABI_PLATFORM_ATTRS
+
+Add these attributes to rules that call `abi_from_platform`.
 """
 
 visibility("public")
@@ -19,7 +27,6 @@ def _abi(target_platform, engine_dir, cpu_constraint, snapshot_flags = []):
         snapshot_flags = snapshot_flags,
     )
 
-#: Android ABI names mapped to target and engine settings for packaging.
 ABIS = {
     "arm64-v8a": _abi(
         target_platform = "android-arm64",
@@ -48,7 +55,6 @@ def _abi_cpu_constraints():
         constraints[constraint] = name
     return constraints
 
-#: Add these attributes to rules that call abi_from_platform.
 ABI_PLATFORM_ATTRS = {
     "_cpu_constraints": attr.label_keyed_string_dict(default = _abi_cpu_constraints()),
     "_android_os": attr.label(default = Label("@platforms//os:android")),

@@ -1,0 +1,2 @@
+# Stardoc reads the rulesets' private Starlark, which their own visibility does not export.
+common --nocheck_visibility

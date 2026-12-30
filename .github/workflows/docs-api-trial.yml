@@ -1,0 +1,30 @@
+# Temporary trial workflow for prototype/api-reference-docs-module. Not for main.
+name: Docs API trial
+
+on:
+  push:
+    branches: [prototype/api-reference-docs-module]
+
+permissions:
+  contents: read
+
+jobs:
+  api-reference:
+    name: API reference is up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install bazelisk
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/bazel" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/v1.29.0/bazelisk-linux-amd64"
+          echo "5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992  $RUNNER_TEMP/bazel" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bazel"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Test checked-in pages
+        working-directory: docs/api
+        run: env -u ANDROID_HOME -u ANDROID_NDK_HOME -u FLUTTER_ROOT bazel test //... --lockfile_mode=error --nocache_test_results
