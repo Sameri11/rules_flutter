@@ -26,24 +26,36 @@ ANDROID_DEPS = ["@rules_flutter_android//flutter:api_sources"] + PRIVATE_LOADS
 [stardoc(
     name = "stardoc_core_%s" % f,
     out = "stardoc_core_%s.md" % f,
-    input = "@rules_flutter_core//flutter:%s.bzl" % f,
     func_template = "templates/func.vm",
+    input = "@rules_flutter_core//flutter:%s.bzl" % f,
     module_extension_template = "templates/module_extension.vm",
-    rule_template = "templates/rule.vm",
     render_main_repo_name = True,
+    rule_template = "templates/rule.vm",
     deps = CORE_DEPS,
-) for f in ["composition", "defs", "extensions", "modes", "target_toolchain"]]
+) for f in [
+    "composition",
+    "defs",
+    "extensions",
+    "modes",
+    "target_toolchain",
+]]
 
 [stardoc(
     name = "stardoc_android_%s" % f,
     out = "stardoc_android_%s.md" % f,
-    input = "@rules_flutter_android//flutter:%s.bzl" % f,
     func_template = "templates/func.vm",
+    input = "@rules_flutter_android//flutter:%s.bzl" % f,
     module_extension_template = "templates/module_extension.vm",
-    rule_template = "templates/rule.vm",
     render_main_repo_name = True,
+    rule_template = "templates/rule.vm",
     deps = ANDROID_DEPS,
-) for f in ["abis", "composition", "defs", "extensions", "native_build_env"]]
+) for f in [
+    "abis",
+    "composition",
+    "defs",
+    "extensions",
+    "native_build_env",
+]]
 
 # Regenerate with `bazel run //:api_reference`; `bazel test //:api_reference_tests` fails when a page is stale.
 write_source_files(

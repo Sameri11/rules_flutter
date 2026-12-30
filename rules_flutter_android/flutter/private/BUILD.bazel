@@ -133,10 +133,10 @@ bzl_library(
         "@bazel_skylib//rules:common_settings",
         "@rules_android//providers:providers_bzl",
         "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common:common",
+        "@rules_cc//cc/common",
         "@rules_flutter_core//flutter:api_sources",
         "@rules_foreign_cc//foreign_cc:defs",
         "@rules_java//java:rules",
-        "@rules_java//java/common:common",
+        "@rules_java//java/common",
     ],
 )
