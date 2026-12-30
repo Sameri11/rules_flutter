@@ -1,2 +1,3 @@
-# Stardoc reads the rulesets' private Starlark, which their own visibility does not export.
+# Stardoc loads a few rules_android, rules_android_ndk and rules_kotlin files that are not
+# public API. Those modules keep their visibility; this lets the docs module load them.
 common --nocheck_visibility

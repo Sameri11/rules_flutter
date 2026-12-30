@@ -75,7 +75,10 @@ load("@rules_flutter_core//flutter:defs.bzl", "FlutterDeployInfo")
 FlutterDeployInfo(<a href="#FlutterDeployInfo-artifact">artifact</a>, <a href="#FlutterDeployInfo-reinstall_fingerprint">reinstall_fingerprint</a>, <a href="#FlutterDeployInfo-run_sources">run_sources</a>)
 </pre>
 
-A prebuilt application that Flutter can run.
+Describes a prebuilt application for Flutter launchers.
+
+`artifact` is the built application. A core `run_sources` value is required
+and must be non-None for `flutter_run`; `reinstall_fingerprint` is optional.
 
 **FIELDS**
 
@@ -290,10 +293,15 @@ string means what a reader expects.
 <pre>
 load("@rules_flutter_core//flutter:defs.bzl", "flutter_run")
 
-flutter_run(<a href="#flutter_run-name">name</a>, <a href="#flutter_run-tags">tags</a>, <a href="#flutter_run-kwargs">**kwargs</a>)
+flutter_run(<a href="#flutter_run-name">name</a>, <a href="#flutter_run-tags">tags</a>, *, <a href="#flutter_run-app">app</a>, <a href="#flutter_run-kwargs">**kwargs</a>)
 </pre>
 
-Runs a Flutter application with ibazel change notifications enabled.
+Runs the app from a platform deployable target with ibazel change notifications enabled.
+
+`app` must provide `FlutterDeployInfo` with a prebuilt `artifact` and non-None
+core `run_sources` (`FlutterRunSourcesInfo`). The platform deployable must
+combine its platform rules with the core app. `reinstall_fingerprint` is
+optional and enables reinstall detection when provided.
 
 **PARAMETERS**
 
@@ -302,6 +310,7 @@ Runs a Flutter application with ibazel change notifications enabled.
 | :------------- | :------------- | :------------- |
 | <a id="flutter_run-name"></a>name |  <p align="center"> - </p>   |  none |
 | <a id="flutter_run-tags"></a>tags |  <p align="center"> - </p>   |  `[]` |
+| <a id="flutter_run-app"></a>app |  <p align="center"> - </p>   |  none |
 | <a id="flutter_run-kwargs"></a>kwargs |  <p align="center"> - </p>   |  none |
 
 

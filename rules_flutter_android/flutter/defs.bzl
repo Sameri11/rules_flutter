@@ -1,4 +1,14 @@
-"""Supported convenience BUILD API for Flutter Android consumer modules."""
+"""Supported convenience BUILD API for Flutter Android consumer modules.
+
+## FLUTTER_ANDROID
+
+Android descriptor for flutter_core. Manual bundles use target_platforms,
+shader_targets and shader_compiler_args.
+
+## FLUTTER_DEBUG_UNCOMPRESSED_ASSETS
+
+Asset names to leave uncompressed when packaging a debug APK.
+"""
 
 load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flutter_assets")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app", _flutter_android_deployable = "flutter_android_deployable")
@@ -9,8 +19,6 @@ load("//flutter/private:recipe.bzl", _flutter_native_contribution = "flutter_nat
 
 _ANDROID_NATIVE_BUILD_ENV = Label("//flutter:native_build_env")
 
-#: Android descriptor for flutter_core. Manual bundles use target_platforms,
-#: shader_targets and shader_compiler_args.
 FLUTTER_ANDROID = _FLUTTER_ANDROID
 
 def flutter_assets(
@@ -56,5 +64,4 @@ flutter_plugin_deps_guards = _flutter_plugin_deps_guards
 flutter_native_contribution = _flutter_native_contribution
 flutter_android_compile_sdk_library = _flutter_android_compile_sdk_library
 
-#: Asset names to leave uncompressed when packaging a debug APK.
 FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS

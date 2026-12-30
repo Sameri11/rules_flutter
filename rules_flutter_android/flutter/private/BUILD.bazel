@@ -124,7 +124,7 @@ android_link_toolchain(
 bzl_library(
     name = "api_sources",
     srcs = glob(["*.bzl"]),
-    visibility = ["//visibility:public"],
+    visibility = ["//flutter:__pkg__"],
     deps = [
         "//flutter:abis.bzl",
         "@bazel_skylib//lib:shell",

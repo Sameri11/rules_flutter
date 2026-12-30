@@ -61,10 +61,10 @@ flutter_plugins_ext.build_config_field(<a href="#flutter_plugins_ext.build_confi
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="flutter_plugins_ext.package-name"></a>name |  pub package name. Need not be a Flutter plugin.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="flutter_plugins_ext.package-artifacts"></a>artifacts |  Maven coordinates for this plugin. Each coordinate replaces the scraped coordinate with the same group:artifact, or adds a new one. A set value accepts every unread dependency statement for this plugin; use [] when they add no coordinates. Use this to pin a plugin's dynamic version, such as integration_test's `androidx.test:runner:1.2+`. Pins for dev-only plugins stay in the debug install.   | List of strings | optional |  `["__rules_flutter_artifacts_missing__"]`  |
+| <a id="flutter_plugins_ext.package-artifacts"></a>artifacts |  Maven coordinates for this plugin. Each coordinate replaces the scraped coordinate with the same group:artifact, or adds a new one. A set value accepts every unread dependency statement for this plugin; use [] when they add no coordinates. Use this to pin a plugin's dynamic version, such as integration_test's `androidx.test:runner:1.2+`. Pins for dev-only plugins stay in the debug install.   | List of strings | optional |  omitted  |
 | <a id="flutter_plugins_ext.package-bzl_file"></a>bzl_file |  A .bzl in the consuming project holding this package's recipe.<br><br>Resolved relative to the module that writes the tag, so its canonical form is what the generated BUILD loads -- and the recipe's own load() statements then resolve in that module's repo mapping, not this one's.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="flutter_plugins_ext.package-compile_sdk"></a>compile_sdk |  Installed Android SDK level for the generated library; ignored by recipes.   | String | optional |  `""`  |
-| <a id="flutter_plugins_ext.package-consumer_rules"></a>consumer_rules |  Consumer shrinker rules for the generated library, replacing its conventional default.<br><br>Paths are relative to the pub package root. When omitted, android/consumer-rules.pro is used if present; an explicit empty list disables it. Recipes own their complete targets and are not changed by this attribute.   | List of strings | optional |  `["__rules_flutter_consumer_rules_missing__"]`  |
+| <a id="flutter_plugins_ext.package-consumer_rules"></a>consumer_rules |  Consumer shrinker rules for the generated library, replacing its conventional default.<br><br>Paths are relative to the pub package root. When omitted, android/consumer-rules.pro is used if present; an explicit empty list disables it. Recipes own their complete targets and are not changed by this attribute.   | List of strings | optional |  omitted  |
 | <a id="flutter_plugins_ext.package-macro"></a>macro |  Name of the macro in bzl_file. Called as macro(name, info).<br><br>Defaults to `<name>_recipe`, which is what every recipe written against these rules is called -- one consuming project already computes the name that way rather than repeating it per package.   | String | optional |  `""`  |
 | <a id="flutter_plugins_ext.package-project"></a>project |  The `plugins.project` name of the hub this applies to.   | String | optional |  `"flutter_plugins"`  |
 
@@ -80,7 +80,7 @@ flutter_plugins_ext.build_config_field(<a href="#flutter_plugins_ext.build_confi
 | <a id="flutter_plugins_ext.build_config_field-package"></a>package |  -   | String | required |  |
 | <a id="flutter_plugins_ext.build_config_field-project"></a>project |  -   | String | optional |  `"flutter_plugins"`  |
 | <a id="flutter_plugins_ext.build_config_field-type"></a>type |  -   | String | required |  |
-| <a id="flutter_plugins_ext.build_config_field-value"></a>value |  -   | String | optional |  `"__rules_flutter_build_config_value_missing__"`  |
-| <a id="flutter_plugins_ext.build_config_field-value_from"></a>value_from |  -   | String | optional |  `"__rules_flutter_build_config_value_missing__"`  |
+| <a id="flutter_plugins_ext.build_config_field-value"></a>value |  -   | String | optional |  omitted  |
+| <a id="flutter_plugins_ext.build_config_field-value_from"></a>value_from |  -   | String | optional |  omitted  |
 
 

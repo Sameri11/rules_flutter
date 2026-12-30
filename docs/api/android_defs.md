@@ -116,18 +116,40 @@ collects them by that name.
 <pre>
 load("@rules_flutter_android//flutter:defs.bzl", "flutter_android_app")
 
-flutter_android_app(<a href="#flutter_android_app-name">name</a>, <a href="#flutter_android_app-kwargs">**kwargs</a>)
+flutter_android_app(<a href="#flutter_android_app-name">name</a>, *, <a href="#flutter_android_app-core">core</a>, <a href="#flutter_android_app-inputs">inputs</a>, <a href="#flutter_android_app-plugins">plugins</a>, <a href="#flutter_android_app-maven_repo">maven_repo</a>, <a href="#flutter_android_app-manifest">manifest</a>, <a href="#flutter_android_app-manifest_values">manifest_values</a>,
+                    <a href="#flutter_android_app-resource_files">resource_files</a>, <a href="#flutter_android_app-debug_manifest">debug_manifest</a>, <a href="#flutter_android_app-apk_check">apk_check</a>, <a href="#flutter_android_app-deps">deps</a>, <a href="#flutter_android_app-test_apps">test_apps</a>, <a href="#flutter_android_app-integration_tests">integration_tests</a>,
+                    <a href="#flutter_android_app-integration_test_defaults">integration_test_defaults</a>, <a href="#flutter_android_app-kwargs">**kwargs</a>)
 </pre>
 
-Declares an Android app and its `<name>_deployable` run target.
+A Flutter app packaged by android_binary with the standard Android defaults.
+
+Declares `<name>_inputs` from `core` and `plugins` unless `inputs` names an
+existing flutter_android_inputs target. `test_apps` declares debug APKs with
+the app's identity and Android inputs; test-only Dart artifacts can replace
+their kernel without creating another inputs target. Generated helper targets
+carry the caller's tags plus `manual`. Use `<name>_deployable` with flutter_run.
+
 
 **PARAMETERS**
 
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_android_app-name"></a>name |  the app target name.   |  none |
-| <a id="flutter_android_app-kwargs"></a>kwargs |  arguments forwarded to the Android app.   |  none |
+| <a id="flutter_android_app-name"></a>name |  the APK's target name.   |  none |
+| <a id="flutter_android_app-core"></a>core |  the flutter_core target the app runs. Required without `inputs`.   |  `None` |
+| <a id="flutter_android_app-inputs"></a>inputs |  a flutter_android_inputs target to reuse, for variants of one app. It must be declared by flutter_android_inputs: the macro derives `<inputs>_bundle`, `<inputs>_native` and `<inputs>_pubspec` from its name. Its `core` and `plugins` are the ones it was declared with, and it must be visible from this package.   |  `None` |
+| <a id="flutter_android_app-plugins"></a>plugins |  with `core`, pass the plugin repository, e.g. "@flutter_plugins", or None for an app without plugins. With `inputs`, omit this argument.   |  omitted |
+| <a id="flutter_android_app-maven_repo"></a>maven_repo |  optional Maven repository alias. With plugins it must resolve to the same canonical repository selected by the project; without plugins it defaults to `@flutter_maven` and may be overridden. With `inputs=`, an explicit value must match that inputs target's Maven repository.   |  `None` |
+| <a id="flutter_android_app-manifest"></a>manifest |  the app's AndroidManifest.xml. Stamped with the core's version.   |  `"src/main/AndroidManifest.xml"` |
+| <a id="flutter_android_app-manifest_values"></a>manifest_values |  values the manifest does not carry. `applicationId` is required. `applicationName`, `minSdkVersion` and `targetSdkVersion` default to Flutter's values. `versionCode` and `versionName` are refused: the version comes from pubspec.yaml.   |  `{}` |
+| <a id="flutter_android_app-resource_files"></a>resource_files |  the app's resources. Defaults to a nonempty `src/main/res/**`; `[]` opts out.   |  `None` |
+| <a id="flutter_android_app-debug_manifest"></a>debug_manifest |  a manifest merged in debug mode only. Defaults to `src/debug/AndroidManifest.xml`, skipped when absent. An explicit path must exist. None opts out.   |  omitted |
+| <a id="flutter_android_app-apk_check"></a>apk_check |  whether to declare `<name>_check_test`, the APK's native-library check.   |  `True` |
+| <a id="flutter_android_app-deps"></a>deps |  the app's own targets. The inputs target is appended.   |  `[]` |
+| <a id="flutter_android_app-test_apps"></a>test_apps |  a dictionary from APK suffix to either macro-core settings (`entrypoint`, `srcs`, `dart_defines`, optional `app`) or a prebuilt `flutter_debug_core` label under `core`. Each entry also accepts Android binary attributes; `deps` append to the app's dependencies. Generated APKs and check targets are debug-only, `testonly` by default, and `manual`.   |  `{}` |
+| <a id="flutter_android_app-integration_tests"></a>integration_tests |  integration-test labels (or a label-to-attribute dict). Each declares `<name>_<test>` as a debug APK and `<name>_<test>_test` as its adb runner. `shard_count` is refused.   |  `[]` |
+| <a id="flutter_android_app-integration_test_defaults"></a>integration_test_defaults |  loading-time attributes shared by the generated integration runner tests, overridden by each entry's attributes. `grant_permissions` (default True) grants the runtime permissions the manifest requests at install (`adb install -g`); special app-op permissions are not covered. False leaves the post-install state, so the app prompts, for testing permission flows.   |  `{}` |
+| <a id="flutter_android_app-kwargs"></a>kwargs |  forwarded to android_binary, and tags and visibility also to `<name>_check_test`. `assets` and `assets_dir` are set by the macro and refused here.   |  none |
 
 
 <a id="flutter_android_compile_sdk_library"></a>
