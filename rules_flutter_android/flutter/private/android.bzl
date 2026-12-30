@@ -259,8 +259,10 @@ def flutter_assets_dir(assets):
     """Returns the android_binary assets_dir value for an asset directory target.
 
     Args:
-      assets: A label, or a relative label string, of the `flutter_assets` target
-        itself, not a filegroup or alias that forwards it.
+      assets: A label, or a relative label string, of a `flutter_assets` target, or of
+        the `<name>_bundle` or `<name>_kernel_free_bundle` target of
+        `flutter_android_inputs`. Pass that target itself, not a filegroup or alias
+        that forwards it.
 
     Returns:
       The `<package>/<name>` path of that target. Targets in another repository get

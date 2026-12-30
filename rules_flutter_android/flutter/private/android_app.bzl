@@ -128,8 +128,8 @@ def flutter_android_app(
         `zipalign_alignment` apply to the final APK `<name>`. `nocompress_extensions`
         defaults to `.so` plus, in debug builds, FLUTTER_DEBUG_UNCOMPRESSED_ASSETS.
         `assets` and `assets_dir` are set by the macro and refused here.
-        Test APKs inherit the forwarded arguments unless their entry overrides them,
-        except `visibility`, which is always private; `testonly` defaults to True there.
+        Test APKs inherit the forwarded arguments, including `visibility`, unless their
+        `test_apps` entry overrides them; `testonly` defaults to True there.
     """
 
     if "debug_platforms" in kwargs:

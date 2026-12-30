@@ -2179,7 +2179,7 @@ Flutter plugin, which the plugin metadata does not list.""",
 )
 
 _project = tag_class(
-    doc = "A plugin hub: the `@<name>` repository that the app's plugins are generated into. Each `package` and `build_config_field` tag names the hub it belongs to with its `project` attribute. Only the root module's tags are read; tags in other modules are ignored.",
+    doc = "A plugin hub: the `@<name>` repository that the app's plugins are generated into. Each `package` and `build_config_field` tag names the hub it belongs to with its `project` attribute. Only the root module's `project` tags are read; those in other modules are ignored.",
     attrs = {
         "name": attr.string(
             default = "flutter_plugins",
