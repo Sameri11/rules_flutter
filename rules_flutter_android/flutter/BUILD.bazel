@@ -23,6 +23,11 @@ filegroup(
     visibility = ["//tools/ci:__pkg__"],
 )
 
+starlark_doc_extract(
+    name = "api_reference_abis",
+    src = "abis.bzl",
+)
+
 # The embedding belongs to this ruleset; consumers need not import the repos.
 filegroup(
     name = "embedding_jar_debug",

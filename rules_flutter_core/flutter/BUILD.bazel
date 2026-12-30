@@ -20,6 +20,11 @@ exports_files([
     "extensions.bzl",
     "target_toolchain.bzl",
 ])
+starlark_doc_extract(
+    name = "api_reference_target_toolchain",
+    src = "target_toolchain.bzl",
+)
+
 
 # The Flutter SDK toolchain type, for rules outside this module. The type is
 # declared in flutter/private; this alias is the name other modules use.
