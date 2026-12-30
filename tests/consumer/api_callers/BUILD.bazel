@@ -1,0 +1,29 @@
+load("@rules_flutter_core//flutter:defs.bzl", "flutter_test", "flutter_test_suite")
+
+flutter_test(
+    name = "ordinary",
+    src = "test/example_test.dart",
+    package = ":pkg",
+)
+
+flutter_test(
+    name = "device_override",
+    src = "test/example_test.dart",
+    device = True,
+    package = ":pkg",
+)
+
+flutter_test(
+    name = "dill_override",
+    src = "test/example_test.dart",
+    dill = ":alternate_kernel",
+    package = ":pkg",
+)
+
+flutter_test_suite(
+    name = "suite",
+    srcs = ["test/suite_test.dart"],
+    device = True,
+    dill = ":alternate_kernel",
+    package = ":pkg",
+)
