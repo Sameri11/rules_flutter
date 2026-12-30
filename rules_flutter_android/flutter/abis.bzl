@@ -19,6 +19,7 @@ def _abi(target_platform, engine_dir, cpu_constraint, snapshot_flags = []):
         snapshot_flags = snapshot_flags,
     )
 
+#: Android ABI names mapped to target and engine settings for packaging.
 ABIS = {
     "arm64-v8a": _abi(
         target_platform = "android-arm64",
@@ -47,6 +48,7 @@ def _abi_cpu_constraints():
         constraints[constraint] = name
     return constraints
 
+#: Add these attributes to rules that call abi_from_platform.
 ABI_PLATFORM_ATTRS = {
     "_cpu_constraints": attr.label_keyed_string_dict(default = _abi_cpu_constraints()),
     "_android_os": attr.label(default = Label("@platforms//os:android")),
@@ -59,7 +61,8 @@ def abi_from_platform(ctx):
       ctx: The rule context whose target platform is being inspected.
 
     Returns:
-      The ABI name, or None when the platform is not a supported Android ABI.
+      The recognized ABI name, including x86 or riscv64. Check membership in
+      ABIS for support. Returns None for other operating systems or unknown CPUs.
     """
     android = ctx.attr._android_os[platform_common.ConstraintValueInfo]
     if not ctx.target_platform_has_constraint(android):

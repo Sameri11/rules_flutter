@@ -24,6 +24,8 @@ flutter_android_manifest = _flutter_android_manifest
 flutter_assets_dir = _flutter_assets_dir
 flutter_apk_check = _flutter_apk_check
 flutter_embedding_deps = _flutter_embedding_deps
+
+#: Maven coordinates required by the Android embedding, not target labels.
 FLUTTER_EMBEDDING_ARTIFACTS = _FLUTTER_EMBEDDING_ARTIFACTS
 select_workspace_plugins = _select_workspace_plugins
 workspace_plugin_targets = _workspace_plugin_targets
