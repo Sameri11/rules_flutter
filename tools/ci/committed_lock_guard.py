@@ -18,6 +18,7 @@ COMMITTED_LOCKS = (
     "tests/consumer/MODULE.bazel.lock",
     "tests/namespace_dynamic/MODULE.bazel.lock",
     "tests/core_consumer/MODULE.bazel.lock",
+    "tests/archive_consumer/MODULE.bazel.lock",
 )
 
 FORBIDDEN_SUBSTRINGS = (

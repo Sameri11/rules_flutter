@@ -9,97 +9,49 @@ Android is currently the only supported app platform. This is a
 community-maintained development preview, not affiliated with Google or the
 Flutter project.
 
-## First build (Android example)
+## Android quickstart
 
 Install Bazel 9.2.0, Android SDK platform 36 and build-tools 36.0.0, and
-Android NDK 28 or newer. `flutter.sdk(version = "3.50.1")` provisions the SDK
-through Bazel; downloads require stable Flutter 3.47.0 or newer. Pre-release
-versions are unsupported.
-The first resolution pins its Facts in `MODULE.bazel.lock`, which must be
-committed. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`.
+Android NDK 28 or newer. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`.
+`flutter.sdk(version = "3.50.1")` provisions Flutter through Bazel; stable
+Flutter 3.47.0 or newer is supported. Use host Flutter 3.50.1 for the
+`flutter create` command.
 
-The `flutter create` command below is a host Flutter command.
+Create the empty Android app:
 
 ```sh
 flutter create --empty --org com.example --platforms android hello_bazel
 cd hello_bazel
+mkdir -p test
 ```
 
-Commit `pubspec.lock`. Copy the standalone consumer's
-[`MODULE.bazel`](tests/archive_consumer/MODULE.bazel),
-[`.bazelrc`](tests/archive_consumer/.bazelrc) and
-[`.bazelversion`](tests/archive_consumer/.bazelversion) into your app root.
-The module configures the Flutter, pub, and Android repositories and adds
-these two dependencies from a pinned archive:
+Copy these six files from [`tests/archive_consumer`](tests/archive_consumer/)
+into the app, keeping the same paths: `.bazelversion`, `.bazelrc`,
+`MODULE.bazel`, `BUILD.bazel`, `android/app/BUILD.bazel`, and
+`test/widget_test.dart`. Keep the generated Android sources, `pubspec.yaml`,
+and `pubspec.lock`.
 
-```python
-bazel_dep(name = "sameri11_rules_flutter_core", version = "0.1.0", repo_name = "rules_flutter_core")
-bazel_dep(name = "sameri11_rules_flutter_android", version = "0.1.0", repo_name = "rules_flutter_android")
-
-archive_override(
-    module_name = "sameri11_rules_flutter_core",
-    sha256 = "4de150f68bd24f31a5c67ce79b4fdf29d3a430526d775189ec58536d7c557c3c",
-    strip_prefix = "Sameri11-rules_flutter-1b6b8a6/rules_flutter_core",
-    type = "tar.gz",
-    urls = ["https://api.github.com/repos/Sameri11/rules_flutter/tarball/1b6b8a679f2c19a49f6b6e81be40f8a40f958362"],
-)
-
-archive_override(
-    module_name = "sameri11_rules_flutter_android",
-    sha256 = "4de150f68bd24f31a5c67ce79b4fdf29d3a430526d775189ec58536d7c557c3c",
-    strip_prefix = "Sameri11-rules_flutter-1b6b8a6/rules_flutter_android",
-    type = "tar.gz",
-    urls = ["https://api.github.com/repos/Sameri11/rules_flutter/tarball/1b6b8a679f2c19a49f6b6e81be40f8a40f958362"],
-)
-```
-
-No local rules checkout is needed.
-
-Root `BUILD.bazel`:
-
-```python
-load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")
-load("@rules_flutter_core//flutter:defs.bzl", "flutter_core")
-
-flutter_core(
-    name = "core",
-    native_build_env = "@rules_flutter_android//flutter:native_build_env",
-    platforms = [FLUTTER_ANDROID],
-    pub = "@pub",
-    visibility = ["//android/app:__pkg__"],
-)
-```
-
-Create `android/app/BUILD.bazel`, using the activity source generated for this
-application:
-
-```python
-load("@rules_flutter_android//flutter:defs.bzl", "flutter_android_app")
-load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
-
-flutter_android_app(
-    name = "app",
-    core = "//:core",
-    manifest_values = {"applicationId": "com.example.hello_bazel"},
-    plugins = None,
-    deps = [":main_activity"],
-)
-
-kt_android_library(
-    name = "main_activity",
-    srcs = ["src/main/kotlin/com/example/hello_bazel/MainActivity.kt"],
-    deps = [":app_inputs"],
-)
-```
-
-Build the unsigned APK:
+Run the unsigned release build and the host widget suite:
 
 ```sh
-bazel build //android/app:app_unsigned.apk --lockfile_mode=update
+bazel build //android/app:app_unsigned.apk
+bazel test //:tests
 ```
 
-Output: `bazel-bin/android/app/app_unsigned.apk`. Commit the generated
-`MODULE.bazel.lock` and use `--lockfile_mode=error` for subsequent builds.
+Bazel updates `MODULE.bazel.lock` as needed. Review and commit it with
+`pubspec.lock`. Later builds and tests use the same commands.
+
+The optional Android device launch is experimental; it does not change the
+supported release-build or widget-test steps above. Use an arm64-v8a device.
+Replace `emulator-5554` with the device ID reported by
+`bazel run @rules_flutter_core//flutter -- devices`. The
+app greets you with `Hello World!`; after editing `lib/main.dart`, press `r` to
+hot reload and `q` to quit.
+
+```sh
+bazel run @rules_flutter_core//flutter -- pub get
+bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug //:run_android -- -d emulator-5554
+```
 
 ## Guides
 

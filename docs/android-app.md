@@ -1,9 +1,7 @@
 # Android apps
 
-This guide describes the current checkout API for composing Flutter artifacts
-with Android Bazel rules. For installation and a standalone archive starter, see
-[Installing rules_flutter](install.md); the archive example predates the current
-platform descriptor API, so do not combine its files with this configuration.
+This guide describes composing Flutter artifacts with Android Bazel rules.
+For the standalone Android app setup, see [Installing rules_flutter](install.md).
 
 ## Core and Android app targets
 
@@ -64,7 +62,9 @@ need those providers must declare their own `android_binary` rather than depend
 on the private `:app_binary` implementation target.
 
 `bazel run :app` and `bazel mobile-install :app` are unsupported. Use
-`flutter_run` on `:app_deployable` for installation.
+`flutter_run` on `:app_deployable` for installation. The Android quickstart's
+optional device launch is experimental; see its
+[launch instructions](../README.md#android-quickstart).
 
 An app with no pub plugins can set `plugins = None` on `flutter_android_inputs`.
 For plugin resolution and package-specific Android wiring, see

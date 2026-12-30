@@ -1,4 +1,4 @@
-package com.example.archive_consumer
+package com.example.hello_bazel
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -24,6 +24,9 @@ lacks Bazel-generated Dart and the BUILD's Dart defines.
 
 ## Run an app
 
+The Android quickstart's optional device launch is experimental; see its
+[launch instructions](../README.md#android-quickstart).
+
 In the package containing `pubspec.yaml`, declare a run target for the
 deployable emitted by `flutter_android_app`:
 
