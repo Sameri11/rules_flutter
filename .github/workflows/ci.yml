@@ -99,6 +99,7 @@ jobs:
           python3 tools/ci/download_checksum_guard.py --selftest
           python3 tools/ci/android_signing_guard.py --selftest
           python3 tools/ci/standalone_assets_parity.py --selftest
+          python3 tools/ci/api_contract_check.py --selftest
           bash tools/ci/test_kernel_invariants.sh --selftest
       - name: Committed lock portability guard
         run: |
@@ -242,6 +243,10 @@ jobs:
       - name: BuildConfig validation rejection
         working-directory: tests/consumer
         run: python3 build_config_probe.py
+
+      - name: Public API call form checks
+        working-directory: tests/consumer
+        run: python3 ../../tools/ci/api_contract_check.py
 
       - name: Consumer missing-NDK scenario
         working-directory: tests/consumer
