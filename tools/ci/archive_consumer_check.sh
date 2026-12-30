@@ -57,7 +57,7 @@ cp MODULE.bazel.lock "$work/strict.lock"
 
 bazel build //android/app:app_unsigned.apk --lockfile_mode=error
 shasum -a 256 bazel-bin/android/app/app_unsigned.apk
-bazel build //android/app:app -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=error
+bazel build //android/app:app //:run_android -c fastbuild --@rules_flutter_core//flutter:mode=debug --lockfile_mode=error
 shasum -a 256 bazel-bin/android/app/app.apk
 suite=(test //:tests --lockfile_mode=error --nocache_test_results --test_output=errors)
 bazel "${suite[@]}"

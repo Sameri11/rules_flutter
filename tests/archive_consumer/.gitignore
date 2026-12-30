@@ -7,3 +7,6 @@
 
 # Gradle caches, if a local Android Studio sync ever runs here.
 .gradle/
+/android/local.properties
+/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+

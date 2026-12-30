@@ -17,6 +17,7 @@ This project is a community-maintained Android-only development preview, not aff
 | iOS, web, desktop | Platform-specific builds | Not implemented | Android only. |
 | Unit and widget tests | `flutter test` | Partial | `flutter_test` and `flutter_test_suite` run host tests; see [Host tests](host-tests.md). |
 | Integration tests | `flutter test integration_test` | Partial | `flutter_integration_test` with `flutter_android_app(integration_tests = ...)` runs on an Android device or emulator; no sharding. See [Android integration tests](android-integration-tests.md). |
+| Running an Android app on a device | `flutter run` | Experimental | The quickstart's `flutter_run` launch flow is experimental; see [Android quickstart](../README.md#android-quickstart). |
 
 ## Supported behavior and constraints
 

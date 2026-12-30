@@ -6,6 +6,7 @@ flutter_android_app(
     core = "//:core",
     manifest_values = {"applicationId": "com.example.hello_bazel"},
     plugins = None,
+    visibility = ["//:__pkg__"],
     deps = [":main_activity"],
 )
 

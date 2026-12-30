@@ -39,14 +39,18 @@ bazel test //:tests
 ```
 
 Bazel updates `MODULE.bazel.lock` as needed. Review and commit it with
-`pubspec.lock`. Later builds and tests use the same commands. The debug APK
-targets arm64-v8a; use an arm64-v8a Android device. After launch, the screen
-shows `Hello World!`. With a connected device, optionally build and launch:
+`pubspec.lock`. Later builds and tests use the same commands.
+
+The optional Android device launch is experimental; it does not change the
+supported release-build or widget-test steps above. Use an arm64-v8a device.
+Replace `emulator-5554` with the device ID reported by
+`bazel run @rules_flutter_core//flutter -- devices`. The
+app greets you with `Hello World!`; after editing `lib/main.dart`, press `r` to
+hot reload and `q` to quit.
 
 ```sh
-bazel build //android/app:app -c fastbuild --@rules_flutter_core//flutter:mode=debug
-adb install -r bazel-bin/android/app/app.apk
-adb shell am start -W -n com.example.hello_bazel/.MainActivity
+bazel run @rules_flutter_core//flutter -- pub get
+bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug //:run_android -- -d emulator-5554
 ```
 
 ## Guides

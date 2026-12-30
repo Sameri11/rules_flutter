@@ -62,7 +62,9 @@ need those providers must declare their own `android_binary` rather than depend
 on the private `:app_binary` implementation target.
 
 `bazel run :app` and `bazel mobile-install :app` are unsupported. Use
-`flutter_run` on `:app_deployable` for installation.
+`flutter_run` on `:app_deployable` for installation. The Android quickstart's
+optional device launch is experimental; see its
+[launch instructions](../README.md#android-quickstart).
 
 An app with no pub plugins can set `plugins = None` on `flutter_android_inputs`.
 For plugin resolution and package-specific Android wiring, see
