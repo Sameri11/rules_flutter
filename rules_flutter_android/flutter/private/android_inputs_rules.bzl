@@ -84,13 +84,14 @@ def _workspace_plugin_targets_impl(ctx):
 
 workspace_plugin_targets = rule(
     implementation = _workspace_plugin_targets_impl,
+    doc = "Describes a plugin repository's workspace: the registrant and native files of the root and of each workspace member. select_workspace_plugins reads it.",
     attrs = {
-        "member_paths": attr.string_list(),
-        "member_registrants": attr.label_list(),
-        "member_native_files": attr.label_list(),
-        "root_registrant": attr.label(mandatory = True),
-        "root_native_files": attr.label(mandatory = True),
-        "exports": attr.label_list(),
+        "member_paths": attr.string_list(doc = "Workspace paths of the members, in the same order as `member_registrants` and `member_native_files`."),
+        "member_registrants": attr.label_list(doc = "The registrant library of each member, index-aligned with `member_paths`."),
+        "member_native_files": attr.label_list(doc = "The flutter_native_files_by_abi target of each member, index-aligned with `member_paths`."),
+        "root_registrant": attr.label(mandatory = True, doc = "The root's registrant library, used when no member path matches."),
+        "root_native_files": attr.label(mandatory = True, doc = "The root's flutter_native_files_by_abi target, used when no member path matches."),
+        "exports": attr.label_list(doc = "Extra dependencies of the rule. The rule returns no providers from them."),
     },
 )
 
@@ -108,13 +109,15 @@ def _select_workspace_plugins_impl(ctx):
 
 select_workspace_plugins = rule(
     implementation = _select_workspace_plugins_impl,
+    doc = "Selects one app's plugin targets: the registrant, Android plugin providers and native files of the workspace member that `core` belongs to, or of the root when no member matches.",
     attrs = {
         "core": attr.label(
             mandatory = True,
             providers = [FlutterCoreInfo],
+            doc = "The flutter_core target whose workspace path selects the member.",
         ),
-        "workspace": attr.label(mandatory = True, providers = [WorkspacePluginTargetsInfo]),
-        "exports": attr.label_list(),
+        "workspace": attr.label(mandatory = True, providers = [WorkspacePluginTargetsInfo], doc = "The plugin repository's workspace_plugin_targets target."),
+        "exports": attr.label_list(doc = "Extra dependencies of the rule. The rule returns no providers from them."),
     },
 )
 
@@ -292,8 +295,9 @@ def flutter_android_inputs(name, core, plugins, maven_repo = None, tags = [], vi
       core: the flutter_core target. Its split is selected by the platform.
       plugins: the plugin repository, e.g. `"@flutter_plugins"`, or None for an
         app without plugins.
-      maven_repo: optional Maven repository label. With plugins it defaults to
-        that project's repository; without plugins it defaults to `@flutter_maven`.
+      maven_repo: optional Maven repository, such as `@flutter_maven`, written without
+        a `//` suffix. With plugins it defaults to that project's repository, and an
+        explicit value must match it; without plugins it defaults to `@flutter_maven`.
       tags: tags for `<name>`. Each helper gets them plus `manual`.
       visibility: for `<name>`, `<name>_native`, `<name>_bundle`,
         `<name>_kernel_free_bundle` and `<name>_pubspec`, which a consumer

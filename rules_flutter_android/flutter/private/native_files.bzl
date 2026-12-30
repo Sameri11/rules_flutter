@@ -58,9 +58,9 @@ flutter_native_files = rule(
     implementation = _flutter_native_files_impl,
     doc = "One ABI's recipe and generated native libraries, as raw Files.",
     attrs = {
-        "slice": attr.string(mandatory = True),
-        "deps": attr.label_list(providers = [FlutterNativeInfo]),
-        "generated": attr.label_list(allow_files = True),
+        "slice": attr.string(mandatory = True, doc = "The ABI name this aggregate serves, such as `arm64-v8a`. Must be one of the ABIS keys."),
+        "deps": attr.label_list(providers = [FlutterNativeInfo], doc = "flutter_native_contribution targets for this package. Each must target Android. A contribution that has libraries must have one for `slice`. In release builds, a contribution with link_inputs adds no libraries here."),
+        "generated": attr.label_list(allow_files = True, doc = "Other targets whose default outputs are added as native libraries, after the contributions. Output basenames must be unique across all targets."),
         "_mode": attr.label(default = Label("@rules_flutter_core//flutter:mode")),
     },
 )
@@ -99,7 +99,7 @@ flutter_native_files_by_abi = rule(
     implementation = _flutter_native_files_by_abi_impl,
     doc = "Every declared ABI's native library aggregate of one plugin repository, keyed by ABI.",
     attrs = {
-        "abis": attr.string_list(mandatory = True),
-        "libs": attr.label_keyed_string_dict(),
+        "abis": attr.string_list(mandatory = True, doc = "The ABI names this plugin repository ships, such as `arm64-v8a`. Each needs exactly one entry in `libs`."),
+        "libs": attr.label_keyed_string_dict(doc = "Maps each flutter_native_files target to the ABI it serves. An ABI missing from `abis` fails, and each ABI in `abis` needs exactly one target."),
     },
 )

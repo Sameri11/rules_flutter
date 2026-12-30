@@ -68,33 +68,40 @@ def flutter_android_app(
     Declares `<name>_inputs` from `core` and `plugins` unless `inputs` names an
     existing flutter_android_inputs target. `test_apps` declares debug APKs with
     the app's identity and Android inputs; test-only Dart artifacts can replace
-    their kernel without creating another inputs target. Generated helper targets
-    carry the caller's tags plus `manual`. Use `<name>_deployable` with flutter_run.
+    their kernel without creating another inputs target.
+
+    Helper targets such as `<name>_manifest`,
+    `<name>_inputs` and `<name>_binary` carry the caller's tags plus `manual`; `<name>`,
+    `<name>_check_test` and `<name>_deployable` carry only the caller's tags. Use
+    `<name>_deployable` with flutter_run.
 
     Args:
       name: the APK's target name.
-      core: the flutter_core target the app runs. Required without `inputs`.
+      core: the flutter_core target the app runs. Required without `inputs`. With
+        `inputs`, omit it or pass None.
       inputs: a flutter_android_inputs target to reuse, for variants of one app.
         It must be declared by flutter_android_inputs: the macro derives
         `<inputs>_bundle`, `<inputs>_native` and `<inputs>_pubspec` from its name.
         Its `core` and `plugins` are the ones it was declared with, and it must be
         visible from this package.
-      plugins: with `core`, pass the plugin repository, e.g. "@flutter_plugins",
-        or None for an app without plugins. With `inputs`, omit this argument.
+      plugins: required with `core`. Pass the plugin repository, e.g. "@flutter_plugins",
+        or None for an app without plugins; omitting it fails the load. With
+        `inputs`, omit this argument.
       maven_repo: optional Maven repository alias. With plugins it must resolve
         to the same canonical repository selected by the project; without plugins
         it defaults to `@flutter_maven` and may be overridden. With `inputs=`, an
         explicit value must match that inputs target's Maven repository.
-      manifest: the app's AndroidManifest.xml. Stamped with the core's version.
+      manifest: the app's AndroidManifest.xml. Its version is the version in the
+        core's pubspec.yaml.
       manifest_values: values the manifest does not carry. `applicationId` is
         required. `applicationName`, `minSdkVersion` and `targetSdkVersion` default
         to Flutter's values. `versionCode` and `versionName` are refused: the
         version comes from pubspec.yaml.
-      resource_files: the app's resources. Defaults to a nonempty `src/main/res/**`;
-        `[]` opts out.
-      debug_manifest: a manifest merged in debug mode only. Defaults to
-        `src/debug/AndroidManifest.xml`, skipped when absent. An explicit path must
-        exist. None opts out.
+      resource_files: the app's resources. Defaults to `src/main/res/**`, which must
+        match at least one file; `[]` opts out.
+      debug_manifest: a manifest merged in debug mode only. Omitted, it merges
+        `src/debug/AndroidManifest.xml` when that file exists. Passing that path
+        explicitly requires the file to exist. None opts out.
       apk_check: whether to declare `<name>_check_test`, the APK's native-library
         check.
       deps: the app's own targets. The inputs target is appended.
@@ -106,15 +113,22 @@ def flutter_android_app(
       integration_tests: integration-test labels (or a label-to-attribute dict).
         Each declares `<name>_<test>` as a debug APK and `<name>_<test>_test`
         as its adb runner. `shard_count` is refused.
-      integration_test_defaults: loading-time attributes shared by the generated
-        integration runner tests, overridden by each entry's attributes.
+      integration_test_defaults: attributes shared by every generated integration
+        runner test. Each entry's own attributes override them.
         `grant_permissions` (default True) grants the runtime permissions the
         manifest requests at install (`adb install -g`); special app-op
         permissions are not covered. False leaves the post-install state, so
         the app prompts, for testing permission flows.
-      **kwargs: forwarded to android_binary, and tags and visibility also to
-        `<name>_check_test`. `assets` and `assets_dir` are set by the macro and
-        refused here.
+      **kwargs: forwarded to android_binary. `tags`, `visibility` and `testonly`
+        also reach the APK's kernel overlay. `tags` and `visibility` also reach
+        `<name>_check_test`. `tags`, `visibility`, `testonly` and
+        `target_compatible_with` also reach `<name>_deployable`. The signing and
+        alignment attributes `debug_key`, `debug_signing_keys`,
+        `debug_signing_lineage_file`, `key_rotation_min_sdk` and
+        `zipalign_alignment` also reach the kernel overlay, so they must match the
+        binary. `nocompress_extensions` defaults to `.so` plus, in debug builds,
+        FLUTTER_DEBUG_UNCOMPRESSED_ASSETS. `assets` and `assets_dir` are set by the
+        macro and refused here.
     """
 
     if "debug_platforms" in kwargs:
@@ -313,9 +327,26 @@ def _deployable_impl(ctx):
 
 flutter_android_deployable = rule(
     implementation = _deployable_impl,
+    doc = """The APK as a deployable target for flutter_run.
+
+The deployable's artifact is the APK, its reinstall fingerprint is computed from
+the APK, and its run sources come from `core`. flutter_run requires those run
+sources, so `core` must provide FlutterRunSourcesInfo.""",
     attrs = {
-        "app": attr.label(mandatory = True, providers = [ApkInfo]),
-        "core": attr.label(mandatory = True, cfg = android_assets_platform_transition),
+        "app": attr.label(
+            mandatory = True,
+            providers = [ApkInfo],
+            doc = "The APK that flutter_android_app declares under its name.",
+        ),
+        "core": attr.label(
+            mandatory = True,
+            cfg = android_assets_platform_transition,
+            doc = """The flutter_core target whose run sources flutter_run uses.
+
+With `inputs`, flutter_android_app passes the inputs target's `<inputs>_bundle`,
+which forwards the same run sources. Without FlutterRunSourcesInfo, the
+deployable's run sources are None and flutter_run fails.""",
+        ),
         "_fingerprint_tool": attr.label(default = Label("//flutter:reinstall_fingerprint.dart"), allow_single_file = True),
     },
     toolchains = ["@rules_flutter_core//flutter:toolchain_type"],

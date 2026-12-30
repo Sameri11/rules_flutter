@@ -1,4 +1,30 @@
-"""Supported convenience BUILD API for Flutter Android consumer modules."""
+"""Supported convenience BUILD API for Flutter Android consumer modules.
+
+## FLUTTER_ANDROID
+
+The Android platform descriptor. Manually wired assets read three of its fields:
+
+* `target_platforms`: the Bazel platform labels, one per ABI in `ABIS`. Pass it as
+  the `target_platforms` of `flutter_assets`.
+* `shader_targets`: the shader sources for the Android bundle. Pass it as the
+  `shader_targets` of `flutter_standalone_assets`.
+* `shader_compiler_args`: the shader compiler flags for Android. Pass it as the
+  `shader_args` of `flutter_standalone_assets`.
+
+The `slices_rule` and `neutral_files_rule` fields are described under their own
+headings on this page.
+
+Load: `load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID")`
+
+## FLUTTER_DEBUG_UNCOMPRESSED_ASSETS
+
+The entries that the default `nocompress_extensions` of `flutter_android_app` adds
+in debug builds: `kernel_blob.bin`, `isolate_snapshot_data` and `vm_snapshot_data`.
+Release builds add none of them. Include this list when you set
+`nocompress_extensions` yourself and still need the debug defaults.
+
+Load: `load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS")`
+"""
 
 load("@rules_flutter_core//flutter:composition.bzl", _core_flutter_assets = "flutter_assets")
 load("//flutter/private:android_app.bzl", _FLUTTER_DEBUG_UNCOMPRESSED_ASSETS = "FLUTTER_DEBUG_UNCOMPRESSED_ASSETS", _flutter_android_app = "flutter_android_app", _flutter_android_deployable = "flutter_android_deployable")
@@ -25,12 +51,14 @@ def flutter_assets(
     Args:
       name: Name of the generated target.
       target_platforms: Android target platforms whose slices are bundled.
-      native_build_env: Native build environment label.
+      native_build_env: Native build environment label. Defaults to this module's
+        `native_build_env`, which exports the Android SDK location to native build hooks.
       pubspec: The flutter_pubspec target for the app.
       package_config: The pub hub's project_package_config.json.
       pub_srcs: The pub hub's all target, as a list of labels.
-      **kwargs: Forwarded to the core flutter_assets rule. Pass target_slices
-        to reuse declared slices instead of creating them from target_platforms.
+      **kwargs: Forwarded to the core flutter_assets rule. `target_slices`, a list
+        of targets made by `FLUTTER_ANDROID.slices_rule`, reuses those slices.
+        Without it the macro declares `<name>_target_slices` from `target_platforms`.
     """
     if "target_slices" not in kwargs:
         slices_name = name + "_target_slices"

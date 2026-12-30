@@ -15,7 +15,8 @@ def _maven_repository_impl(ctx):
 
 flutter_maven_repository = rule(
     implementation = _maven_repository_impl,
-    attrs = {"maven_repo": attr.label(mandatory = True)},
+    doc = "Provides the canonical name of the Maven repository that a label belongs to, so that plugin and app checks can compare repositories.",
+    attrs = {"maven_repo": attr.label(mandatory = True, doc = "A label in the Maven repository, such as `@flutter_maven//:pin`. Only its repository is used.")},
 )
 
 def _maven_repository_check_impl(ctx):

@@ -342,7 +342,7 @@ flutter_hook_outputs = rule(
     implementation = _flutter_hook_outputs_impl,
     doc = "Generates one platform's native-output manifest from package recipes.",
     attrs = {
-        "contributions": attr.label_keyed_string_dict(providers = [FlutterNativeInfo], doc = "Native contributions mapped to their package names."),
+        "contributions": attr.label_keyed_string_dict(providers = [FlutterNativeInfo], doc = "flutter_native_contribution targets, each mapped to its package name. Contributions whose platform differs from `target_os` are skipped."),
         "slices": attr.string_dict(doc = "Slice id -> hooks protocol code configuration JSON."),
         "versions": attr.string_dict(doc = "Package name -> resolved package version."),
         "link_hook_packages": attr.string_dict(doc = "Package names that provide hook/link.dart."),

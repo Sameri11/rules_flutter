@@ -2179,6 +2179,7 @@ Flutter plugin, which the plugin metadata does not list.""",
 )
 
 _project = tag_class(
+    doc = "A plugin hub: the `@<name>` repository that the app's plugins are generated into. Each `package` and `build_config_field` tag names the hub it belongs to with its `project` attribute.",
     attrs = {
         "name": attr.string(
             default = "flutter_plugins",
@@ -2310,6 +2311,7 @@ _CONSUMER_RULES_MISSING = "__rules_flutter_consumer_rules_missing__"
 _ARTIFACTS_MISSING = "__rules_flutter_artifacts_missing__"
 
 _package = tag_class(
+    doc = "Per-package settings for one pub package: its Maven coordinates, consumer rules, recipe, and compile SDK level. A dependency may declare these tags; root-module settings take precedence.",
     attrs = {
         "name": attr.string(
             mandatory = True,
@@ -2360,14 +2362,15 @@ rather than repeating it per package.""",
 _BUILD_CONFIG_MISSING = "__rules_flutter_build_config_value_missing__"
 
 _build_config_field = tag_class(
+    doc = "A field added to the generated BuildConfig class of one plugin package. Only the root module may declare it.",
     attrs = {
-        "package": attr.string(mandatory = True),
-        "name": attr.string(mandatory = True),
-        "project": attr.string(default = "flutter_plugins"),
-        "type": attr.string(mandatory = True),
+        "package": attr.string(mandatory = True, doc = "The pub package whose plugin BuildConfig receives the field."),
+        "name": attr.string(mandatory = True, doc = "The Java field name. Use letters, digits or underscores, not starting with a digit. DEBUG, BUILD_TYPE and LIBRARY_PACKAGE_NAME are reserved, and the name must be unique within the package."),
+        "project": attr.string(default = "flutter_plugins", doc = "The plugin hub that contains the package. Must name a declared `project` tag."),
+        "type": attr.string(mandatory = True, doc = "The Java type: String, boolean, byte, short, int, long, float or double."),
         # A sentinel distinguishes omission from an explicitly empty String.
-        "value": attr.string(default = _BUILD_CONFIG_MISSING),
-        "value_from": attr.string(default = _BUILD_CONFIG_MISSING),
+        "value": attr.string(default = _BUILD_CONFIG_MISSING, doc = "The field's literal value, as text. A String takes the text itself. Other types take literal text that the type accepts, within its range. Set exactly one of `value` and `value_from`; an empty string counts as set."),
+        "value_from": attr.string(default = _BUILD_CONFIG_MISSING, doc = "A value derived from the package. Only `package_version` is supported, and only with type String: the version in that package's pubspec.yaml. Set exactly one of `value` and `value_from`."),
     },
 )
 
@@ -2506,6 +2509,7 @@ def _flutter_plugins_ext_impl(ctx):
                 ))
 
 flutter_plugins_ext = module_extension(
+    doc = "Generates the plugin hubs that the app's Flutter pub packages are wired into. Declare hubs with `project` tags, and tune packages with `package` and `build_config_field` tags.",
     implementation = _flutter_plugins_ext_impl,
     tag_classes = {
         "project": _project,
