@@ -987,8 +987,7 @@ jobs:
         run: bash tools/ci/test_suite_helper_edit.sh
 
   # Reference pages for the public Starlark API, built from the rulesets' sources.
-  # No SDK or cache access. The module also depends on Stardoc, bazel_lib, rules_android,
-  # rules_android_ndk, rules_java and rules_kotlin, not only on the rulesets' sources.
+  # No SDK or cache access.
   api-docs:
     name: API reference docs module
     runs-on: ubuntu-latest
