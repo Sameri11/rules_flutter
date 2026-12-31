@@ -2252,7 +2252,7 @@ app compiles cleanly then dies on launch with NoClassDefFoundError. Naming the
 **Strict version ranges, under coursier.** AndroidX poms demand the same
 artifact at two incompatible hard versions down two paths. Naming the artifact
 here makes it one of the consumer's own coordinates, which
-`version_conflict_policy = "pinned"` then settles. smooth_app needed exactly
+`version_conflict_policy = "pinned"` then settles. A measured app needed exactly
 three (`emoji2`, `lifecycle-viewmodel`, `savedstate`).""",
         ),
         "maven_resolver": attr.string(
@@ -2264,8 +2264,8 @@ Dev-only plugins with Maven dependencies, and plugins with debug-only or
 release-only ones, require `coursier` because split debug and release installs
 need separate resolution graphs.
 
-`coursier` (the default) needs no lock file and carries a real app: smooth_app's
-30-plugin AndroidX graph resolves on it. AndroidX poms do hold strict version
+`coursier` (the default) needs no lock file and resolves a 30-plugin AndroidX
+graph from a measured app. AndroidX poms do hold strict version
 ranges no POM-based resolver can widen, but coursier reports them all in one run
 and there were three; name them in `extra_artifacts` and
 `version_conflict_policy = "pinned"` settles them.
@@ -2278,7 +2278,7 @@ which puts the desktop build in an Android APK.
 
 Both were measured to resolve identical versions and produce APKs that behave
 identically on device, so this is a maintenance trade rather than a correctness
-one. See docs_internal/package-recipes.md. `gradle` and `maven` both require
+one. `gradle` and `maven` both require
 `maven_lock_file`.""",
         ),
         "maven_lock_file": attr.string(
@@ -2299,8 +2299,8 @@ creates a separate debug install and mode-selecting `@flutter_plugins//maven:<ar
             doc = """Android ABIs every native plugin is built for.
 
 Required and always a list, as `abis` is everywhere else: the set a project
-ships is not something these rules can infer. It must cover every ABI the app's
-`flutter_android_libs` declares -- a plugin built for fewer leaves an APK whose
+ships is not something these rules can infer. It must cover every ABI the app is
+built for -- a plugin built for fewer leaves an APK whose
 extra ABIs have no plugin libraries in them.""",
         ),
     },
@@ -2348,9 +2348,7 @@ resolve in that module's repo mapping, not this one's.""",
         "macro": attr.string(
             doc = """Name of the macro in bzl_file. Called as macro(name, info).
 
-Defaults to `<name>_recipe`, which is what every recipe written against these
-rules is called -- one consuming project already computes the name that way
-rather than repeating it per package.""",
+Defaults to `<name>_recipe`, the name recipes are conventionally given.""",
         ),
         "project": attr.string(
             default = "flutter_plugins",

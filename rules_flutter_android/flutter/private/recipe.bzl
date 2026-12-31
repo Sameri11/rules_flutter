@@ -6,7 +6,7 @@ downloaded rather than compiled, or that ships a Dart build hook instead of an
 Android module. `//flutter/private:plugins.bzl` generates a BUILD file that loads
 the macro by canonical label and calls it; everything the macro then does happens
 in the *user's* repo mapping, so a recipe can use rulesets this module has never
-heard of. See docs_internal/package-recipes.md.
+heard of.
 
 Two halves, and they are deliberately not symmetrical:
 

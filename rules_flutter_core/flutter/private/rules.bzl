@@ -111,8 +111,8 @@ def flutter_target_slices_rule(slice_transition):
         as the platform.
 
     Returns:
-      The rule. Each instance provides `FlutterTargetSlicesInfo`, with one
-      `FlutterTargetSliceInfo` per target platform, in `target_platforms` order.
+      The rule. Each instance provides one slice per target platform, in
+      `target_platforms` order.
     """
     return rule(
         implementation = _flutter_target_slices_impl,
@@ -126,7 +126,7 @@ def flutter_target_slices_rule(slice_transition):
                 default = [Label("//flutter/private:target_slice")],
                 cfg = slice_transition,
                 providers = [FlutterTargetSliceInfo],
-                doc = "Optional per-platform targets providing FlutterTargetSliceInfo. Leave unset to read each platform's target toolchain; a platform without one reports empty values.",
+                doc = "Optional per-platform targets that provide a slice. Leave unset to read each platform's target toolchain; a platform without one reports empty values.",
             ),
         },
     )
@@ -1127,7 +1127,7 @@ Every rootUri is relative to the hub, so the compile reads it through
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Sources of `path:` dependencies. See dart_aot_kernel.path_deps.",
+            doc = "Sources of `path:` dependencies. Each `path:` dependency in the pub lock needs at least one file under its directory.",
         ),
         "dart_defines": attr.string_dict(
             doc = """Compile-time constants, passed as `-D<name>=<value>`.
@@ -1408,7 +1408,7 @@ _flutter_package = rule(
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Sources of `path:` dependencies. See dart_aot_kernel.path_deps.",
+            doc = "Sources of `path:` dependencies. Each `path:` dependency in the pub lock needs at least one file under its directory.",
         ),
         "pub_lock_check": attr.label(cfg = "exec"),
         "assets": attr.label(
@@ -1753,9 +1753,7 @@ It fails, when the action runs, on a pubspec with `deferred-components:` or an
 asset `transformers:`: rules_flutter supports neither.
 
 The action runs `flutter build bundle --release` against a generated stub
-entrypoint, because flutter_tools derives the project directory from `--target`.
-That is an interim mechanism: the standalone-asset-bundle epic replaces the
-action's internals, not this interface.""",
+entrypoint, because flutter_tools derives the project directory from `--target`.""",
     attrs = {
         "assets": attr.label_list(
             allow_files = True,
@@ -1784,7 +1782,7 @@ than a fact read out of it.""",
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Sources of `path:` dependencies, staged and declared. See dart_aot_kernel.path_deps.",
+            doc = "Sources of `path:` dependencies, staged and declared. Each `path:` dependency in the pub lock needs at least one file under its directory.",
         ),
         "target_slices": attr.label_list(
             mandatory = True,
@@ -1912,7 +1910,7 @@ pub_lock_check = rule(
     implementation = _pub_lock_check_impl,
     doc = """Validates a pub hub's `pubspec.lock` against the Flutter SDK and the fetched packages.
 
-Each pub hub declares one as `lock_check`. `flutter_core` and `flutter_package` run it
+Each pub hub declares one as `@<hub>//:lock_check`. `flutter_core` and `flutter_package` run it
 during build validation while the `@rules_flutter_core//flutter:check_pub_lock` flag is
 true, its default.""",
     attrs = {
