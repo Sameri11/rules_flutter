@@ -280,12 +280,13 @@ def selftest():
         assert zensical_path(root / "venv") == fake
         with patch(__name__ + ".shutil.which", return_value=str(fake)):
             assert zensical_path(root) == fake
-        try:
-            zensical_path(root / "missing-venv")
-        except CheckError:
-            pass
-        else:
-            raise AssertionError("missing Zensical executable was accepted")
+        with patch(__name__ + ".shutil.which", return_value=None):
+            try:
+                zensical_path(root / "missing-venv")
+            except CheckError:
+                pass
+            else:
+                raise AssertionError("missing Zensical executable was accepted")
         with patch(__name__ + ".tracked_markdown", return_value=[]):
             try:
                 stage(root, root / "website")
