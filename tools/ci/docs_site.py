@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from unittest.mock import patch
 from urllib.parse import unquote, urljoin, urlparse
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,14 +29,13 @@ class CheckError(Exception):
     pass
 
 
-def tracked_markdown():
+def tracked_markdown(root):
     names = subprocess.check_output(
-        ["git", "-C", str(ROOT), "ls-files", "-z", "--", "docs", "README.md"],
-        text=False,
+        ["git", "-C", str(root), "ls-files", "-z", "--", "docs", "README.md"]
     ).decode().split("\0")
     result = []
     for name in filter(None, names):
-        path = ROOT / name
+        path = root / name
         if path.is_symlink() or not path.is_file():
             continue
         if path.suffix == ".md":
@@ -43,62 +43,66 @@ def tracked_markdown():
     return result
 
 
-def rewrite_link(target, source, root=ROOT):
+def repository_parts(source, target):
     parsed = urlparse(target)
-    if parsed.scheme or parsed.netloc or target.startswith("#"):
-        return target
-    path = unquote(parsed.path)
-    if path.startswith("/"):
-        return target
-    base = PurePosixPath(source).parent
+    if parsed.scheme or parsed.netloc or not parsed.path or parsed.path.startswith("/"):
+        return None
     parts = []
-    for part in (base / path).parts:
+    for part in (PurePosixPath(source).parent / unquote(parsed.path)).parts:
         if part == "..":
-            if parts:
-                parts.pop()
-        elif part not in (".", ""):
+            if not parts:
+                raise CheckError(f"repository link escapes checkout: {source} -> {target}")
+            parts.pop()
+        elif part != ".":
             parts.append(part)
+    return parts
+
+
+def rewrite_link(target, source, root=ROOT):
+    parts = repository_parts(source, target)
+    if parts is None:
+        return target
+    parsed = urlparse(target)
+    suffix = ("#" + parsed.fragment) if parsed.fragment else ""
+    if source == "README.md" and parts and parts[0] == "docs":
+        candidate = root.joinpath(*parts)
+        if not candidate.is_file() and not candidate.is_dir():
+            raise CheckError(f"repository link target is missing: {source} -> {target}")
+        return "/".join(parts[1:]) + suffix
     if parts and parts[0] == "docs":
         return target
-    suffix = ("#" + parsed.fragment) if parsed.fragment else ""
     if parts == ["README.md"]:
-        depth = len(base.parts) - 1
+        depth = len(PurePosixPath(source).parent.parts) - 1
         return "../" * depth + "index.md" + suffix
-    kind = "tree" if root.joinpath(*parts).is_dir() else "blob"
-    destination = REPO + kind + "/main/" + "/".join(parts)
-    return destination + suffix
+    candidate = root.joinpath(*parts)
+    if not candidate.is_file() and not candidate.is_dir():
+        raise CheckError(f"repository link target is missing: {source} -> {target}")
+    kind = "tree" if candidate.is_dir() else "blob"
+    return REPO + kind + "/main/" + "/".join(parts) + suffix
 
 
-def stage():
-    shutil.rmtree(SOURCE, ignore_errors=True)
-    SOURCE.mkdir(parents=True)
-    pages = tracked_markdown()
+def stage(root=ROOT, website=WEBSITE):
+    source = website / "site-src"
+    shutil.rmtree(source, ignore_errors=True)
+    source.mkdir(parents=True)
+    pages = tracked_markdown(root)
     if not pages:
         raise CheckError("no tracked Markdown pages")
-    tracked = {name for name, _ in pages}
     for name, path in pages:
         if name == "README.md":
-            destination = SOURCE / "index.md"
+            destination = source / "index.md"
         else:
-            destination = SOURCE / Path(name).relative_to("docs")
+            destination = source / Path(name).relative_to("docs")
         destination.parent.mkdir(parents=True, exist_ok=True)
         text = path.read_text(encoding="utf-8")
-        def replace(match):
-            target = match[2]
-            if name == "README.md":
-                target = readme_link(target, ROOT)
-                if target != match[2]:
-                    return match[1] + target + match[3]
-            else:
-                check_repository_target(ROOT, name, target)
-            return match[1] + rewrite_link(target, name) + match[3]
-        text = LINK.sub(replace, text)
+        text = LINK.sub(
+            lambda match: match[1] + rewrite_link(match[2], name, root) + match[3],
+            text,
+        )
         destination.write_text(text, encoding="utf-8")
-    css = WEBSITE / "extra.css"
-    if css.is_file():
-        (SOURCE / "stylesheets").mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(css, SOURCE / "stylesheets" / "extra.css")
-    return {path.relative_to(SOURCE).as_posix() for path in SOURCE.rglob("*.md")}
+    (source / "stylesheets").mkdir(exist_ok=True)
+    shutil.copyfile(website / "extra.css", source / "stylesheets" / "extra.css")
+    return {path.relative_to(source).as_posix() for path in source.rglob("*.md")}
 
 
 class PageParser(html.parser.HTMLParser):
@@ -129,7 +133,7 @@ def output_page(site, url):
     return candidate
 
 
-def check(site, staged, navigation=None, source=SOURCE):
+def check(site, staged, navigation=None):
     html_files = sorted(site.rglob("*.html"))
     expected_html = {
         ("index.html" if page == "index.md" else
@@ -147,9 +151,7 @@ def check(site, staged, navigation=None, source=SOURCE):
         relative = file.relative_to(site).as_posix()
         url_path = relative[:-10] if relative.endswith("index.html") else relative
         url = PREFIX + url_path
-        if relative.endswith("index.html") and url_path:
-            url = PREFIX + url_path
-        pages[url] = parser
+        pages[file] = parser
         links.extend((url, href) for href in parser.links)
     if not pages or not links:
         raise CheckError("site has no pages or links")
@@ -180,16 +182,11 @@ def check(site, staged, navigation=None, source=SOURCE):
             if parsed.scheme in ("http", "https") and parsed.netloc == "sameri11.github.io":
                 errors.append(f"site-prefix escape: {source_url} -> {href}")
             continue
-        target = output_page(site, joined)
-        target_url = target.as_uri()
-        matches = next((parser for url, parser in pages.items() if output_page(site, url) == target), None)
+        matches = pages.get(output_page(site, joined))
         if matches is None:
             errors.append(f"missing page: {source_url} -> {href}")
         elif parsed.fragment and unquote(parsed.fragment) not in matches.ids:
             errors.append(f"missing anchor: {source_url} -> {href}")
-    for page in staged:
-        if not (source / page).is_file():
-            errors.append("missing staged page: " + page)
     actual_html = {file.relative_to(site).as_posix() for file in html_files}
     if expected_html - actual_html:
         errors.append("missing published pages: " + ", ".join(sorted(expected_html - actual_html)))
@@ -208,34 +205,12 @@ def check(site, staged, navigation=None, source=SOURCE):
     print(f"Checked {len(pages)} pages and {len(links)} links")
 
 
-def readme_link(target, root):
-    parsed = urlparse(target)
-    if parsed.path.startswith("docs/"):
-        if not (root / unquote(parsed.path)).is_file():
-            raise CheckError(f"repository link target is missing: README.md -> {target}")
-        return target[len("docs/"):]
-    check_repository_target(root, "README.md", target)
-    return target
 
-
-def check_repository_target(root, source, target):
-    parsed = urlparse(target)
-    if parsed.scheme or parsed.netloc or target.startswith("#") or not parsed.path:
-        return
-    path = unquote(parsed.path)
-    if path.startswith("/"):
-        return
-    parts = []
-    for part in (PurePosixPath(source).parent / path).parts:
-        if part == "..":
-            if parts:
-                parts.pop()
-        elif part not in (".", ""):
-            parts.append(part)
-    if parts and parts[0] != "docs":
-        candidate = root.joinpath(*parts)
-        if not candidate.is_file() and not candidate.is_dir():
-            raise CheckError(f"repository link target is missing: {source} -> {target}")
+def zensical_path(venv):
+    executable = Path(venv) / "bin" / "zensical"
+    if not executable.is_file():
+        raise CheckError("zensical is not installed; activate the website venv")
+    return executable
 
 
 def tip_outcome(sha, tip, failed=False):
@@ -266,78 +241,99 @@ def selftest():
     assert tip_outcome("a", "b") == "skip"
     assert tip_outcome("a", "") == "fail"
     with tempfile.TemporaryDirectory() as temp:
-        output = Path(temp) / "output"
+        root = Path(temp)
+        output = root / "output"
         assert write_tip_result("a", lambda: "a", output) == 0
         assert output.read_text() == "deploy=true\n"
         output.write_text("")
         assert write_tip_result("a", lambda: "b", output) == 0
         assert output.read_text() == "deploy=false\n"
-        assert write_tip_result("a", lambda: (_ for _ in ()).throw(OSError("lookup")), output) == 1
+        for error in (OSError("lookup"), subprocess.CalledProcessError(1, ["gh"])):
+            assert write_tip_result("a", lambda: (_ for _ in ()).throw(error), output) == 1
         assert write_tip_result("a", lambda: "", output) == 1
-    assert readme_link("docs/install.md", ROOT) == "install.md"
-    assert readme_link("docs/install.md#android-quickstart", ROOT) == "install.md#android-quickstart"
-    assert readme_link("tests/archive_consumer/", ROOT) == "tests/archive_consumer/"
+
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
+        (root / "docs").mkdir()
+        (root / "docs/install.md").write_text("# Install")
         (root / ".bazelrc").write_text("")
         (root / "examples").mkdir()
+        assert rewrite_link("docs/install.md#heading", "README.md", root) == "install.md#heading"
         assert rewrite_link("../.bazelrc", "docs/install.md", root) == REPO + "blob/main/.bazelrc"
         assert rewrite_link("../examples", "docs/install.md", root) == REPO + "tree/main/examples"
-    try:
-        readme_link("missing-site-file.txt", ROOT)
-    except CheckError:
-        pass
-    else:
-        raise AssertionError("README missing page link was accepted")
-    try:
-        readme_link("missing-site-file.txt", ROOT)
-    except CheckError:
-        pass
-    else:
-        raise AssertionError("missing repository file was accepted")
-    assert "install.md" == "docs/install.md"[len("docs/"):]
+        for target, source, message in (
+            ("missing-site-file.txt", "README.md", "missing repository file"),
+            ("../../LICENSE", "docs/install.md", "repository root escape"),
+        ):
+            try:
+                rewrite_link(target, source, root)
+            except CheckError:
+                pass
+            else:
+                raise AssertionError(f"{message} was accepted")
+        try:
+            zensical_path(root)
+        except CheckError:
+            pass
+        else:
+            raise AssertionError("missing Zensical executable was accepted")
+        with patch(__name__ + ".tracked_markdown", return_value=[]):
+            try:
+                stage(root, root / "website")
+            except CheckError:
+                pass
+            else:
+                raise AssertionError("no tracked pages were accepted")
+
     navigation = {"index.md", "api/README.md"}
+
     def fixture(site, home_href="#top"):
         (site / "api").mkdir(exist_ok=True)
         (site / "index.html").write_text(f'<a id="top"></a><a href="{home_href}">home</a>')
         (site / "api/index.html").write_text('<a id="good"></a><a href="#">self</a>')
-    def rejected(site, source, expected, nav=navigation, home_href="#top"):
+
+    def rejected(site, expected, nav=navigation, home_href="#top"):
         fixture(site, home_href)
         try:
-            check(site, navigation, nav, source)
+            check(site, navigation, nav)
         except CheckError as error:
             if expected not in str(error):
                 raise AssertionError(f"expected {expected!r}, got {error!r}")
             return
         raise AssertionError(f"planted {expected} defect was accepted")
+
     with tempfile.TemporaryDirectory() as temp:
-        root = Path(temp)
-        site, source = root / "site", root / "source"
+        site = Path(temp) / "site"
         site.mkdir()
-        (source / "api").mkdir(parents=True)
-        (source / "index.md").write_text("home")
-        (source / "api/README.md").write_text("API")
         fixture(site)
-        check(site, navigation, navigation, source)
-        rejected(site, source, "missing anchor", home_href="api/#broken")
-        rejected(site, source, "site-prefix escape", home_href="/api/")
+        check(site, navigation, navigation)
+        rejected(site, "missing anchor", home_href="api/#broken")
+        rejected(site, "missing page", home_href="nope/")
+        rejected(site, "site-prefix escape", home_href="/api/")
+        rejected(site, "missing page", home_href="https://sameri11.github.io/rules_flutter/nope/")
+        try:
+            output_page(site, "https://sameri11.github.io/outside/")
+        except CheckError:
+            pass
+        else:
+            raise AssertionError("site prefix escape was accepted")
         (site / "api/index.html").unlink()
         try:
-            check(site, navigation, navigation, source)
+            check(site, navigation, navigation)
         except CheckError as error:
             assert "missing published pages" in str(error)
         else:
             raise AssertionError("missing published page was accepted")
         fixture(site)
         try:
-            check(site, navigation, {"index.md"}, source)
+            check(site, navigation, {"index.md"})
         except CheckError as error:
             assert "navigation mismatch" in str(error)
         else:
             raise AssertionError("page missing from navigation was accepted")
         fixture(site)
         try:
-            check(site, navigation, navigation | {"missing.md"}, source)
+            check(site, navigation, navigation | {"missing.md"})
         except CheckError as error:
             assert "missing pages ['missing.md']" in str(error)
         else:
@@ -345,7 +341,7 @@ def selftest():
         fixture(site)
         (site / "rogue.txt").write_text("unexpected")
         try:
-            check(site, navigation, navigation, source)
+            check(site, navigation, navigation)
         except CheckError as error:
             assert "unexpected published file" in str(error)
         else:
@@ -354,17 +350,19 @@ def selftest():
         (site / "index.html").write_text("<main>no links</main>")
         (site / "api/index.html").write_text("<main>no links</main>")
         try:
-            check(site, navigation, navigation, source)
+            check(site, navigation, navigation)
         except CheckError as error:
             assert "no pages or links" in str(error)
         else:
             raise AssertionError("site without links was accepted")
-    try:
-        readme_link("missing-site-file.txt", ROOT)
-    except CheckError:
-        pass
-    else:
-        raise AssertionError("README missing-file link was accepted")
+        shutil.rmtree(site)
+        site.mkdir()
+        try:
+            check(site, navigation, navigation)
+        except CheckError as error:
+            assert "no pages or links" in str(error)
+        else:
+            raise AssertionError("site without pages was accepted")
     print("docs site selftest passed")
     return 0
 
@@ -382,18 +380,14 @@ def main(argv=None):
             sha,
             lambda: subprocess.run(
                 ["gh", "api", "repos/Sameri11/rules_flutter/commits/main", "--jq", ".sha"],
-                check=True, text=True, capture_output=True,
+                check=True, text=True, stdout=subprocess.PIPE,
             ).stdout.strip(),
             os.environ["GITHUB_OUTPUT"],
         )
     try:
         staged = stage()
-        env = os.environ.copy()
-        executable = Path(env.get("VIRTUAL_ENV", "")) / "bin" / "zensical"
-        zensical = str(executable) if executable.is_file() else shutil.which("zensical")
-        if not zensical:
-            raise CheckError("zensical is not installed; activate the website venv")
-        subprocess.run([zensical, "build", "--clean", "--strict"], cwd=WEBSITE, check=True)
+        zensical = zensical_path(os.environ.get("VIRTUAL_ENV", ""))
+        subprocess.run([str(zensical), "build", "--clean", "--strict"], cwd=WEBSITE, check=True)
         check(SITE, staged)
     except (CheckError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)

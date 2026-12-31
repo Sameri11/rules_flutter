@@ -49,7 +49,6 @@ jobs:
       - name: Check main tip
         id: tip
         env:
-          GITHUB_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci/docs_site.py --check-tip
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
