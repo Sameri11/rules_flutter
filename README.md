@@ -4,6 +4,7 @@
 
 Bazel rules for building Flutter apps. Build Dart code and Flutter assets with
 Bazel, then compose them with platform-native Bazel rules.
+Documentation: https://sameri11.github.io/rules_flutter/
 
 Android is currently the only supported app platform. This is a
 community-maintained development preview, not affiliated with Google or the
