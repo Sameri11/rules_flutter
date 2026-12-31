@@ -5,3 +5,6 @@
   font-size: .62rem;
   overflow-x: auto;
 }
+.md-typeset table code {
+  white-space: nowrap;
+}

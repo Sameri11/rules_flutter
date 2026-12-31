@@ -214,10 +214,12 @@ def check(site, staged, navigation=None, source=SOURCE):
 
 
 def readme_link(target, root):
-    if target.startswith("docs/"):
-        if not (root / target).is_file():
+    parsed = urlparse(target)
+    if parsed.path.startswith("docs/"):
+        if not (root / unquote(parsed.path)).is_file():
             raise CheckError(f"repository link target is missing: README.md -> {target}")
         return target[len("docs/"):]
+    check_repository_target(root, "README.md", target)
     return target
 
 
@@ -278,14 +280,16 @@ def selftest():
         assert write_tip_result("a", lambda: (_ for _ in ()).throw(OSError("lookup")), output) == 1
         assert write_tip_result("a", lambda: "", output) == 1
     assert readme_link("docs/install.md", ROOT) == "install.md"
+    assert readme_link("docs/install.md#android-quickstart", ROOT) == "install.md#android-quickstart"
+    assert readme_link("tests/archive_consumer/", ROOT) == "tests/archive_consumer/"
     try:
-        readme_link("docs/missing.md", ROOT)
+        readme_link("missing-site-file.txt", ROOT)
     except CheckError:
         pass
     else:
         raise AssertionError("README missing page link was accepted")
     try:
-        check_repository_target(ROOT, "README.md", "missing-site-file.txt")
+        readme_link("missing-site-file.txt", ROOT)
     except CheckError:
         pass
     else:
@@ -355,7 +359,7 @@ def selftest():
         else:
             raise AssertionError("site without links was accepted")
     try:
-        check_repository_target(ROOT, "README.md", "missing-site-file.txt")
+        readme_link("missing-site-file.txt", ROOT)
     except CheckError:
         pass
     else:
