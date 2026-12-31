@@ -114,9 +114,10 @@ runs `pub get` with the selected SDK's Flutter tool in each root. See
 - Label: `@rules_flutter_core//flutter:toolchain_type`
 - Kind: toolchain type, an alias of the Flutter SDK toolchain type.
 
-List it in the `toolchains` of your rule, and read the SDK from
-`ctx.toolchains[...]`. The core module registers the SDK toolchain in
-`MODULE.bazel`, so consumers do not register it.
+List it in the `toolchains` of your rule to read the SDK. The core module
+registers the SDK toolchain in `MODULE.bazel`, so consumers do not register it.
+This page does not document the fields of the toolchain's provider; they may
+change, so do not depend on them.
 
 ### target_toolchain_type
 
@@ -182,7 +183,7 @@ for the `deps`. The checked hand-wired fixture does this in
 ### native_build_env
 
 - Label: `@rules_flutter_android//flutter:native_build_env`
-- Kind: rule, [`native_build_env`](android_native_build_env.md#native_build_env).
+- Kind: target of the rule [`native_build_env`](android_native_build_env.md#native_build_env).
 
 Exports the Android SDK location (`ANDROID_HOME` and `ANDROID_SDK_ROOT`) to
 native build hooks. Set it on [`flutter_core`](core_defs.md#flutter_core) when

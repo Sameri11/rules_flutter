@@ -20,9 +20,33 @@ All pages except this one and [the labels page](labels.md) are generated from
 the Starlark docstrings.
 
 `flutter_pubspec` is loadable from both `defs.bzl` and `composition.bzl` of the
-core module; the index links to the `defs.bzl` page. `flutter_assets` exists in
+core module, so the index lists it on both pages. `flutter_assets` exists in
 both rulesets with different arguments, so the index lists it once per
 ruleset.
+
+## Reading the tables
+
+Parameter and attribute tables show these values:
+
+- `required`: the argument must be set. It has no default.
+- `optional`: the argument may be left out.
+- `omitted`: the default is a private sentinel that the rules replace. Its value
+  is not documented here.
+- `internal default`: the default is a private value that the rules set. Its
+  value is not documented here.
+- `not applicable`: `*args` and `**kwargs` take extra values. They are never
+  required and have no default.
+- A default in code is the value used when the argument is left out. A blank
+  default cell means there is none.
+- The Mandatory column of an attribute table shows `required` or `optional`.
+
+Index kinds: `Rule` is a Bazel rule; `Macro` is a Starlark macro that wraps
+rules; `Function` is a Starlark function; `Rule factory` is a function that
+returns a rule; `Module extension` is a module extension that a `MODULE.bazel`
+file uses; `Tag` is a tag class of a module extension; `Provider` is a provider;
+`Constant` is a
+value. `Descriptor rule field` marks the two rule fields of the Android platform
+descriptor, which are not separate exports.
 
 ## Pages
 
@@ -49,9 +73,6 @@ command line, select on, or pass to a build rule.
 - [`flutter`](core_extensions.md#flutter): the module extension that declares the
   SDK, its engine artifacts, and SDK cache entries. Its tags follow.
 - [`flutter.sdk`](core_extensions.md#flutter.sdk): provisions the Flutter SDK.
-- [`flutter.engine_artifact`](core_extensions.md#flutter.engine_artifact) and
-  [`flutter.cache_entry`](core_extensions.md#flutter.cache_entry): pin an
-  engine artifact and add SDK cache directories.
 - [`android_ndk`](android_extensions.md#android_ndk): creates the
   `@androidndk` and `@androidndk_cmake` repositories without reading the NDK path.
 - [`pub`](core_extensions.md#pub) and [`pub.lock`](core_extensions.md#pub.lock):
@@ -69,13 +90,12 @@ command line, select on, or pass to a build rule.
 - [`flutter_pubspec`](core_defs.md#flutter_pubspec): the app's `pubspec.yaml`.
 - [`flutter_android_app`](android_defs.md#flutter_android_app): the Android APK
   for an app.
-- [`flutter_assets`](android_defs.md#flutter_assets) (Android): the assets tree
-  for the APK's target platforms.
 - [`FLUTTER_ANDROID`](android_defs.md#flutter_android),
   [`FLUTTER_DEBUG_UNCOMPRESSED_ASSETS`](android_defs.md#flutter_debug_uncompressed_assets):
   the Android platform descriptor and the debug-only asset list.
 - [`flutter_standalone_assets`](core_defs.md#flutter_standalone_assets)
   (experimental): an assets tree built from declared inputs.
+- [`mode`](labels.md#mode): the build mode flag, `release` (default) or `debug`.
 
 ### Add plugins
 
@@ -153,6 +173,9 @@ rules. See [the Android builds guide](../android-builds.md).
   artifact of an app's core.
 - [`flutter_target_slices`](core_composition.md#flutter_target_slices): target
   slice metadata for each listed platform.
+- [`ABIS`](android_abis.md#abis), [`ABI_PLATFORM_ATTRS`](android_abis.md#abi_platform_attrs)
+  and [`abi_from_platform`](android_abis.md#abi_from_platform): the packaging
+  ABIs and the mapping from a target platform to one.
 
 ### Write a platform ruleset
 
@@ -169,12 +192,17 @@ needs no core changes.
 - [`flutter_target_slices_rule`](core_defs.md#flutter_target_slices_rule) and
   [`platform_neutral_files_rule`](core_defs.md#platform_neutral_files_rule):
   rule factories for a platform's split and neutral outputs.
-- [`FLUTTER_ANDROID.slices_rule`](android_defs.md#FLUTTER_ANDROID.slices_rule)
+- [`flutter.engine_artifact`](core_extensions.md#flutter.engine_artifact) and
+  [`flutter.cache_entry`](core_extensions.md#flutter.cache_entry): the tags that
+  a platform module uses in the `flutter` module extension to pin its engine
+  artifacts and add SDK cache directories.
+- [`FlutterDeployInfo`](core_defs.md#FlutterDeployInfo) and
+  [`FlutterRunSourcesInfo`](core_defs.md#FlutterRunSourcesInfo): the deployable
+  target returns `FlutterDeployInfo`. `flutter_run` reads its `run_sources`
+  field, which must be a `FlutterRunSourcesInfo`; core provides it.
+- Android example: [`FLUTTER_ANDROID.slices_rule`](android_defs.md#FLUTTER_ANDROID.slices_rule)
   and [`FLUTTER_ANDROID.neutral_files_rule`](android_defs.md#FLUTTER_ANDROID.neutral_files_rule):
-  the Android platform's values for these two rule fields.
-- [`ABIS`](android_abis.md#abis), [`ABI_PLATFORM_ATTRS`](android_abis.md#abi_platform_attrs)
-  and [`abi_from_platform`](android_abis.md#abi_from_platform): the packaging
-  ABIs and the mapping from a target platform to one.
+  the Android platform's values for these two descriptor rule fields.
 - [`MODES`](core_modes.md#modes): the mode names.
 
 ### Read providers
@@ -197,10 +225,8 @@ Rules pass data between targets through these providers.
 
 ## Alphabetical index
 
-Each symbol appears once per ruleset. Names are sorted without regard to case.
-`Descriptor rule field` marks the two rule fields of the Android platform
-descriptor, which are not separate exports. `Tag` marks a tag class of a
-module extension.
+Each heading appears once per page that defines it, so `flutter_pubspec` has one
+row per page. Names are sorted without regard to case.
 
 | Symbol | Ruleset | Kind |
 | --- | --- | --- |
@@ -248,6 +274,7 @@ module extension.
 | [`flutter_plugins_ext.build_config_field`](android_extensions.md#flutter_plugins_ext.build_config_field) | Android | Tag |
 | [`flutter_plugins_ext.package`](android_extensions.md#flutter_plugins_ext.package) | Android | Tag |
 | [`flutter_plugins_ext.project`](android_extensions.md#flutter_plugins_ext.project) | Android | Tag |
+| [`flutter_pubspec`](core_composition.md#flutter_pubspec) | Core | Macro |
 | [`flutter_pubspec`](core_defs.md#flutter_pubspec) | Core | Macro |
 | [`flutter_run`](core_defs.md#flutter_run) | Core | Macro |
 | [`flutter_run_rule`](core_defs.md#flutter_run_rule) | Core | Rule |
