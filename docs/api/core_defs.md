@@ -342,7 +342,7 @@ Creates a split rule keyed by `str(platform_label)` for target-slice metadata.
 **RETURNS**
 
 The rule. Each instance provides one slice per target platform, in
-`target_platforms` order.
+`target_platforms` order. Pass its targets to `flutter_assets.target_slices`.
 
 
 <a id="flutter_test"></a>

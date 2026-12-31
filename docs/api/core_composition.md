@@ -73,10 +73,10 @@ entrypoint, because flutter_tools derives the project directory from `--target`.
 | <a id="flutter_assets-assets"></a>assets |  Files declared under `assets:` in pubspec.yaml.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="flutter_assets-native_build_env"></a>native_build_env |  The native build environment: shell exports and the input files they read, provided by a platform-specific native build environment rule. Omit it for a build that has no native SDK.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="flutter_assets-package_config"></a>package_config |  The pub hub's `project_package_config.json`, staged as the project's `.dart_tool/package_config.json`. Its rootUris are relative to that directory.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
-| <a id="flutter_assets-path_deps"></a>path_deps |  Sources of `path:` dependencies, staged and declared. Each `path:` dependency in the pub lock needs at least one file under its directory.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
+| <a id="flutter_assets-path_deps"></a>path_deps |  Sources of `path:` dependencies, staged and declared. This rule does not check that the list is complete; `pub_path_deps_check` does.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="flutter_assets-pub_srcs"></a>pub_srcs |  The pub hub's `:all`: hosted package files and `package_graph.json`.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 | <a id="flutter_assets-pubspec"></a>pubspec |  A flutter_pubspec target.<br><br>`flutter build bundle` parses the pubspec itself -- assets, fonts and uses-material-design all come from it -- so this rule stages the file rather than a fact read out of it.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
-| <a id="flutter_assets-target_slices"></a>target_slices |  Target slices to bundle for. Required, always a list.<br><br>`flutter build bundle` runs once per target slice inside this action, because NativeAssetsManifest.json is keyed by target architecture. The manifests are merged and everything else is compared, so an architecture-varying bundle fails instead of shipping.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
+| <a id="flutter_assets-target_slices"></a>target_slices |  Target slices to bundle for. Required, always a list. Pass a `flutter_target_slices` target, or a target of a rule made by `flutter_target_slices_rule`.<br><br>`flutter build bundle` runs once per target slice inside this action, because NativeAssetsManifest.json is keyed by target architecture. The manifests are merged and everything else is compared, so an architecture-varying bundle fails instead of shipping.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 
 
 <a id="flutter_target_slices"></a>
@@ -98,7 +98,7 @@ Provides target-slice metadata for each listed platform.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="flutter_target_slices-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="flutter_target_slices-target_platforms"></a>target_platforms |  The platform labels to slice, in order. Each slice is built in the configuration of its platform.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
-| <a id="flutter_target_slices-targets"></a>targets |  Optional per-platform targets that provide a slice. Leave unset to read each platform's target toolchain; a platform without one reports empty values.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
+| <a id="flutter_target_slices-targets"></a>targets |  Leave unset. Each platform's target toolchain is then read, and a platform without one reports empty values. The provider this attribute requires is not public.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
 
 
 <a id="pub_lock_check"></a>

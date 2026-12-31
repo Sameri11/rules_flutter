@@ -112,7 +112,7 @@ def flutter_target_slices_rule(slice_transition):
 
     Returns:
       The rule. Each instance provides one slice per target platform, in
-      `target_platforms` order.
+      `target_platforms` order. Pass its targets to `flutter_assets.target_slices`.
     """
     return rule(
         implementation = _flutter_target_slices_impl,
@@ -126,7 +126,7 @@ def flutter_target_slices_rule(slice_transition):
                 default = [Label("//flutter/private:target_slice")],
                 cfg = slice_transition,
                 providers = [FlutterTargetSliceInfo],
-                doc = "Optional per-platform targets that provide a slice. Leave unset to read each platform's target toolchain; a platform without one reports empty values.",
+                doc = "Leave unset. Each platform's target toolchain is then read, and a platform without one reports empty values. The provider this attribute requires is not public.",
             ),
         },
     )
@@ -1782,12 +1782,12 @@ than a fact read out of it.""",
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Sources of `path:` dependencies, staged and declared. Each `path:` dependency in the pub lock needs at least one file under its directory.",
+            doc = "Sources of `path:` dependencies, staged and declared. This rule does not check that the list is complete; `pub_path_deps_check` does.",
         ),
         "target_slices": attr.label_list(
             mandatory = True,
             providers = [FlutterTargetSlicesInfo],
-            doc = """Target slices to bundle for. Required, always a list.
+            doc = """Target slices to bundle for. Required, always a list. Pass a `flutter_target_slices` target, or a target of a rule made by `flutter_target_slices_rule`.
 
 `flutter build bundle` runs once per target slice inside this action, because
 NativeAssetsManifest.json is keyed by target architecture. The manifests are

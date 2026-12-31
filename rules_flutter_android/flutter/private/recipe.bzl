@@ -349,7 +349,7 @@ flutter_hook_outputs = rule(
         "link_toolchain": attr.label(
             cfg = android_assets_platform_transition,
             providers = [AndroidLinkToolchainInfo],
-            doc = "Android NDK tools used by link hooks.",
+            doc = "Android NDK tools for link hooks, required when there are link inputs. The plugin hub sets it; the provider it requires is not public.",
         ),
         "target_os": attr.string(mandatory = True, values = PLATFORMS, doc = "Target OS represented by the outputs."),
     },

@@ -71,7 +71,7 @@ Provides target-slice metadata for each listed platform.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="FLUTTER_ANDROID.slices_rule-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="FLUTTER_ANDROID.slices_rule-target_platforms"></a>target_platforms |  The platform labels to slice, in order. Each slice is built in the configuration of its platform.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
-| <a id="FLUTTER_ANDROID.slices_rule-targets"></a>targets |  Optional per-platform targets that provide a slice. Leave unset to read each platform's target toolchain; a platform without one reports empty values.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
+| <a id="FLUTTER_ANDROID.slices_rule-targets"></a>targets |  Leave unset. Each platform's target toolchain is then read, and a platform without one reports empty values. The provider this attribute requires is not public.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
 
 
 <a id="flutter_android_deployable"></a>
