@@ -58,7 +58,7 @@ def repository_parts(source, target):
     return parts
 
 
-def rewrite_link(target, source, root=ROOT):
+def rewrite_link(target, source, root):
     parts = repository_parts(source, target)
     if parts is None:
         return target
@@ -122,8 +122,6 @@ class PageParser(html.parser.HTMLParser):
 def output_page(site, url):
     parsed = urlparse(url)
     path = unquote(parsed.path)
-    if not path.startswith("/rules_flutter/"):
-        raise CheckError("link escapes the /rules_flutter/ site prefix: " + url)
     relative = path[len("/rules_flutter/"):]
     if not relative or relative.endswith("/"):
         relative += "index.html"
@@ -205,7 +203,6 @@ def check(site, staged, navigation=None):
     print(f"Checked {len(pages)} pages and {len(links)} links")
 
 
-
 def zensical_path(venv):
     executable = Path(venv) / "bin" / "zensical"
     if executable.is_file():
@@ -216,8 +213,8 @@ def zensical_path(venv):
     raise CheckError("zensical is not installed; activate the website venv")
 
 
-def tip_outcome(sha, tip, failed=False):
-    if failed or not tip:
+def tip_outcome(sha, tip):
+    if not tip:
         return "fail"
     return "deploy" if sha == tip else "skip"
 
@@ -259,21 +256,24 @@ def selftest():
         root = Path(temp)
         (root / "docs").mkdir()
         (root / "docs/install.md").write_text("# Install")
+        (root / "LICENSE").write_text("license")
         (root / ".bazelrc").write_text("")
         (root / "examples").mkdir()
         assert rewrite_link("docs/install.md#heading", "README.md", root) == "install.md#heading"
         assert rewrite_link("../.bazelrc", "docs/install.md", root) == REPO + "blob/main/.bazelrc"
         assert rewrite_link("../examples", "docs/install.md", root) == REPO + "tree/main/examples"
         for target, source, message in (
-            ("missing-site-file.txt", "README.md", "missing repository file"),
-            ("../../LICENSE", "docs/install.md", "repository root escape"),
+            ("missing-site-file.txt", "README.md", "repository link target is missing"),
+            ("docs/nope.md", "README.md", "repository link target is missing"),
+            ("../../LICENSE", "docs/install.md", "repository link escapes checkout"),
         ):
             try:
                 rewrite_link(target, source, root)
-            except CheckError:
-                pass
+            except CheckError as error:
+                if message not in str(error):
+                    raise AssertionError(f"expected {message!r}, got {error!r}")
             else:
-                raise AssertionError(f"{message} was accepted")
+                raise AssertionError(f"{message} was not reported")
         fake = root / "venv/bin/zensical"
         fake.parent.mkdir(parents=True)
         fake.touch()
@@ -287,6 +287,8 @@ def selftest():
                 pass
             else:
                 raise AssertionError("missing Zensical executable was accepted")
+        (root / "website").mkdir()
+        (root / "website/extra.css").write_text("")
         with patch(__name__ + ".tracked_markdown", return_value=[]):
             try:
                 stage(root, root / "website")
@@ -321,12 +323,7 @@ def selftest():
         rejected(site, "missing page", home_href="nope/")
         rejected(site, "site-prefix escape", home_href="/api/")
         rejected(site, "missing page", home_href="https://sameri11.github.io/rules_flutter/nope/")
-        try:
-            output_page(site, "https://sameri11.github.io/outside/")
-        except CheckError:
-            pass
-        else:
-            raise AssertionError("site prefix escape was accepted")
+        rejected(site, "site-prefix escape", home_href="https://sameri11.github.io/outside/")
         (site / "api/index.html").unlink()
         try:
             check(site, navigation, navigation)
