@@ -1,0 +1,28 @@
+name: Docs site trial
+on:
+  push:
+    branches: [prototype/docs-site]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build and check
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes --only-binary :all: -r website/requirements.txt
+          cp -R docs README.md website/
+          cd website
+          python prep.py
+          "$RUNNER_TEMP/venv/bin/zensical" build --clean --strict
+          python linkcheck.py | tee links.txt
+          grep -Eq '^pages 23 links [1-9][0-9]* bad 0$' links.txt
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: website/site
