@@ -43,7 +43,7 @@ def tracked_markdown():
     return result
 
 
-def rewrite_link(target, source):
+def rewrite_link(target, source, root=ROOT):
     parsed = urlparse(target)
     if parsed.scheme or parsed.netloc or target.startswith("#"):
         return target
@@ -64,13 +64,8 @@ def rewrite_link(target, source):
     if parts == ["README.md"]:
         depth = len(base.parts) - 1
         return "../" * depth + "index.md" + suffix
-    destination = REPO + "/".join(parts)
-    if not Path(*parts).suffix:
-        destination = destination.rstrip("/")
-        destination = destination.replace("/", "/tree/main/", 1) if destination == REPO.rstrip("/") else destination
-        destination = REPO + "tree/main/" + "/".join(parts)
-    else:
-        destination = REPO + "blob/main/" + "/".join(parts)
+    kind = "tree" if root.joinpath(*parts).is_dir() else "blob"
+    destination = REPO + kind + "/main/" + "/".join(parts)
     return destination + suffix
 
 
@@ -282,6 +277,12 @@ def selftest():
     assert readme_link("docs/install.md", ROOT) == "install.md"
     assert readme_link("docs/install.md#android-quickstart", ROOT) == "install.md#android-quickstart"
     assert readme_link("tests/archive_consumer/", ROOT) == "tests/archive_consumer/"
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        (root / ".bazelrc").write_text("")
+        (root / "examples").mkdir()
+        assert rewrite_link("../.bazelrc", "docs/install.md", root) == REPO + "blob/main/.bazelrc"
+        assert rewrite_link("../examples", "docs/install.md", root) == REPO + "tree/main/examples"
     try:
         readme_link("missing-site-file.txt", ROOT)
     except CheckError:
