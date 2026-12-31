@@ -138,9 +138,9 @@ need no app Target OS.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_core-name"></a>name |  the artifact's target name. `pubspec` is reserved.   |  none |
-| <a id="flutter_core-pub"></a>pub |  the `pub.lock` hub repository, e.g. `"@pub"`.   |  none |
-| <a id="flutter_core-platforms"></a>platforms |  platform descriptors returned by flutter_platform.   |  none |
+| <a id="flutter_core-name"></a>name |  the artifact's target name. `pubspec` is reserved.   |  required |
+| <a id="flutter_core-pub"></a>pub |  the `pub.lock` hub repository, e.g. `"@pub"`.   |  required |
+| <a id="flutter_core-platforms"></a>platforms |  platform descriptors returned by flutter_platform.   |  required |
 | <a id="flutter_core-assets"></a>assets |  asset files the bundle packages; defaults to an optional `assets/**` glob.   |  `None` |
 | <a id="flutter_core-entrypoint"></a>entrypoint |  the app's entrypoint under lib/.   |  `"lib/main.dart"` |
 | <a id="flutter_core-srcs"></a>srcs |  Dart sources for change detection; defaults to `glob(["lib/**/*.dart"])`.   |  `None` |
@@ -150,7 +150,7 @@ need no app Target OS.
 | <a id="flutter_core-dart_plugin_registrant"></a>dart_plugin_registrant |  an optional plugin registrant Dart file to compile.   |  `None` |
 | <a id="flutter_core-experimental_standalone_assets"></a>experimental_standalone_assets |  opt into an experimental asset generator that builds each platform's asset bundle from declared inputs. Build hooks never run; each hook package's outputs come from a recipe, and link hooks run. Asset ids are not checked at build time; an incorrect id fails when loaded. It rejects, in the app or any package: `flavors:`, `default-flavor:`, `deferred-components:`, `transformers:`, shader resolution variants, and asset entries with keys other than `path` and `platforms` (such as `flavors` or `transformers`). Host-test assets also use this generator: their bundle includes dev dependencies, skips the hook gate, omits the native manifest, and uses tester shaders. The same pubspec rejections apply. The option is experimental, with no stability promise.   |  `False` |
 | <a id="flutter_core-hook_outputs"></a>hook_outputs |  with `experimental_standalone_assets`, a dict from platform name to a `FlutterHookOutputsInfo` target. A platform without an entry supplies no native outputs. Supplied native assets require Flutter 3.50 or newer. Must be unset when the option is off.   |  `None` |
-| <a id="flutter_core-kwargs"></a>kwargs |  visibility and tags passed to declared targets.   |  none |
+| <a id="flutter_core-kwargs"></a>`**kwargs` |  visibility and tags passed to declared targets.   |  not applicable |
 
 
 <a id="flutter_integration_test"></a>
@@ -170,10 +170,10 @@ Declares one platform-neutral integration-test file.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_integration_test-name"></a>name |  Name for the generated targets.   |  none |
-| <a id="flutter_integration_test-app"></a>app |  Flutter application target used to compile the test.   |  none |
-| <a id="flutter_integration_test-src"></a>src |  Integration-test Dart source file.   |  none |
-| <a id="flutter_integration_test-platforms"></a>platforms |  descriptors used to select the debug artifact's bundle.   |  none |
+| <a id="flutter_integration_test-name"></a>name |  Name for the generated targets.   |  required |
+| <a id="flutter_integration_test-app"></a>app |  Flutter application target used to compile the test.   |  required |
+| <a id="flutter_integration_test-src"></a>src |  Integration-test Dart source file.   |  required |
+| <a id="flutter_integration_test-platforms"></a>platforms |  descriptors used to select the debug artifact's bundle.   |  required |
 | <a id="flutter_integration_test-srcs"></a>srcs |  Additional Dart sources needed by the test.   |  `[]` |
 | <a id="flutter_integration_test-dart_defines"></a>dart_defines |  Compile-time Dart environment values.   |  `{}` |
 | <a id="flutter_integration_test-visibility"></a>visibility |  Visibility for this declaration.   |  `None` |
@@ -206,13 +206,13 @@ suite does:
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_package-name"></a>name |  the target's name.   |  none |
-| <a id="flutter_package-pub"></a>pub |  the `pub.lock` hub repository, e.g. `"@pub"`.   |  none |
-| <a id="flutter_package-pubspec"></a>pubspec |  the package's flutter_pubspec target.   |  none |
+| <a id="flutter_package-name"></a>name |  the target's name.   |  required |
+| <a id="flutter_package-pub"></a>pub |  the `pub.lock` hub repository, e.g. `"@pub"`.   |  required |
+| <a id="flutter_package-pubspec"></a>pubspec |  the package's flutter_pubspec target.   |  required |
 | <a id="flutter_package-srcs"></a>srcs |  the package's lib/ Dart sources. Defaults to `glob(["lib/**/*.dart"])`.   |  `None` |
 | <a id="flutter_package-path_deps"></a>path_deps |  sources of `path:` dependencies; checked against the pub hub's lock during build validation.   |  `[]` |
 | <a id="flutter_package-assets"></a>assets |  a flutter_assets target, passed to tests as --flutter-assets-dir. By default, `<name>_test_assets` builds a tester bundle from the package pubspec and declared inputs; pass your own bundle when the package's pubspec assets are supplied by a separate target.   |  `None` |
-| <a id="flutter_package-kwargs"></a>kwargs |  visibility, tags.   |  none |
+| <a id="flutter_package-kwargs"></a>`**kwargs` |  visibility, tags.   |  not applicable |
 
 
 <a id="flutter_platform"></a>
@@ -233,9 +233,9 @@ Describes target slices and the transitions used to build their artifacts.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_platform-name"></a>name |  the platform's short name. The core names its per-platform targets with it and uses it as the key in per-platform maps such as `native_build_env` and `hook_outputs`. With `experimental_standalone_assets` it is also the Target OS, so it must be the OS name, such as `android`.   |  none |
-| <a id="flutter_platform-target_platforms"></a>target_platforms |  the platform labels this platform builds for. Must not be empty.   |  none |
-| <a id="flutter_platform-constraint"></a>constraint |  a constraint value that selects this platform's configuration.   |  none |
+| <a id="flutter_platform-name"></a>name |  the platform's short name. The core names its per-platform targets with it and uses it as the key in per-platform maps such as `native_build_env` and `hook_outputs`. With `experimental_standalone_assets` it is also the Target OS, so it must be the OS name, such as `android`.   |  required |
+| <a id="flutter_platform-target_platforms"></a>target_platforms |  the platform labels this platform builds for. Must not be empty.   |  required |
+| <a id="flutter_platform-constraint"></a>constraint |  a constraint value that selects this platform's configuration.   |  required |
 | <a id="flutter_platform-slices_rule"></a>slices_rule |  optional rule that returns split outputs keyed by `str(platform_label)`. None uses the core's `flutter_target_slices`.   |  `None` |
 | <a id="flutter_platform-neutral_files_rule"></a>neutral_files_rule |  optional rule that applies a 1:1 configuration transition to its source. None uses the core's default.   |  `None` |
 | <a id="flutter_platform-native_build_env"></a>native_build_env |  the default environment for native asset hooks on this platform. A core `native_build_env` argument overrides it.   |  `None` |
@@ -284,7 +284,7 @@ string means what a reader expects.
 | :------------- | :------------- | :------------- |
 | <a id="flutter_pubspec-name"></a>name |  the target name. Defaults to `pubspec`, so consumers can rely on `:pubspec` naming an app's facts.   |  `"pubspec"` |
 | <a id="flutter_pubspec-src"></a>src |  the pubspec. Defaults to `pubspec.yaml` beside the BUILD file.   |  `"pubspec.yaml"` |
-| <a id="flutter_pubspec-kwargs"></a>kwargs |  visibility, tags.   |  none |
+| <a id="flutter_pubspec-kwargs"></a>`**kwargs` |  visibility, tags.   |  not applicable |
 
 
 <a id="flutter_run"></a>
@@ -314,10 +314,10 @@ optional and enables reinstall detection when provided.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_run-name"></a>name |  the launcher's target name.   |  none |
+| <a id="flutter_run-name"></a>name |  the launcher's target name.   |  required |
 | <a id="flutter_run-tags"></a>tags |  extra tags for the launcher. `ibazel_notify_changes` is always added.   |  `[]` |
-| <a id="flutter_run-app"></a>app |  the platform deployable target to run, as described above.   |  none |
-| <a id="flutter_run-kwargs"></a>kwargs |  forwarded to the launcher rule, which accepts common rule attributes such as `visibility` and `testonly`.   |  none |
+| <a id="flutter_run-app"></a>app |  the platform deployable target to run, as described above.   |  required |
+| <a id="flutter_run-kwargs"></a>`**kwargs` |  forwarded to the launcher rule, which accepts common rule attributes such as `visibility` and `testonly`.   |  not applicable |
 
 
 <a id="flutter_target_slices_rule"></a>
@@ -337,12 +337,12 @@ Creates a split rule keyed by `str(platform_label)` for target-slice metadata.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_target_slices_rule-slice_transition"></a>slice_transition |  a transition that returns one configuration per `target_platforms` label, keyed by `str(label)`, each setting that label as the platform.   |  none |
+| <a id="flutter_target_slices_rule-slice_transition"></a>slice_transition |  a transition that returns one configuration per `target_platforms` label, keyed by `str(label)`, each setting that label as the platform.   |  required |
 
 **RETURNS**
 
-The rule. Each instance provides `FlutterTargetSlicesInfo`, with one
-`FlutterTargetSliceInfo` per target platform, in `target_platforms` order.
+The rule. Each instance provides one slice per target platform, in
+`target_platforms` order.
 
 
 <a id="flutter_test"></a>
@@ -394,9 +394,9 @@ Bazel sets TZ=UTC for the test. Override it, or any other variable, with
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_test-name"></a>name |  the launcher's name. Also prefixes the bootstrap and kernel targets.   |  none |
-| <a id="flutter_test-package"></a>package |  the flutter_package target of the package the test belongs to.   |  none |
-| <a id="flutter_test-src"></a>src |  the test file, relative to the package.   |  none |
+| <a id="flutter_test-name"></a>name |  the launcher's name. Also prefixes the bootstrap and kernel targets.   |  required |
+| <a id="flutter_test-package"></a>package |  the flutter_package target of the package the test belongs to.   |  required |
+| <a id="flutter_test-src"></a>src |  the test file, relative to the package.   |  required |
 | <a id="flutter_test-srcs"></a>srcs |  the test's other sources, including any flutter_test_config.dart. A test importing a file not listed here fails to compile.   |  `[]` |
 | <a id="flutter_test-data"></a>data |  runtime files the test reads.   |  `[]` |
 | <a id="flutter_test-dart_defines"></a>dart_defines |  `-D` constants this test compiles with. Not the app's.   |  `{}` |
@@ -405,7 +405,7 @@ Bazel sets TZ=UTC for the test. Override it, or any other variable, with
 | <a id="flutter_test-materialize_mode"></a>materialize_mode |  `copy` (the default) or `hardlink`.   |  `"copy"` |
 | <a id="flutter_test-env"></a>env |  environment variables for the test, as a dict.   |  `{}` |
 | <a id="flutter_test-env_inherit"></a>env_inherit |  names of environment variables inherited from the shell.   |  `[]` |
-| <a id="flutter_test-kwargs"></a>kwargs |  forwarded to the launcher test rule. The update target takes only `visibility` and `testonly`.   |  none |
+| <a id="flutter_test-kwargs"></a>`**kwargs` |  forwarded to the launcher test rule. The update target takes only `visibility` and `testonly`.   |  not applicable |
 
 
 <a id="flutter_test_suite"></a>
@@ -455,11 +455,11 @@ other settings is left out of `srcs`, declared with flutter_test, and added to
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_test_suite-name"></a>name |  the test_suite's name.   |  none |
-| <a id="flutter_test_suite-package"></a>package |  the flutter_package target of the package.   |  none |
+| <a id="flutter_test_suite-name"></a>name |  the test_suite's name.   |  required |
+| <a id="flutter_test_suite-package"></a>package |  the flutter_package target of the package.   |  required |
 | <a id="flutter_test_suite-srcs"></a>srcs |  the test files, relative to the package. Defaults to `test/**/*_test.dart`.   |  `None` |
 | <a id="flutter_test_suite-tests"></a>tests |  more labels for the test_suite, such as hand-written flutter_test targets.   |  `[]` |
-| <a id="flutter_test_suite-kwargs"></a>kwargs |  forwarded to every flutter_test.   |  none |
+| <a id="flutter_test_suite-kwargs"></a>`**kwargs` |  forwarded to every flutter_test.   |  not applicable |
 
 
 <a id="platform_neutral_files_rule"></a>
@@ -479,7 +479,7 @@ Creates a file pass-through rule with a 1:1 source configuration transition.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="platform_neutral_files_rule-configuration_transition"></a>configuration_transition |  a transition that returns exactly one configuration for `src`. The core default sets the host platform.   |  none |
+| <a id="platform_neutral_files_rule-configuration_transition"></a>configuration_transition |  a transition that returns exactly one configuration for `src`. The core default sets the host platform.   |  required |
 
 **RETURNS**
 

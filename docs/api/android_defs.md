@@ -71,7 +71,7 @@ Provides target-slice metadata for each listed platform.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="FLUTTER_ANDROID.slices_rule-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="FLUTTER_ANDROID.slices_rule-target_platforms"></a>target_platforms |  The platform labels to slice, in order. Each slice is built in the configuration of its platform.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
-| <a id="FLUTTER_ANDROID.slices_rule-targets"></a>targets |  Optional per-platform targets providing FlutterTargetSliceInfo. Leave unset to read each platform's target toolchain; a platform without one reports empty values.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
+| <a id="FLUTTER_ANDROID.slices_rule-targets"></a>targets |  Optional per-platform targets that provide a slice. Leave unset to read each platform's target toolchain; a platform without one reports empty values.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
 
 
 <a id="flutter_android_deployable"></a>
@@ -163,7 +163,7 @@ flutter_run.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_android_app-name"></a>name |  the APK's target name.   |  none |
+| <a id="flutter_android_app-name"></a>name |  the APK's target name.   |  required |
 | <a id="flutter_android_app-core"></a>core |  the flutter_core target the app runs. Required without `inputs`. With `inputs`, omit it or pass None.   |  `None` |
 | <a id="flutter_android_app-inputs"></a>inputs |  a flutter_android_inputs target to reuse, for variants of one app. It must be declared by flutter_android_inputs: the macro derives `<inputs>_bundle`, `<inputs>_native` and `<inputs>_pubspec` from its name. Its `core` and `plugins` are the ones it was declared with, and it must be visible from this package.   |  `None` |
 | <a id="flutter_android_app-plugins"></a>plugins |  required with `core`. Pass the plugin repository, e.g. "@flutter_plugins", or None for an app without plugins; omitting it fails the load. With `inputs`, omit this argument.   |  omitted |
@@ -177,7 +177,7 @@ flutter_run.
 | <a id="flutter_android_app-test_apps"></a>test_apps |  a dictionary from APK suffix to either macro-core settings (`entrypoint`, `srcs`, `dart_defines`, optional `app`) or a prebuilt `flutter_debug_core` label under `core`. Each entry also accepts Android binary attributes; `deps` append to the app's dependencies. Generated APKs and check targets are debug-only, `testonly` by default, and `manual`.   |  `{}` |
 | <a id="flutter_android_app-integration_tests"></a>integration_tests |  integration-test labels (or a label-to-attribute dict). Each declares `<name>_<test>` as a debug APK and `<name>_<test>_test` as its adb runner. `shard_count` is refused.   |  `[]` |
 | <a id="flutter_android_app-integration_test_defaults"></a>integration_test_defaults |  attributes shared by every generated integration runner test. Each entry's own attributes override them. `grant_permissions` (default True) grants the runtime permissions the manifest requests at install (`adb install -g`); special app-op permissions are not covered. False leaves the post-install state, so the app prompts, for testing permission flows.   |  `{}` |
-| <a id="flutter_android_app-kwargs"></a>kwargs |  forwarded to android_binary. `tags` and `visibility` also apply to `<name>`, `<name>_check_test` and `<name>_deployable`. `testonly` applies to `<name>` and `<name>_deployable`, and `target_compatible_with` to `<name>_deployable`. The signing and alignment attributes `debug_key`, `debug_signing_keys`, `debug_signing_lineage_file`, `key_rotation_min_sdk` and `zipalign_alignment` apply to the final APK `<name>`. `nocompress_extensions` defaults to `.so` plus, in debug builds, FLUTTER_DEBUG_UNCOMPRESSED_ASSETS. `assets` and `assets_dir` are set by the macro and refused here. Test APKs inherit the forwarded arguments, including `visibility`, unless their `test_apps` entry overrides them; `testonly` defaults to True there.   |  none |
+| <a id="flutter_android_app-kwargs"></a>`**kwargs` |  forwarded to android_binary. `tags` and `visibility` also apply to `<name>`, `<name>_check_test` and `<name>_deployable`. `testonly` applies to `<name>` and `<name>_deployable`, and `target_compatible_with` to `<name>_deployable`. The signing and alignment attributes `debug_key`, `debug_signing_keys`, `debug_signing_lineage_file`, `key_rotation_min_sdk` and `zipalign_alignment` apply to the final APK `<name>`. `nocompress_extensions` defaults to `.so` plus, in debug builds, FLUTTER_DEBUG_UNCOMPRESSED_ASSETS. `assets` and `assets_dir` are set by the macro and refused here. Test APKs inherit the forwarded arguments, including `visibility`, unless their `test_apps` entry overrides them; `testonly` defaults to True there.   |  not applicable |
 
 
 <a id="flutter_android_compile_sdk_library"></a>
@@ -201,11 +201,11 @@ Dependencies retain the build's SDK configuration. For Kotlin libraries,
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_android_compile_sdk_library-name"></a>name |  Public target name.   |  none |
-| <a id="flutter_android_compile_sdk_library-compile_sdk"></a>compile_sdk |  Installed Android SDK level.   |  none |
-| <a id="flutter_android_compile_sdk_library-library_rule"></a>library_rule |  Android library rule to invoke.   |  none |
-| <a id="flutter_android_compile_sdk_library-deps"></a>deps |  Dependencies, optionally selected by configuration.   |  none |
-| <a id="flutter_android_compile_sdk_library-library_kwargs"></a>library_kwargs |  Additional arguments to the library rule.   |  none |
+| <a id="flutter_android_compile_sdk_library-name"></a>name |  Public target name.   |  required |
+| <a id="flutter_android_compile_sdk_library-compile_sdk"></a>compile_sdk |  Installed Android SDK level.   |  required |
+| <a id="flutter_android_compile_sdk_library-library_rule"></a>library_rule |  Android library rule to invoke.   |  required |
+| <a id="flutter_android_compile_sdk_library-deps"></a>deps |  Dependencies, optionally selected by configuration.   |  required |
+| <a id="flutter_android_compile_sdk_library-library_kwargs"></a>`**library_kwargs` |  Additional arguments to the library rule.   |  not applicable |
 
 
 <a id="flutter_assets"></a>
@@ -226,13 +226,13 @@ Declares a public FlutterAssets action with Android target slices.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_assets-name"></a>name |  Name of the generated target.   |  none |
-| <a id="flutter_assets-target_platforms"></a>target_platforms |  Android target platforms whose slices are bundled.   |  none |
+| <a id="flutter_assets-name"></a>name |  Name of the generated target.   |  required |
+| <a id="flutter_assets-target_platforms"></a>target_platforms |  Android target platforms whose slices are bundled.   |  required |
 | <a id="flutter_assets-native_build_env"></a>native_build_env |  Native build environment label. Defaults to this module's `native_build_env`, which exports the Android SDK location to native build hooks.   |  `Label("@rules_flutter_android//flutter:native_build_env")` |
-| <a id="flutter_assets-pubspec"></a>pubspec |  The flutter_pubspec target for the app.   |  none |
-| <a id="flutter_assets-package_config"></a>package_config |  The pub hub's project_package_config.json.   |  none |
-| <a id="flutter_assets-pub_srcs"></a>pub_srcs |  The pub hub's all target, as a list of labels.   |  none |
-| <a id="flutter_assets-kwargs"></a>kwargs |  Forwarded to the core flutter_assets rule. `target_slices`, a list of targets made by `FLUTTER_ANDROID.slices_rule`, reuses those slices. Without it the macro declares `<name>_target_slices` from `target_platforms`.   |  none |
+| <a id="flutter_assets-pubspec"></a>pubspec |  The flutter_pubspec target for the app.   |  required |
+| <a id="flutter_assets-package_config"></a>package_config |  The pub hub's project_package_config.json.   |  required |
+| <a id="flutter_assets-pub_srcs"></a>pub_srcs |  The pub hub's all target, as a list of labels.   |  required |
+| <a id="flutter_assets-kwargs"></a>`**kwargs` |  Forwarded to the core flutter_assets rule. `target_slices`, a list of targets made by `FLUTTER_ANDROID.slices_rule`, reuses those slices. Without it the macro declares `<name>_target_slices` from `target_platforms`.   |  not applicable |
 
 
 <a id="flutter_plugin_deps_guards"></a>

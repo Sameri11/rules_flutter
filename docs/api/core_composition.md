@@ -63,8 +63,6 @@ asset `transformers:`: rules_flutter supports neither.
 
 The action runs `flutter build bundle --release` against a generated stub
 entrypoint, because flutter_tools derives the project directory from `--target`.
-That is an interim mechanism: the standalone-asset-bundle epic replaces the
-action's internals, not this interface.
 
 **ATTRIBUTES**
 
@@ -75,7 +73,7 @@ action's internals, not this interface.
 | <a id="flutter_assets-assets"></a>assets |  Files declared under `assets:` in pubspec.yaml.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="flutter_assets-native_build_env"></a>native_build_env |  The native build environment: shell exports and the input files they read, provided by a platform-specific native build environment rule. Omit it for a build that has no native SDK.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="flutter_assets-package_config"></a>package_config |  The pub hub's `project_package_config.json`, staged as the project's `.dart_tool/package_config.json`. Its rootUris are relative to that directory.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
-| <a id="flutter_assets-path_deps"></a>path_deps |  Sources of `path:` dependencies, staged and declared. See dart_aot_kernel.path_deps.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
+| <a id="flutter_assets-path_deps"></a>path_deps |  Sources of `path:` dependencies, staged and declared. Each `path:` dependency in the pub lock needs at least one file under its directory.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="flutter_assets-pub_srcs"></a>pub_srcs |  The pub hub's `:all`: hosted package files and `package_graph.json`.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 | <a id="flutter_assets-pubspec"></a>pubspec |  A flutter_pubspec target.<br><br>`flutter build bundle` parses the pubspec itself -- assets, fonts and uses-material-design all come from it -- so this rule stages the file rather than a fact read out of it.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="flutter_assets-target_slices"></a>target_slices |  Target slices to bundle for. Required, always a list.<br><br>`flutter build bundle` runs once per target slice inside this action, because NativeAssetsManifest.json is keyed by target architecture. The manifests are merged and everything else is compared, so an architecture-varying bundle fails instead of shipping.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
@@ -100,7 +98,7 @@ Provides target-slice metadata for each listed platform.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="flutter_target_slices-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="flutter_target_slices-target_platforms"></a>target_platforms |  The platform labels to slice, in order. Each slice is built in the configuration of its platform.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
-| <a id="flutter_target_slices-targets"></a>targets |  Optional per-platform targets providing FlutterTargetSliceInfo. Leave unset to read each platform's target toolchain; a platform without one reports empty values.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
+| <a id="flutter_target_slices-targets"></a>targets |  Optional per-platform targets that provide a slice. Leave unset to read each platform's target toolchain; a platform without one reports empty values.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  internal default  |
 
 
 <a id="pub_lock_check"></a>
@@ -116,7 +114,7 @@ pub_lock_check(<a href="#pub_lock_check-name">name</a>, <a href="#pub_lock_check
 
 Validates a pub hub's `pubspec.lock` against the Flutter SDK and the fetched packages.
 
-Each pub hub declares one as `lock_check`. `flutter_core` and `flutter_package` run it
+Each pub hub declares one as `@<hub>//:lock_check`. `flutter_core` and `flutter_package` run it
 during build validation while the `@rules_flutter_core//flutter:check_pub_lock` flag is
 true, its default.
 
@@ -404,13 +402,13 @@ and it is `manual` by default, so `bazel build //...` does not build it.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_debug_core-name"></a>name |  the artifact's target name.   |  none |
-| <a id="flutter_debug_core-app"></a>app |  the app's `flutter_core` target. It may be in another package, under restrictive visibility, or an alias; only its own visibility applies.   |  none |
-| <a id="flutter_debug_core-entrypoint"></a>entrypoint |  the Dart file compiled as `main`. A file under the app's lib/ compiles as `package:<app>/...`; other files compile by their execroot path.   |  none |
-| <a id="flutter_debug_core-platforms"></a>platforms |  descriptors returned by flutter_platform; required to select the platform-specific neutral bundle and asset tree.   |  none |
+| <a id="flutter_debug_core-name"></a>name |  the artifact's target name.   |  required |
+| <a id="flutter_debug_core-app"></a>app |  the app's `flutter_core` target. It may be in another package, under restrictive visibility, or an alias; only its own visibility applies.   |  required |
+| <a id="flutter_debug_core-entrypoint"></a>entrypoint |  the Dart file compiled as `main`. A file under the app's lib/ compiles as `package:<app>/...`; other files compile by their execroot path.   |  required |
+| <a id="flutter_debug_core-platforms"></a>platforms |  descriptors returned by flutter_platform; required to select the platform-specific neutral bundle and asset tree.   |  required |
 | <a id="flutter_debug_core-dart_defines"></a>dart_defines |  `-D` constants of this artifact's kernel. The app's are not inherited.   |  `{}` |
 | <a id="flutter_debug_core-srcs"></a>srcs |  Dart files outside lib/ that the entrypoint imports by relative path, such as helpers under integration_test/. They must be declared for the kernel's sandbox.   |  `[]` |
-| <a id="flutter_debug_core-kwargs"></a>kwargs |  `tags`, default ["manual"]; `target_compatible_with`, combined with the debug-only constraint; `testonly` for every helper; and `visibility` for the artifact.   |  none |
+| <a id="flutter_debug_core-kwargs"></a>`**kwargs` |  `tags`, default ["manual"]; `target_compatible_with`, combined with the debug-only constraint; `testonly` for every helper; and `visibility` for the artifact.   |  not applicable |
 
 
 <a id="flutter_pubspec"></a>
@@ -447,6 +445,6 @@ string means what a reader expects.
 | :------------- | :------------- | :------------- |
 | <a id="flutter_pubspec-name"></a>name |  the target name. Defaults to `pubspec`, so consumers can rely on `:pubspec` naming an app's facts.   |  `"pubspec"` |
 | <a id="flutter_pubspec-src"></a>src |  the pubspec. Defaults to `pubspec.yaml` beside the BUILD file.   |  `"pubspec.yaml"` |
-| <a id="flutter_pubspec-kwargs"></a>kwargs |  visibility, tags.   |  none |
+| <a id="flutter_pubspec-kwargs"></a>`**kwargs` |  visibility, tags.   |  not applicable |
 
 

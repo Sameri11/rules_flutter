@@ -48,7 +48,7 @@ and for an Android platform whose CPU is not recognized.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="abi_from_platform-ctx"></a>ctx |  The rule context whose target platform is being inspected. The rule must merge ABI_PLATFORM_ATTRS into its attrs.   |  none |
+| <a id="abi_from_platform-ctx"></a>ctx |  The rule context whose target platform is being inspected. The rule must merge ABI_PLATFORM_ATTRS into its attrs.   |  required |
 
 **RETURNS**
 

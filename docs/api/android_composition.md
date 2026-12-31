@@ -351,10 +351,10 @@ rule runs in the Android configuration for `abi`. At least one `.so` is required
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="android_native_files-name"></a>name |  The target name.   |  none |
-| <a id="android_native_files-src"></a>src |  Labels whose default outputs include the `.so` files to strip. Other files are ignored. The `.so` basenames must be unique.   |  none |
-| <a id="android_native_files-abi"></a>abi |  The ABI name, one of the ABIS keys.   |  none |
-| <a id="android_native_files-kwargs"></a>kwargs |  Common rule attributes, such as `tags` and `visibility`.   |  none |
+| <a id="android_native_files-name"></a>name |  The target name.   |  required |
+| <a id="android_native_files-src"></a>src |  Labels whose default outputs include the `.so` files to strip. Other files are ignored. The `.so` basenames must be unique.   |  required |
+| <a id="android_native_files-abi"></a>abi |  The ABI name, one of the ABIS keys.   |  required |
+| <a id="android_native_files-kwargs"></a>`**kwargs` |  Common rule attributes, such as `tags` and `visibility`.   |  not applicable |
 
 
 <a id="flutter_android_inputs"></a>
@@ -380,9 +380,9 @@ ABI from the platform it is built for.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_android_inputs-name"></a>name |  the target a consumer lists. Also the prefix of `<name>_registrant`, `<name>_embedding`, `<name>_native`, `<name>_bundle`, `<name>_kernel_free_bundle` and `<name>_pubspec`, the core's pubspec alias.   |  none |
-| <a id="flutter_android_inputs-core"></a>core |  the flutter_core target. Its split is selected by the platform.   |  none |
-| <a id="flutter_android_inputs-plugins"></a>plugins |  the plugin repository, e.g. `"@flutter_plugins"`, or None for an app without plugins.   |  none |
+| <a id="flutter_android_inputs-name"></a>name |  the target a consumer lists. Also the prefix of `<name>_registrant`, `<name>_embedding`, `<name>_native`, `<name>_bundle`, `<name>_kernel_free_bundle` and `<name>_pubspec`, the core's pubspec alias.   |  required |
+| <a id="flutter_android_inputs-core"></a>core |  the flutter_core target. Its split is selected by the platform.   |  required |
+| <a id="flutter_android_inputs-plugins"></a>plugins |  the plugin repository, e.g. `"@flutter_plugins"`, or None for an app without plugins.   |  required |
 | <a id="flutter_android_inputs-maven_repo"></a>maven_repo |  optional Maven repository, such as `@flutter_maven`, written without a `//` suffix. With plugins it defaults to that project's repository, and an explicit value must match it; without plugins it defaults to `@flutter_maven`.   |  `None` |
 | <a id="flutter_android_inputs-tags"></a>tags |  tags for `<name>`. Each helper gets them plus `manual`.   |  `[]` |
 | <a id="flutter_android_inputs-visibility"></a>visibility |  for `<name>`, `<name>_native`, `<name>_bundle`, `<name>_kernel_free_bundle` and `<name>_pubspec`, which a consumer in another package names.   |  `None` |
@@ -405,7 +405,7 @@ Returns the android_binary assets_dir value for an asset directory target.
 
 | Name  | Description | Default Value |
 | :------------- | :------------- | :------------- |
-| <a id="flutter_assets_dir-assets"></a>assets |  A label, or a relative label string, of a `flutter_assets` target, or of the `<name>_bundle` or `<name>_kernel_free_bundle` target of `flutter_android_inputs`. Pass that target itself, not a filegroup or alias that forwards it.   |  none |
+| <a id="flutter_assets_dir-assets"></a>assets |  A label, or a relative label string, of a `flutter_assets` target, or of the `<name>_bundle` or `<name>_kernel_free_bundle` target of `flutter_android_inputs`. Pass that target itself, not a filegroup or alias that forwards it.   |  required |
 
 **RETURNS**
 
