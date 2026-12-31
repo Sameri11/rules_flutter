@@ -331,6 +331,13 @@ def selftest():
         else:
             raise AssertionError("page missing from navigation was accepted")
         fixture(site)
+        try:
+            check(site, navigation, navigation | {"missing.md"}, source)
+        except CheckError as error:
+            assert "missing pages ['missing.md']" in str(error)
+        else:
+            raise AssertionError("navigation entry without a page was accepted")
+        fixture(site)
         (site / "rogue.txt").write_text("unexpected")
         try:
             check(site, navigation, navigation, source)
