@@ -1,0 +1,3 @@
+# Stardoc loads the rulesets' whole load graph, including files other modules keep private.
+# Those modules keep their visibility; this lets the docs module load them.
+common --nocheck_visibility

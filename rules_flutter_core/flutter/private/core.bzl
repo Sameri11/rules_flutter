@@ -99,14 +99,25 @@ def _platform_neutral_files_impl(ctx):
     return result
 
 def platform_neutral_files_rule(configuration_transition):
-    """Creates a file pass-through rule with a 1:1 source configuration transition."""
+    """Creates a file pass-through rule with a 1:1 source configuration transition.
+
+    Args:
+      configuration_transition: a transition that returns exactly one
+        configuration for `src`. The core default sets the host platform.
+
+    Returns:
+      The rule. Its instances pass `src`'s default files through, and also its
+      `FlutterRunSourcesInfo` and `native_link_outputs` output group when `src`
+      provides them.
+    """
     return rule(
         implementation = _platform_neutral_files_impl,
-        doc = "Passes a target's files through under the supplied configuration reset.",
+        doc = "Passes a target's files through, built under this rule's configuration transition.",
         attrs = {
             "src": attr.label(
                 mandatory = True,
                 cfg = configuration_transition,
+                doc = "The target whose files pass through. By default it is built for the host platform, so each target platform shares one copy.",
             ),
         },
     )

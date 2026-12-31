@@ -13,7 +13,7 @@ A flutter_test is these targets:
                          annotations, as a Dart library the bootstrap imports.
   <name>_kernel          dart_test_kernel over the bootstrap, the test sources,
                          the driver and the package. Always debug: tests never
-                         read //flutter:mode.
+                         read @rules_flutter_core//flutter:mode.
 
 The launcher is a test so that Bazel sets TEST_SRCDIR, TEST_TMPDIR and the
 filter/shard variables for it.
@@ -713,8 +713,9 @@ def flutter_test_suite(
 
     A test whose directory has a `goldens/` directory gets its files and a
     `<name>_update_goldens` target, and so does every other test in that directory.
-    A directory without goldens gets neither. Declare the first golden with a
-    hand-written flutter_test, passing `goldens = glob(["test/goldens/**"],
+    A directory without goldens gets neither. The suite finds `goldens/**` beside
+    each test itself, so it rejects an explicit `goldens` argument. Declare the
+    first golden with a hand-written flutter_test, passing `goldens = glob(["test/goldens/**"],
     allow_empty = True)`, then run its `_update_goldens` target.
 
     Keyword arguments go to every test: `data`, `dart_defines`, `env`, `env_inherit`,

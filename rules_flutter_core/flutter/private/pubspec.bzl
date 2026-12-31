@@ -82,9 +82,9 @@ def flutter_pubspec(name = "pubspec", src = "pubspec.yaml", **kwargs):
 
     The defaults live here rather than on the rule's attribute deliberately. A
     label default on a rule resolves in the package that *defines* the rule, so
-    `src = "pubspec.yaml"` there means `//flutter/private:pubspec.yaml` for every
-    consumer. A macro expands in the caller's package, where the same string
-    means what a reader expects.
+    `src = "pubspec.yaml"` there would name the rule's own package's file for
+    every consumer. A macro expands in the caller's package, where the same
+    string means what a reader expects.
 
     Args:
       name: the target name. Defaults to `pubspec`, so consumers can rely on

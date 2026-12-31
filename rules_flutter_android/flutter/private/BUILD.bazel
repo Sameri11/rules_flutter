@@ -1,3 +1,4 @@
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_java//java:defs.bzl", "java_binary", "java_test")
 load(":gradle_dependencies_test.bzl", "gradle_dependencies_test_suite")
 load(":integration_test_runner.bzl", "flutter_android_integration_test_kernel", "flutter_android_integration_test_logic_test")
@@ -118,4 +119,24 @@ gradle_dependencies_test_suite(name = "gradle_dependencies_test")
 android_link_toolchain(
     name = "android_link_toolchain",
     visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "api_sources",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//flutter:__pkg__"],
+    deps = [
+        "//flutter:abis.bzl",
+        "@bazel_skylib//lib:shell",
+        "@bazel_skylib//lib:unittest",
+        "@bazel_skylib//rules:build_test",
+        "@bazel_skylib//rules:common_settings",
+        "@rules_android//providers:providers_bzl",
+        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc/common",
+        "@rules_flutter_core//flutter:api_sources",
+        "@rules_foreign_cc//foreign_cc:defs",
+        "@rules_java//java:rules",
+        "@rules_java//java/common",
+    ],
 )

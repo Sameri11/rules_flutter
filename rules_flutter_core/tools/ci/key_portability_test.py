@@ -13,6 +13,8 @@ FILES = {
     "defs": "flutter/private/rules.bzl",
     "android": "flutter/private/android.bzl",
     "android_defs": "flutter/defs.bzl",
+    "android_app": "flutter/private/android_app.bzl",
+    "android_platform": "flutter/private/android_platform.bzl",
     "compile_sdk": "flutter/private/compile_sdk.bzl",
     "plugins": "flutter/private/plugins.bzl",
     "ndk": "flutter/private/ndk.bzl",
@@ -40,7 +42,7 @@ FILES = {
 }
 
 # Owned by rules_flutter_android: checked only when --android-root names that module.
-ANDROID_FILES = frozenset(("android", "android_defs", "compile_sdk", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
+ANDROID_FILES = frozenset(("android", "android_defs", "android_app", "android_platform", "compile_sdk", "plugins", "ndk", "android_inputs", "apk_check", "native_build_env", "native_strip", "android_integration_test", "composition"))
 _CORE_PRIVATE_LABEL = re.compile(r"@@?rules_flutter_core[^/]*//flutter/private(?=[:/\"])")
 
 
@@ -146,7 +148,7 @@ class Checker:
     def check_run_actions(self):
         for name, executable, required in (
             ("run", "sdk.dartaotruntime", ("ctx.file._foreground_source", "sdk.frontend_server", "sdk.vm_platform_strong", "sdk.dart_sdk_files")),
-            ("android_defs", "dart", ("apk", "ctx.file._fingerprint_tool")),
+            ("android_app", "dart", ("apk", "ctx.file._fingerprint_tool")),
         ):
             tree = self.tree(name, "SDK")
             if tree is None:
@@ -226,7 +228,7 @@ class Checker:
             self.fail("A", "repo.bzl must not resolve a host Flutter SDK from PATH")
 
     def check_b(self):
-        for name in ("defs", "android", "android_defs", "run", "test", "test_driver", "core", "android_inputs", "apk_check"):
+        for name in ("defs", "android", "android_defs", "android_app", "android_platform", "run", "test", "test_driver", "core", "android_inputs", "apk_check"):
             tree = self.tree(name, "B")
             if tree is None:
                 continue
@@ -1521,7 +1523,8 @@ def _file_contract(name):
         "repo": "A",
         "defs": "B",
         "android": "E",
-        "android_defs": "SDK",
+        "android_defs": "B",
+        "android_app": "SDK",
         "compile_sdk": "SDK",
         "plugins": "F",
         "ndk": "G",

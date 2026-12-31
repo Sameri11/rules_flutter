@@ -1,4 +1,11 @@
-"""Public rules for platform-owned Flutter target toolchains."""
+"""Public rules for platform-owned Flutter target toolchains.
+
+A platform ruleset declares one `flutter_target_toolchain` per target slice and
+one `flutter_aot_toolchain` per AOT compiler. Register each with `toolchain()`
+under `@rules_flutter_core//flutter:target_toolchain_type` or
+`@rules_flutter_core//flutter:aot_toolchain_type`, constrained to the platform
+it serves. Core rules read the data through the providers below.
+"""
 
 FlutterTargetToolchainInfo = provider(
     doc = "Target-platform data used by Flutter compilation rules.",
@@ -42,27 +49,55 @@ def _flutter_aot_toolchain_impl(ctx):
 
 flutter_target_toolchain = rule(
     implementation = _flutter_target_toolchain_impl,
+    doc = "Target-platform data for one target slice, provided under the target toolchain type.",
     attrs = {
-        "target_os": attr.string(mandatory = True),
-        "snapshot_flags": attr.string_list(),
-        "target_platform": attr.string(mandatory = True),
-        "slice_id": attr.string(mandatory = True),
+        "target_os": attr.string(
+            mandatory = True,
+            doc = "Target OS of the slice. Core passes it to the AOT kernel compiler as its target OS.",
+        ),
+        "snapshot_flags": attr.string_list(
+            doc = "Extra gen_snapshot arguments for this slice, passed before the output argument. Empty by default.",
+        ),
+        "target_platform": attr.string(
+            mandatory = True,
+            doc = "The Flutter target platform name. Core passes it as `--target-platform` when it builds this slice's bundle.",
+        ),
+        "slice_id": attr.string(
+            mandatory = True,
+            doc = "Stable name for the slice. It identifies the slice in target-slice metadata and asset outputs.",
+        ),
     },
 )
 
 flutter_aot_toolchain = rule(
     implementation = _flutter_aot_toolchain_impl,
+    doc = "The AOT compiler and artifact format for a target, provided under the AOT toolchain type.",
     attrs = {
         "gen_snapshot_release": attr.label(
             mandatory = True,
             executable = True,
             cfg = "exec",
             allow_single_file = True,
+            doc = "The gen_snapshot executable, built for the execution platform.",
         ),
-        "output_kind": attr.string(mandatory = True),
-        "output_name": attr.string(mandatory = True),
-        "snapshot_kind": attr.string(mandatory = True),
-        "output_flag": attr.string(mandatory = True),
-        "strip_flag": attr.string(),
+        "output_kind": attr.string(
+            mandatory = True,
+            doc = "Neutral name of the artifact kind, such as elf or assembly. Flutter's artifact info reports it as the AOT kind.",
+        ),
+        "output_name": attr.string(
+            mandatory = True,
+            doc = "Basename of the AOT artifact inside its target's output directory.",
+        ),
+        "snapshot_kind": attr.string(
+            mandatory = True,
+            doc = "The gen_snapshot `--snapshot_kind` value, such as app-aot-elf.",
+        ),
+        "output_flag": attr.string(
+            mandatory = True,
+            doc = "Prefix gen_snapshot takes before the output path, such as `--elf=`.",
+        ),
+        "strip_flag": attr.string(
+            doc = "gen_snapshot flag that strips the artifact. Empty means no strip flag is passed, even when stripping is requested.",
+        ),
     },
 )

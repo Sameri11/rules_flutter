@@ -1,4 +1,16 @@
-"""Public building blocks for hand-wired Flutter Android targets."""
+"""Public building blocks for hand-wired Flutter Android targets.
+
+## FLUTTER_EMBEDDING_ARTIFACTS
+
+```starlark
+load("@rules_flutter_android//flutter:composition.bzl", "FLUTTER_EMBEDDING_ARTIFACTS")
+```
+
+The Maven coordinates (`group:artifact:version`) of the AndroidX and ReLinker libraries that the
+Flutter Android embedding needs at runtime. The embedding jar is fetched without
+them, so a hand-wired target that uses the embedding depends on them too.
+`flutter_embedding_deps` turns them into labels.
+"""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//flutter/private:android.bzl", _flutter_android_kernel_overlay = "flutter_android_kernel_overlay", _flutter_android_manifest = "flutter_android_manifest", _flutter_assets_dir = "flutter_assets_dir")
@@ -80,7 +92,7 @@ flutter_build_config = rule(
     doc = "Generates BuildConfig.java using the package name, selected mode, and extra field declaration lines.",
     attrs = {
         "package_name": attr.string(mandatory = True, doc = "Java package name for the generated BuildConfig class."),
-        "fields": attr.string_list(doc = "Raw Java field declaration lines; each entry is emitted verbatim followed by a newline."),
+        "fields": attr.string_list(doc = "Raw Java field declaration lines, emitted verbatim after the built-in fields. Entries are joined with no separator, so each one must end with a newline."),
         "_mode": attr.label(default = _MODE, providers = [BuildSettingInfo]),
     },
 )

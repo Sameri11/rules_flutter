@@ -1,3 +1,4 @@
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//flutter:native_build_env.bzl", "native_build_env")
 load("//flutter/private:engine_libs.bzl", "android_engine_libs")
@@ -150,3 +151,15 @@ filegroup(
 native_build_env(name = "native_build_env")
 
 flutter_android_target_toolchains()
+
+bzl_library(
+    name = "api_sources",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//visibility:public"],
+    deps = [
+        "//flutter/private:api_sources",
+        "@bazel_skylib//rules:common_settings",
+        "@rules_android//providers:providers_bzl",
+        "@rules_flutter_core//flutter:api_sources",
+    ],
+)

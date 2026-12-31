@@ -53,6 +53,19 @@ _android_native_files = rule(
 )
 
 def android_native_files(name, src, abi, **kwargs):
+    """Strips the shared libraries of `src` for one Android ABI.
+
+    Each `.so` file in the default outputs of `src` is stripped with the toolchain's
+    strip tool, and the stripped libraries become this target's default outputs. The
+    rule runs in the Android configuration for `abi`. At least one `.so` is required.
+
+    Args:
+      name: The target name.
+      src: Labels whose default outputs include the `.so` files to strip. Other files
+        are ignored. The `.so` basenames must be unique.
+      abi: The ABI name, one of the ABIS keys.
+      **kwargs: Common rule attributes, such as `tags` and `visibility`.
+    """
     check_abis([abi], "android_native_files " + name)
     _android_native_files(
         name = name,

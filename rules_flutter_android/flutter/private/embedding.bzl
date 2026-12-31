@@ -54,10 +54,18 @@ ANNOTATION_JVM = "//:androidx_annotation_annotation_jvm"
 TRANSITIVE_DEPS = [ANNOTATION_JVM]
 
 def flutter_embedding_deps(maven_repo = "@flutter_maven"):
-    """Labels of the embedding's AndroidX dependencies in `maven_repo`.
+    """Labels of the embedding's AndroidX and ReLinker dependencies in `maven_repo`.
 
     The consuming module owns the Maven repository, so these labels are resolved
     in its mapping.
+
+    Args:
+      maven_repo: The apparent name of the Maven repository, such as
+        `@flutter_maven`, without a `//` suffix.
+
+    Returns:
+      A list of labels: one per coordinate in FLUTTER_EMBEDDING_ARTIFACTS, plus the
+      `androidx.annotation` jvm target that compiling against the embedding needs.
     """
     return [
         maven_label(coordinate, repo = maven_repo)

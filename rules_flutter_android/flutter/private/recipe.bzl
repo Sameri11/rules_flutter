@@ -6,7 +6,7 @@ downloaded rather than compiled, or that ships a Dart build hook instead of an
 Android module. `//flutter/private:plugins.bzl` generates a BUILD file that loads
 the macro by canonical label and calls it; everything the macro then does happens
 in the *user's* repo mapping, so a recipe can use rulesets this module has never
-heard of. See docs_internal/package-recipes.md.
+heard of.
 
 Two halves, and they are deliberately not symmetrical:
 
@@ -342,14 +342,14 @@ flutter_hook_outputs = rule(
     implementation = _flutter_hook_outputs_impl,
     doc = "Generates one platform's native-output manifest from package recipes.",
     attrs = {
-        "contributions": attr.label_keyed_string_dict(providers = [FlutterNativeInfo], doc = "Native contributions mapped to their package names."),
+        "contributions": attr.label_keyed_string_dict(providers = [FlutterNativeInfo], doc = "flutter_native_contribution targets, each mapped to its package name. Contributions whose platform differs from `target_os` are skipped."),
         "slices": attr.string_dict(doc = "Slice id -> hooks protocol code configuration JSON."),
         "versions": attr.string_dict(doc = "Package name -> resolved package version."),
         "link_hook_packages": attr.string_dict(doc = "Package names that provide hook/link.dart."),
         "link_toolchain": attr.label(
             cfg = android_assets_platform_transition,
             providers = [AndroidLinkToolchainInfo],
-            doc = "Android NDK tools used by link hooks.",
+            doc = "Android NDK tools for link hooks, required when there are link inputs. The plugin hub sets it; the provider it requires is not public.",
         ),
         "target_os": attr.string(mandatory = True, values = PLATFORMS, doc = "Target OS represented by the outputs."),
     },

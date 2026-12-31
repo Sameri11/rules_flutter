@@ -7,8 +7,16 @@ load(":rules.bzl", "execroot_path")
 visibility(["//flutter"])
 
 FlutterDeployInfo = provider(
-    doc = "A prebuilt application that Flutter can run.",
-    fields = ["artifact", "reinstall_fingerprint", "run_sources"],
+    doc = """Describes a prebuilt application for Flutter launchers.
+
+    `artifact` is the built application. A core `run_sources` value is required
+    and must be non-None for `flutter_run`; `reinstall_fingerprint` is optional.
+    """,
+    fields = {
+        "artifact": "The built application file that the launcher installs.",
+        "reinstall_fingerprint": "Optional file. Under ibazel, the launcher watches it for native changes and asks for a restart to reinstall when it changes.",
+        "run_sources": "FlutterRunSourcesInfo for the app's Dart sources. None here makes flutter_run fail.",
+    },
 )
 
 def _foreground_impl(ctx):
@@ -98,8 +106,13 @@ def _run_impl(ctx):
 
 flutter_run_rule = rule(
     implementation = _run_impl,
+    doc = "Launcher that runs a prebuilt app with the Flutter tools. Use flutter_run unless you need the rule itself.",
     attrs = {
-        "app": attr.label(mandatory = True, providers = [FlutterDeployInfo]),
+        "app": attr.label(
+            mandatory = True,
+            providers = [FlutterDeployInfo],
+            doc = "The target providing FlutterDeployInfo, with non-None run_sources. A platform's deployable target supplies it.",
+        ),
         "_mode": attr.label(default = Label("//flutter:mode"), providers = [BuildSettingInfo]),
         "_foreground": attr.label(default = Label("//flutter/private:run_foreground"), allow_single_file = True),
         "_template": attr.label(default = Label("//flutter/private:flutter_launcher.sh.tmpl"), allow_single_file = True),
@@ -109,6 +122,23 @@ flutter_run_rule = rule(
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
 
-def flutter_run(name, tags = [], **kwargs):
-    """Runs a Flutter application with ibazel change notifications enabled."""
-    flutter_run_rule(name = name, tags = (tags or []) + ["ibazel_notify_changes"], **kwargs)
+def flutter_run(name, tags = [], *, app, **kwargs):
+    """Runs the app from a platform deployable target with ibazel change notifications enabled.
+
+    The launcher is experimental. Build and test rules do not depend on it.
+
+    Before the first launch, run `bazel run @rules_flutter_core//flutter -- pub get` in the package that holds pubspec.yaml; the launcher fails without its package configuration.
+
+    `app` must provide `FlutterDeployInfo` with a prebuilt `artifact` and non-None
+    core `run_sources` (`FlutterRunSourcesInfo`). The platform deployable must
+    combine its platform rules with the core app. `reinstall_fingerprint` is
+    optional and enables reinstall detection when provided.
+
+    Args:
+      name: the launcher's target name.
+      tags: extra tags for the launcher. `ibazel_notify_changes` is always added.
+      app: the platform deployable target to run, as described above.
+      **kwargs: forwarded to the launcher rule, which accepts common rule
+        attributes such as `visibility` and `testonly`.
+    """
+    flutter_run_rule(name = name, tags = (tags or []) + ["ibazel_notify_changes"], app = app, **kwargs)

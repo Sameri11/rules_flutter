@@ -25,6 +25,7 @@ Mechanical exceptions that need labels:
 registration points at the public static toolchain target.
 """
 
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load(":flutter_tools_snapshot.bzl", "flutter_tools_kernel")
 load(":hook_packages_test.bzl", "staged_hook_packages_test")
 load(":pub_lock_parser_test.bzl", "pub_lock_parser_test_suite")
@@ -179,4 +180,16 @@ standalone_payload_kernel(
 native_hooks_kernel(
     name = "native_hooks_kernel",
     visibility = ["//visibility:public"],
+)
+
+bzl_library(
+    name = "api_sources",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//flutter:__pkg__"],
+    deps = [
+        "@bazel_skylib//lib:paths",
+        "@bazel_skylib//lib:shell",
+        "@bazel_skylib//lib:unittest",
+        "@bazel_skylib//rules:common_settings",
+    ],
 )

@@ -1,0 +1,35 @@
+"""Builds the API reference Markdown. Never a dependency of either ruleset."""
+
+module(name = "rules_flutter_docs")
+
+bazel_dep(name = "sameri11_rules_flutter_core", repo_name = "rules_flutter_core")
+bazel_dep(name = "sameri11_rules_flutter_android", repo_name = "rules_flutter_android")
+bazel_dep(name = "bazel_lib", version = "3.2.0")
+bazel_dep(name = "rules_android", version = "0.7.3")
+bazel_dep(name = "rules_android_ndk", version = "0.1.5")
+bazel_dep(name = "rules_java", version = "9.3.0")
+bazel_dep(name = "rules_kotlin", version = "2.4.0")
+bazel_dep(name = "stardoc", version = "0.8.1")
+
+local_path_override(
+    module_name = "sameri11_rules_flutter_core",
+    path = "../../rules_flutter_core",
+)
+
+local_path_override(
+    module_name = "sameri11_rules_flutter_android",
+    path = "../../rules_flutter_android",
+)
+
+# These two files are public Starlark but have no target, which extraction needs.
+single_version_override(
+    module_name = "rules_android_ndk",
+    patch_strip = 1,
+    patches = ["//patches:rules_android_ndk.patch"],
+)
+
+single_version_override(
+    module_name = "rules_kotlin",
+    patch_strip = 1,
+    patches = ["//patches:rules_kotlin.patch"],
+)

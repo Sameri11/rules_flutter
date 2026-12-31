@@ -33,7 +33,13 @@ load(":pubspec.bzl", "FlutterPubspecInfo")
 
 FlutterRunSourcesInfo = provider(
     doc = "The source inputs used when running a Flutter application.",
-    fields = ["package", "pubspec", "entrypoint", "dart_defines", "generated"],
+    fields = {
+        "package": "The Bazel package of the app's Dart kernel target; empty for the repository root package.",
+        "pubspec": "File: the app's pubspec.yaml.",
+        "entrypoint": "The Dart entrypoint, relative to `package` when it lies under it, otherwise relative to the repository root.",
+        "dart_defines": "dict of string to string: the `-D` values the kernel was built with.",
+        "generated": "list of File: generated `.dart` inputs that the launcher overlays on the app's sources.",
+    },
 )
 
 FlutterTargetSliceInfo = provider(
@@ -97,15 +103,30 @@ def _flutter_target_slices_impl(ctx):
     ])]
 
 def flutter_target_slices_rule(slice_transition):
-    """Creates a split rule keyed by `str(platform_label)` for target-slice metadata."""
+    """Creates a split rule keyed by `str(platform_label)` for target-slice metadata.
+
+    Args:
+      slice_transition: a transition that returns one configuration per
+        `target_platforms` label, keyed by `str(label)`, each setting that label
+        as the platform.
+
+    Returns:
+      The rule. Each instance provides one slice per target platform, in
+      `target_platforms` order. Pass an instance to `flutter_assets.target_slices`.
+    """
     return rule(
         implementation = _flutter_target_slices_impl,
+        doc = "Provides target-slice metadata for each listed platform.",
         attrs = {
-            "target_platforms": attr.label_list(mandatory = True),
+            "target_platforms": attr.label_list(
+                mandatory = True,
+                doc = "The platform labels to slice, in order. Each slice is built in the configuration of its platform.",
+            ),
             "targets": attr.label_list(
                 default = [Label("//flutter/private:target_slice")],
                 cfg = slice_transition,
                 providers = [FlutterTargetSliceInfo],
+                doc = "Leave unset. Each platform's target toolchain is then read, and a platform without one reports empty values. The provider this attribute requires is not public.",
             ),
         },
     )
@@ -846,7 +867,7 @@ dart_test_kernel = rule(
 Compiles the test's debug kernel over the package inputs its `package` provides, through the
 test-kernel driver as a persistent worker. If the driver does not compile against a
 future SDK, the build warns and uses frontend_server for that version. Set
-`//flutter:test_kernel_compiler=frontend_server` to opt out explicitly.
+`@rules_flutter_core//flutter:test_kernel_compiler=frontend_server` to opt out explicitly.
 It takes the test's own dart_defines and none of the app's: `flutter test` reads
 defines from its command line only, so an app's defines never reach a test.
 
@@ -1062,7 +1083,7 @@ dart_jit_kernel = rule(
     implementation = _dart_jit_kernel_impl,
     doc = """Compiles Dart sources to a debug (JIT) kernel (.dill) via frontend_server.
 
-Never reads //flutter:mode: the action is the same under both modes, so one
+Never reads @rules_flutter_core//flutter:mode: the action is the same under both modes, so one
 kernel serves a debug app and a debug test alike. Its entrypoint may be any .dart
 file in the package; see _dart_entry_uri.""",
     attrs = {
@@ -1106,7 +1127,7 @@ Every rootUri is relative to the hub, so the compile reads it through
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Sources of `path:` dependencies. See dart_aot_kernel.path_deps.",
+            doc = "Sources of `path:` dependencies. Each `path:` dependency in the pub lock needs at least one file under its directory.",
         ),
         "dart_defines": attr.string_dict(
             doc = """Compile-time constants, passed as `-D<name>=<value>`.
@@ -1387,7 +1408,7 @@ _flutter_package = rule(
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Sources of `path:` dependencies. See dart_aot_kernel.path_deps.",
+            doc = "Sources of `path:` dependencies. Each `path:` dependency in the pub lock needs at least one file under its directory.",
         ),
         "pub_lock_check": attr.label(cfg = "exec"),
         "assets": attr.label(
@@ -1723,7 +1744,7 @@ flutter_assets = rule(
 NOTICES.Z, fonts, shaders, declared assets) for packaging into an APK.
 
 Mode-independent, and free of app Dart: it takes no sources, entrypoint or kernel, and
-its action key is the same under every `//flutter:mode`. flutter_tools still compiles the
+its action key is the same under every `@rules_flutter_core//flutter:mode`. flutter_tools still compiles the
 stub's package closure for record-use, so SDK and pub/path `.dart` are inputs; app `lib/`
 is not. The debug kernel and snapshots are not part of it: the core's debug
 asset bundle adds them.
@@ -1732,9 +1753,7 @@ It fails, when the action runs, on a pubspec with `deferred-components:` or an
 asset `transformers:`: rules_flutter supports neither.
 
 The action runs `flutter build bundle --release` against a generated stub
-entrypoint, because flutter_tools derives the project directory from `--target`.
-That is an interim mechanism: the standalone-asset-bundle epic replaces the
-action's internals, not this interface.""",
+entrypoint, because flutter_tools derives the project directory from `--target`.""",
     attrs = {
         "assets": attr.label_list(
             allow_files = True,
@@ -1763,12 +1782,12 @@ than a fact read out of it.""",
         ),
         "path_deps": attr.label_list(
             allow_files = True,
-            doc = "Sources of `path:` dependencies, staged and declared. See dart_aot_kernel.path_deps.",
+            doc = "Sources of `path:` dependencies, staged and declared. This rule does not check that the list is complete; `pub_path_deps_check` does.",
         ),
         "target_slices": attr.label_list(
             mandatory = True,
             providers = [FlutterTargetSlicesInfo],
-            doc = """Target slices to bundle for. Required, always a list.
+            doc = """Target slices to bundle for. Required, always a list. Pass a `flutter_target_slices` target, or a target of a rule made by `flutter_target_slices_rule`.
 
 `flutter build bundle` runs once per target slice inside this action, because
 NativeAssetsManifest.json is keyed by target architecture. The manifests are
@@ -1889,16 +1908,54 @@ def _pub_lock_check_impl(ctx):
 
 pub_lock_check = rule(
     implementation = _pub_lock_check_impl,
+    doc = """Validates a pub hub's `pubspec.lock` against the Flutter SDK and the fetched packages.
+
+Each pub hub declares one as `@<hub>//:lock_check`. `flutter_core` and `flutter_package` run it
+during build validation while the `@rules_flutter_core//flutter:check_pub_lock` flag is
+true, its default.""",
     attrs = {
-        "lock": attr.label(allow_single_file = True, mandatory = True),
-        "package_config": attr.label(allow_single_file = True, mandatory = True),
-        "validation_manifests": attr.label(allow_files = True, mandatory = True),
-        "pub_srcs": attr.label_list(allow_files = True, allow_empty = False, mandatory = True),
-        "git_cache": attr.label_keyed_string_dict(allow_files = True),
-        "git": attr.label(allow_files = True),
-        "checker": attr.label(default = "//flutter/private:validate_pub_lock.py", allow_single_file = True),
-        "root": attr.string(mandatory = True),
-        "hub": attr.string(mandatory = True),
+        "lock": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "The hub's pubspec.lock.",
+        ),
+        "package_config": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "The resolved package_config.json that the lock is checked against.",
+        ),
+        "validation_manifests": attr.label(
+            allow_files = True,
+            mandatory = True,
+            doc = "The validation manifests: the root pubspec.yaml, validation_manifest_exec_paths.json and the member pubspec.yaml files.",
+        ),
+        "pub_srcs": attr.label_list(
+            allow_files = True,
+            allow_empty = False,
+            mandatory = True,
+            doc = "The hub's package sources, which offline validation reads.",
+        ),
+        "git_cache": attr.label_keyed_string_dict(
+            allow_files = True,
+            doc = "Files from the cache of each git package, keyed by label, with the package name as value. The pub hub fills it for the lock's git packages.",
+        ),
+        "git": attr.label(
+            allow_files = True,
+            doc = "A Git executable. Required when git_cache is not empty; the check fails without it.",
+        ),
+        "checker": attr.label(
+            default = "//flutter/private:validate_pub_lock.py",
+            allow_single_file = True,
+            doc = "The validator script. Leave unset.",
+        ),
+        "root": attr.string(
+            mandatory = True,
+            doc = "The root package the lock describes, named in validation failures.",
+        ),
+        "hub": attr.string(
+            mandatory = True,
+            doc = "The pub hub's name. The validator receives it as an argument.",
+        ),
     },
     toolchains = ["//flutter/private:flutter_toolchain_type"],
 )
@@ -2034,8 +2091,15 @@ pub_path_deps_check = rule(
 The `flutter_core` and `flutter_package` macros run this validation automatically.
 Use this target to check a `pubspec.lock` that is not owned by either macro.""",
     attrs = {
-        "pubspec_lock": attr.label(allow_single_file = True, mandatory = True),
-        "path_deps": attr.label_list(allow_files = True),
+        "pubspec_lock": attr.label(
+            allow_single_file = True,
+            mandatory = True,
+            doc = "The pubspec.lock to check.",
+        ),
+        "path_deps": attr.label_list(
+            allow_files = True,
+            doc = "Sources of the `path:` dependencies. Each `path:` dependency in the lock needs at least one file under its directory.",
+        ),
         "_checker": attr.label(
             default = "//flutter/private:check_path_deps.py",
             allow_single_file = True,
