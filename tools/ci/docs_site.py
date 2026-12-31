@@ -208,9 +208,12 @@ def check(site, staged, navigation=None):
 
 def zensical_path(venv):
     executable = Path(venv) / "bin" / "zensical"
-    if not executable.is_file():
-        raise CheckError("zensical is not installed; activate the website venv")
-    return executable
+    if executable.is_file():
+        return executable
+    executable = shutil.which("zensical")
+    if executable:
+        return Path(executable)
+    raise CheckError("zensical is not installed; activate the website venv")
 
 
 def tip_outcome(sha, tip, failed=False):
@@ -271,8 +274,14 @@ def selftest():
                 pass
             else:
                 raise AssertionError(f"{message} was accepted")
+        fake = root / "venv/bin/zensical"
+        fake.parent.mkdir(parents=True)
+        fake.touch()
+        assert zensical_path(root / "venv") == fake
+        with patch(__name__ + ".shutil.which", return_value=str(fake)):
+            assert zensical_path(root) == fake
         try:
-            zensical_path(root)
+            zensical_path(root / "missing-venv")
         except CheckError:
             pass
         else:
