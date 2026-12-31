@@ -112,7 +112,7 @@ def flutter_target_slices_rule(slice_transition):
 
     Returns:
       The rule. Each instance provides one slice per target platform, in
-      `target_platforms` order. Pass its targets to `flutter_assets.target_slices`.
+      `target_platforms` order. Pass an instance to `flutter_assets.target_slices`.
     """
     return rule(
         implementation = _flutter_target_slices_impl,
