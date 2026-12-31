@@ -14,8 +14,9 @@ The launch path, `flutter_run` and `bazel run //:run_android`, is
 experimental, as [the README](../../README.md) says. `flutter_standalone_assets`
 is experimental too.
 
-Each entry gives its `load` statement, its arguments or fields, and their
-defaults.
+Each entry gives the statement that loads it, its arguments or fields, and their
+defaults. That statement is `load` for rules, macros, functions and providers, and
+`use_extension` for module extensions.
 All pages except this one and [the labels page](labels.md) are generated from
 the Starlark docstrings.
 
@@ -30,8 +31,9 @@ Parameter and attribute tables show these values:
 
 - `required`: the argument must be set. It has no default.
 - `optional`: the argument may be left out.
-- `omitted`: the default is a private sentinel that the rules replace. Its value
-  is not documented here.
+- `omitted`: leaving the argument out differs from passing any value; its
+  description says what happens. The default is a private sentinel that the rules
+  replace, and its value is not documented here.
 - `internal default`: the default is a private value that the rules set. Its
   value is not documented here.
 - `not applicable`: `*args` and `**kwargs` take extra values. They are never
@@ -71,7 +73,8 @@ command line, select on, or pass to a build rule.
 ### Set up the SDK and pub locks
 
 - [`flutter`](core_extensions.md#flutter): the module extension that declares the
-  SDK, its engine artifacts, and SDK cache entries. Its tags follow.
+  SDK, its engine artifacts, and SDK cache entries. Its `sdk` tag follows here;
+  `engine_artifact` and `cache_entry` are in the platform section.
 - [`flutter.sdk`](core_extensions.md#flutter.sdk): provisions the Flutter SDK.
 - [`android_ndk`](android_extensions.md#android_ndk): creates the
   `@androidndk` and `@androidndk_cmake` repositories without reading the NDK path.
@@ -199,7 +202,8 @@ needs no core changes.
 - [`FlutterDeployInfo`](core_defs.md#FlutterDeployInfo) and
   [`FlutterRunSourcesInfo`](core_defs.md#FlutterRunSourcesInfo): the deployable
   target returns `FlutterDeployInfo`. `flutter_run` reads its `run_sources`
-  field, which must be a `FlutterRunSourcesInfo`; core provides it.
+  field, which must be a `FlutterRunSourcesInfo`; copy it from the `flutter_core`
+  target. `artifact` is also required; `reinstall_fingerprint` is optional.
 - Android example: [`FLUTTER_ANDROID.slices_rule`](android_defs.md#FLUTTER_ANDROID.slices_rule)
   and [`FLUTTER_ANDROID.neutral_files_rule`](android_defs.md#FLUTTER_ANDROID.neutral_files_rule):
   the Android platform's values for these two descriptor rule fields.
