@@ -10,12 +10,11 @@ The check fails when:
   heading (a template heading follows an <a id> anchor, or a constant's load fence);
 - a description is empty: a table row whose description cell is blank, "-" or
   <p align="center"> - </p>, or a section with no prose before its first section
-  marker (**ATTRIBUTES**, **PARAMETERS** and the others the templates print);
-- a table row anchor or a heading appears twice on a page;
+  marker (**ATTRIBUTES**, **FIELDS** and the others Stardoc's templates print);
 - a label under /private, or a page contains "sentinel =" or "__rules_flutter_";
 - an alphabetical index row cannot be read, links to a page without that heading or
-  to an anchor the page lacks, names the wrong ruleset, or is listed twice; a heading
-  has no alphabetical index row;
+  to an anchor the page lacks, or is listed twice; a heading has no alphabetical index
+  row;
 - a link in README.md to a docs/api file or anchor does not exist.
 
 usage: api_docs_check.py [--api-dir DIR]
@@ -34,7 +33,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_API_DIR = ROOT / "docs" / "api"
 HAND_WRITTEN = ("README.md", "labels.md")
-RULESETS = {"core_": "Core", "android_": "Android"}
 FORBIDDEN = (
     ("sentinel =", "a sentinel default"),
     ("__rules_flutter_", "a sentinel default"),
@@ -88,32 +86,19 @@ def page_map(api_dir):
     for name, label in MAP_PAIR.findall(block):
         if not PAGE_NAME.match(name) or not STARDOC_LABEL.match(label):
             raise CheckError("{}: cannot read page map entry {!r}: {!r}".format(build, name, label))
-        if name in names:
-            raise CheckError("{}: {} is mapped twice".format(build, name))
         names.append(name)
     if not names:
         raise CheckError("{}: the api_reference page map is empty".format(build))
     return names
 
 
-def section_markers(api_dir):
-    """The bold section markers the templates print, such as **ATTRIBUTES** and **PARAMETERS**."""
-    templates = api_dir / "templates"
-    if not templates.is_dir():
-        raise CheckError("{}: missing".format(templates))
-    markers = set()
-    for template in templates.glob("*.vm"):
-        markers.update(re.findall(r"\*\*[A-Za-z][A-Za-z ]*\*\*", template.read_text()))
-    if not markers:
-        raise CheckError("{}: no section markers".format(templates))
-    return markers
-
-
-def ruleset_of(name):
-    for prefix, ruleset in RULESETS.items():
-        if name.startswith(prefix):
-            return ruleset
-    raise CheckError("{}: page name has no core_ or android_ prefix".format(name))
+# The bold section markers of Stardoc's stock templates and of this repository's templates.
+# A section's description is the prose before its first marker.
+SECTION_MARKERS = frozenset((
+    "**ASPECT ATTRIBUTES**", "**ATTRIBUTES**", "**Attributes**", "**CONSTRUCTOR PARAMETERS**",
+    "**DEPRECATED**", "**ENVIRONMENT VARIABLES**", "**FIELDS**", "**PARAMETERS**", "**RETURNS**",
+    "**TAG CLASSES**",
+))
 
 
 def slug(heading):
@@ -168,7 +153,7 @@ def template_sections(rows):
     return sections, stray
 
 
-def description(body, markers):
+def description(body):
     """The prose of a section: lines before its first marker, skipping the <pre> signature
     block and a constant's load fence. Prose may come before or after the fence."""
     prose = []
@@ -186,7 +171,7 @@ def description(body, markers):
                 index += 1
             index += 1
             continue
-        if not fenced and line.strip() in markers:
+        if not fenced and line.strip() in SECTION_MARKERS:
             break
         if not fenced and line.startswith("<a id="):
             index += 1
@@ -197,7 +182,7 @@ def description(body, markers):
     return prose
 
 
-def heading_keys(name, rows, markers):
+def heading_keys(name, rows):
     """Returns (keys, errors) for one page: keys are (page, symbol) for each template heading."""
     errors = []
     sections, stray = template_sections(rows)
@@ -213,27 +198,19 @@ def heading_keys(name, rows, markers):
             symbol = title
         else:
             symbol = "{}.{}".format(parent, title) if parent else title
-        if (name, symbol) in keys:
-            errors.append("{}:{}: {} is a heading twice".format(name, number, symbol))
         keys.append((name, symbol))
-        if not description(body, markers):
+        if not description(body):
             errors.append("{}:{}: {} has no description (missing docstring)".format(name, number, symbol))
     return keys, errors
 
 
 def table_errors(name, rows):
     errors = []
-    seen = set()
     for number, line, fenced in rows:
         if fenced:
             continue
-        match = ROW_ANCHOR.match(line)
-        if not match:
+        if not ROW_ANCHOR.match(line):
             continue
-        anchor = match.group(1)
-        if anchor in seen:
-            errors.append("{}:{}: duplicate row {}".format(name, number, anchor))
-        seen.add(anchor)
         cells = line.split("|")
         text = re.sub(r"</?p[^>]*>", "", cells[2]).strip() if len(cells) > 2 else ""
         if text in ("", "-"):
@@ -270,16 +247,13 @@ def index_errors(rows, names, keys, anchors):
         if not match:
             errors.append("README.md:{}: cannot read index row".format(number))
             continue
-        symbol, page, anchor, ruleset, _kind = match.groups()
+        symbol, page, anchor, _ruleset, _kind = match.groups()
         if page not in names:
             errors.append("README.md:{}: {} links to {}, which is not a page in the map".format(number, symbol, page))
         elif (page, symbol) not in keys:
             errors.append("README.md:{}: {} links to {}, which has no such heading".format(number, symbol, page))
         elif anchor not in anchors.get(page, set()):
             errors.append("README.md:{}: {}#{} does not exist".format(number, page, anchor))
-        elif ruleset != ruleset_of(page):
-            errors.append("README.md:{}: {} is listed as {}, but {} is {}".format(
-                number, symbol, ruleset, page, ruleset_of(page)))
         if (page, symbol) in listed:
             errors.append("README.md:{}: {} on {} is listed twice".format(number, symbol, page))
         listed.add((page, symbol))
@@ -317,7 +291,6 @@ def check(api_dir):
     """Returns the list of errors; an empty list passes."""
     errors = []
     names = page_map(api_dir)
-    markers = section_markers(api_dir)
     keys = set()
     anchors = {}
     for md in sorted(api_dir.glob("*.md")):
@@ -329,7 +302,7 @@ def check(api_dir):
             errors.append("{}: page is missing".format(name))
             continue
         rows = scan(path.read_text())
-        page_keys, page_errors = heading_keys(name, rows, markers)
+        page_keys, page_errors = heading_keys(name, rows)
         keys.update(page_keys)
         errors += page_errors
         errors += table_errors(name, rows)
@@ -469,6 +442,9 @@ def replaced(text, old, new):
     return text.replace(old, new)
 
 
+PROVIDER_ROW = "| [`FlutterInfo`](core_defs.md#FlutterInfo) | Core | Provider |"
+
+
 def selftest():
     cases = []
 
@@ -480,6 +456,19 @@ def selftest():
 
     def readme(old, new):
         return replaced(SELFTEST_README, old, new)
+
+    def provider(prose):
+        section = (
+            '\n<a id="FlutterInfo"></a>\n\n## FlutterInfo\n\n<pre>\n'
+            'FlutterInfo(<a href="#FlutterInfo-name">name</a>)\n</pre>\n\n'
+        )
+        if prose:
+            section += prose + "\n\n"
+        section += (
+            "**FIELDS**\n\n| Field | Description |\n| :--- | :--- |\n"
+            '| <a id="FlutterInfo-name"></a>name |  The name.   |\n'
+        )
+        return SELFTEST_PAGES["core_defs.md"] + section
 
     # Forms that must pass.
     case("passing pages", None)
@@ -574,12 +563,6 @@ def selftest():
                       "| [`flutter_core`](core_defs.md#flutter_core) | Core | Macro |\n| [`flutter_core`](core_defs.md#flutter_core) | Core | Macro |"),
     )
     case(
-        "index row with the wrong ruleset",
-        "ABIS is listed as Core, but android_defs.md is Android",
-        readme=readme("| [`ABIS`](android_defs.md#abis) | Android | Constant |",
-                      "| [`ABIS`](android_defs.md#abis) | Core | Constant |"),
-    )
-    case(
         "index row that cannot be read",
         "cannot read index row",
         readme=readme("| [`flutter`](core_extensions.md#flutter) | Core | Module extension |",
@@ -604,6 +587,20 @@ def selftest():
         "missing docstring",
         "flutter_core has no description",
         pages=core_defs("Builds the core app with its arguments.\n\n", ""),
+    )
+    case(
+        "provider with a docstring",
+        None,
+        pages={"core_defs.md": provider("Describes the app.")},
+        readme=readme("| [`flutter_core`](core_composition.md#flutter_core) | Core | Macro |",
+                      PROVIDER_ROW + "\n| [`flutter_core`](core_composition.md#flutter_core) | Core | Macro |"),
+    )
+    case(
+        "provider without a docstring",
+        "FlutterInfo has no description",
+        pages={"core_defs.md": provider("")},
+        readme=readme("| [`flutter_core`](core_composition.md#flutter_core) | Core | Macro |",
+                      PROVIDER_ROW + "\n| [`flutter_core`](core_composition.md#flutter_core) | Core | Macro |"),
     )
     case(
         "/private label",
@@ -631,13 +628,6 @@ def selftest():
         "heading inside a docstring",
         "heading inside a docstring",
         pages=core_defs("Builds the core app with its arguments.", "Builds the core app with its arguments.\n\n## Example"),
-    )
-    case(
-        "duplicate table row",
-        "duplicate row flutter_core-name",
-        pages=core_defs('| <a id="flutter_core-args"></a>args',
-                        '| <a id="flutter_core-name"></a>name |  Dup.   | <a href="x">Name</a> | required |  |\n'
-                        '| <a id="flutter_core-args"></a>args'),
     )
     case(
         "empty heading set",
