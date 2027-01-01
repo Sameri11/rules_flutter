@@ -1,4 +1,4 @@
-# Search titles and descriptions, by page. The site name is appended to titles.
+# Page titles and descriptions for search engines and link previews. The site name is appended to titles.
 
 ["index.md"]
 title = "Flutter rules for Bazel: build Android apps"
