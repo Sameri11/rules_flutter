@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 
 {% block extrahead %}
+  {# The versioned script never changes, so the integrity hash stays valid. #}
+  <script async src="https://gc.zgo.at/count.v5.js" data-goatcounter="https://sameri11.goatcounter.com/count" crossorigin="anonymous" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"></script>
   {% if page and page.meta %}
     {% set title = page.meta.title %}
     {% set description = page.meta.description %}
