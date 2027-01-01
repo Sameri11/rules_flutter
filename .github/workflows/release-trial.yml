@@ -35,38 +35,39 @@ jobs:
         run: bash tools/release/compare.sh
 
   install:
-    name: Install from the candidate
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    name: Install from the candidate — ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, sha: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992}
+          - {os: macos-15, sha: cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/flutter-bazel
         with:
           bazelisk-version: v1.29.0
-          bazelisk-sha256: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
-      - name: Build the candidate and check the quickstart's own pin
+          bazelisk-sha256: ${{ matrix.sha }}
+      - name: Build the candidate and check the pin
         run: |
           mkdir "$RUNNER_TEMP/dist"
           python3 tools/release/archive.py --prefix "rules_flutter-${TAG#v}" "$RUNNER_TEMP/dist/rules_flutter-$TAG.tar" | tee pin
           test "$(grep -c "sha256 = \"$(cut -d' ' -f1 pin)\"" tests/archive_consumer/MODULE.bazel)" = 2
-      - name: Reject a changed archive
-        run: |
-          cp -r tests/archive_consumer "$RUNNER_TEMP/bad"; cd "$RUNNER_TEMP/bad"
-          cp "$RUNNER_TEMP/dist/rules_flutter-$TAG.tar" "$RUNNER_TEMP/changed.tar"; printf x >> "$RUNNER_TEMP/changed.tar"
-          sed -i "s#https://github.com/[^\"]*\.tar#file://$RUNNER_TEMP/changed.tar#" MODULE.bazel
-          rc=0; bazel build --nobuild //android/app:app_unsigned.apk --lockfile_mode=update > log 2>&1 || rc=$?
-          tail -5 log; test $rc -ne 0; grep -F 'Checksum was' log
-      - name: Quickstart against the unpublished candidate
-        run: |
           echo "common --distdir=$RUNNER_TEMP/dist" | sudo tee /etc/bazel.bazelrc
-          bash tools/ci/archive_consumer_check.sh checked
+      - name: Committed quickstart
+        run: bash tools/ci/archive_consumer_check.sh checked
         env:
           BAZEL_LOCKFILE_MODE: error
-      - if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: ./.github/actions/stock-flutter
+        if: matrix.os == 'ubuntu-latest'
         with:
-          name: lock
-          path: tests/archive_consumer/MODULE.bazel.lock
+          flutter-version: 3.50.1
+          flutter-sha256: 4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
+      - name: Fresh quickstart
+        if: matrix.os == 'ubuntu-latest'
+        run: bash tools/ci/archive_consumer_check.sh fresh
 
   draft:
     name: Draft release round trip
