@@ -86,8 +86,6 @@ def rewrite_link(target, source, root):
 def page_entries(website):
     with (website / "pages.toml").open("rb") as config:
         entries = tomllib.load(config)
-    if not isinstance(entries, dict):
-        raise CheckError("page metadata must be a table")
     return entries
 
 
