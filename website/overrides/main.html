@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {# The versioned script never changes, so the integrity hash stays valid. #}
+  <script async src="https://gc.zgo.at/count.v5.js" data-goatcounter="https://sameri11.goatcounter.com/count" crossorigin="anonymous" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"></script>
+  {% if page and page.meta %}
+    {% set title = page.meta.title %}
+    {% set description = page.meta.description %}
+    {% set canonical = page.canonical_url %}
+    <meta property="og:title" content="{{ title | e }}">
+    <meta property="og:description" content="{{ description | e }}">
+    <meta property="og:url" content="{{ canonical | e }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ config.site_name | e }}">
+    <meta property="og:image" content="{{ (config.site_url ~ 'social-card.png') | e }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="rules_flutter: Build and test Flutter Android apps with Bazel">
+    <meta name="twitter:card" content="summary_large_image">
+    {% if canonical == config.site_url %}
+      {# Google rechecks this tag; removing it revokes Search Console access. #}
+      <meta name="google-site-verification" content="zaXzBFAwhf-gPBHsiGeohVGrhDQOhBoMoeXc-Uid6sI">
+    {% endif %}
+  {% endif %}
+{% endblock %}
