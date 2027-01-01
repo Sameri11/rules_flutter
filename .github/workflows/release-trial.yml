@@ -61,7 +61,7 @@ jobs:
           echo "common --distdir=$RUNNER_TEMP/dist" | sudo tee /etc/bazel.bazelrc
           bash tools/ci/archive_consumer_check.sh checked
         env:
-          BAZEL_LOCKFILE_MODE: update
+          BAZEL_LOCKFILE_MODE: error
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
