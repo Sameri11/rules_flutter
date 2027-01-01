@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the public call forms of the Android app, assets and run macros with strict consumer queries.
+"""Check the public call forms of the Android app, assets, run and test macros with strict consumer queries.
 
 Run from tests/consumer. Each case writes one disposable package, queries it
 with the lock mode from BAZEL_LOCKFILE_MODE and removes the package, also after
@@ -26,6 +26,7 @@ STDERR_TAIL_LINES = 6
 
 ANDROID_LOAD = 'load("@rules_flutter_android//flutter:defs.bzl", "FLUTTER_ANDROID", "flutter_android_app", "flutter_assets")'
 CORE_LOAD = 'load("@rules_flutter_core//flutter:defs.bzl", "flutter_run")'
+TEST_LOAD = 'load("@rules_flutter_core//flutter:defs.bzl", "flutter_test", "flutter_test_suite", "flutter_package")'
 
 CORE = 'core = "//:app_core"'
 APP_OPTIONS = [
@@ -84,6 +85,16 @@ def assets(*arguments: str) -> str:
     return build(ANDROID_LOAD, "flutter_assets", [*arguments, *ASSET_OPTIONS])
 
 
+def test_suite(*arguments: str) -> str:
+    return (
+        TEST_LOAD
+        + "\n\n"
+        + call("flutter_package", ['name = "package"', 'pub = "@pub"', 'pubspec = "//:fixture_pubspec"', "srcs = []"])
+        + "\n\n"
+        + call("flutter_test_suite", ['name = "contract"', 'package = ":package"', 'srcs = ["test/package_test.dart"]', *arguments])
+    )
+
+
 APP_LABELS = (
     "app",
     "app_binary",
@@ -120,6 +131,28 @@ CASES = (
         files=DEBUG_MANIFEST_FILES,
     ),
     Case("app_reused_inputs", app('"app"', 'inputs = "//:hand_wired_inputs"'), labels=("app", "app_binary", "app_check_test", "app_deployable", "app_manifest")),
+    Case(
+        "flutter_test_device_false",
+        build(TEST_LOAD, "flutter_test", ['name = "contract"', 'package = "//:package"', 'src = "test/package_test.dart"', "device = False"]),
+        r"flutter_test contract: `device` is not supported; declare a flutter_integration_test to run on a device",
+    ),
+    Case(
+        "flutter_test_dill_none",
+        build(TEST_LOAD, "flutter_test", ['name = "contract"', 'package = "//:package"', 'src = "test/package_test.dart"', "dill = None"]),
+        r"flutter_test contract: `dill` is not supported; remove it; the kernel is compiled from src",
+    ),
+    Case(
+        "flutter_test_suite_device_false",
+        test_suite("device = False"),
+        r"flutter_test_suite contract: `device` is not supported; declare a flutter_integration_test to run on a device",
+        files=(("test/package_test.dart", "void main() {}\\n"),),
+    ),
+    Case(
+        "flutter_test_suite_dill_none",
+        test_suite("dill = None"),
+        r"flutter_test_suite contract: `dill` is not supported; remove it; the kernel is compiled from src",
+        files=(("test/package_test.dart", "void main() {}\\n"),),
+    ),
     Case(
         "run_positional_tags",
         build(

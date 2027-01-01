@@ -37,7 +37,7 @@ flutter_android_app(
             "entrypoint": "//integration_test:debug_core_test.dart",
             "srcs": ["//integration_test:debug_core_helper.dart"],
             "dart_defines": {"DEBUG_CORE_MARK": "suffix-value"},
-            "manifest": "//integration_test:identity_manifest.xml",
+            "manifest": "//integration_test:testonly_identity_manifest",
             "manifest_values": {"applicationId": "com.example.no_plugins.test"},
         },
         "flutter_activity": {

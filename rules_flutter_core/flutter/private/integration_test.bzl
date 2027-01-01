@@ -42,7 +42,7 @@ def flutter_integration_test(name, app, src, platforms, srcs = [], dart_defines 
         visibility: Visibility for this declaration.
     """
     metadata = name + "_metadata"
-    parse_metadata(name = metadata, src = src, tags = ["manual"])
+    parse_metadata(name = metadata, src = src, tags = ["manual"], testonly = True)
     all_srcs = [src] + srcs + DEVICE_DRIVER_SRCS + [":" + metadata]
     bootstrap = name + "_bootstrap"
     flutter_test_bootstrap(
@@ -55,6 +55,7 @@ def flutter_integration_test(name, app, src, platforms, srcs = [], dart_defines 
         metadata = ":" + metadata,
         device = True,
         tags = ["manual"],
+        testonly = True,
     )
     defines = dict(dart_defines)
     defines[NATIVE_REPORT_DEFINE] = "false"

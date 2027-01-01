@@ -122,8 +122,9 @@ def flutter_android_app(
         the app prompts, for testing permission flows.
       **kwargs: forwarded to android_binary. `tags` and `visibility` also apply to
         `<name>`, `<name>_check_test` and `<name>_deployable`. `testonly` applies to
-        `<name>` and `<name>_deployable`, and `target_compatible_with` to
-        `<name>_deployable`. The signing and alignment attributes `debug_key`,
+        `<name>`, `<name>_manifest`, `<name>_check_test` and `<name>_deployable`,
+        and `target_compatible_with` to `<name>_deployable`. The signing and alignment
+        attributes `debug_key`,
         `debug_signing_keys`, `debug_signing_lineage_file`, `key_rotation_min_sdk` and
         `zipalign_alignment` apply to the final APK `<name>`. `nocompress_extensions`
         defaults to `.so` plus, in debug builds, FLUTTER_DEBUG_UNCOMPRESSED_ASSETS.
@@ -193,6 +194,7 @@ def flutter_android_app(
         manifest = manifest,
         pubspec = pubspec,
         tags = internal_tags,
+        testonly = kwargs.get("testonly"),
     )
 
     if resource_files == None:
@@ -260,6 +262,7 @@ def flutter_android_app(
             native = [native_label],
             tags = kwargs.get("tags", []),
             visibility = kwargs.get("visibility"),
+            testonly = kwargs.get("testonly"),
         )
     _declare_test_apps(
         name = name,
@@ -415,7 +418,7 @@ def _declare_test_apps(name, test_apps, app_core, inputs, inputs_label, app_mani
         values.update(entry_values)
         stamped = target + "_manifest"
         test_tags = _test_tags(entry.get("tags", tags))
-        flutter_android_manifest(name = stamped, manifest = entry_manifest, pubspec = pubspec, tags = test_tags)
+        flutter_android_manifest(name = stamped, manifest = entry_manifest, pubspec = pubspec, tags = test_tags, testonly = entry.get("testonly", True))
         flutter_android_assets(name = target + "_assets", core = test_core, kernel_free = True, tags = test_tags, testonly = entry.get("testonly", True), visibility = entry.get("visibility", app_kwargs.get("visibility")))
 
         testonly = entry.pop("testonly", True)

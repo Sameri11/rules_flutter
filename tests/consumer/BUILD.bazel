@@ -137,6 +137,30 @@ filegroup(
 
 # --- defs.bzl: the platform-independent half ---------------------------------
 
+filegroup(
+    name = "testonly_host_test_src",
+    testonly = True,
+    srcs = ["test/package_test.dart"],
+)
+
+filegroup(
+    name = "testonly_host_test_srcs",
+    testonly = True,
+    srcs = ["fixtures/main.dart"],
+)
+
+filegroup(
+    name = "testonly_host_goldens",
+    testonly = True,
+    srcs = ["fixtures/AndroidManifest.xml"],
+)
+
+filegroup(
+    name = "testonly_android_manifest",
+    testonly = True,
+    srcs = ["fixtures/AndroidManifest.xml"],
+)
+
 # The single entry point for every pubspec fact.
 flutter_pubspec(
     name = "fixture_pubspec",
@@ -157,6 +181,14 @@ flutter_package(
 flutter_test(
     name = "package_test",
     src = "test/package_test.dart",
+    package = ":package",
+)
+
+flutter_test(
+    name = "testonly_input_test",
+    src = ":testonly_host_test_src",
+    srcs = [":testonly_host_test_srcs"],
+    goldens = [":testonly_host_goldens"],
     package = ":package",
 )
 
@@ -299,6 +331,17 @@ flutter_android_app(
 )
 
 flutter_android_app(
+    name = "testonly_android_app",
+    testonly = True,
+    core = ":app_core",
+    manifest = ":testonly_android_manifest",
+    manifest_values = {"applicationId": "com.example.consumer_testonly"},
+    plugins = None,
+    resource_files = [],
+    tags = ["manual"],
+)
+
+flutter_android_app(
     name = "apk_no_plugin_natives",
     core = ":app_core",
     manifest = "fixtures/AndroidManifest.xml",
@@ -319,6 +362,9 @@ filegroup(
         ":apk_no_plugin_graph",
         ":apk_no_plugin_natives",
         ":package_test",
+        ":testonly_android_app",
+        ":testonly_android_app_check_test",
+        ":testonly_input_test_update_goldens",
     ],
 )
 

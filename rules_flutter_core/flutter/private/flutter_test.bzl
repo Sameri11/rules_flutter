@@ -498,7 +498,15 @@ def _dedupe(labels):
         seen[label] = True
     return list(seen.keys())
 
-def _flutter_test(name, package, src, srcs, prunable_srcs, goldens, **kwargs):
+def _reject_internal_arguments(macro, name, kwargs):
+    for key, replacement in [
+        ("device", "declare a flutter_integration_test to run on a device"),
+        ("dill", "remove it; the kernel is compiled from src"),
+    ]:
+        if key in kwargs:
+            fail("{} {}: `{}` is not supported; {}.".format(macro, name, key, replacement))
+
+def _flutter_test(name, package, src, srcs, prunable_srcs, goldens, device = False, **kwargs):
     """The shared body of flutter_test and flutter_test_suite.
 
     `srcs` are kept in the runfiles; `prunable_srcs` are the kernel's inputs that it may leave
@@ -511,7 +519,9 @@ def _flutter_test(name, package, src, srcs, prunable_srcs, goldens, **kwargs):
     env = kwargs.pop("env", {})
     env_inherit = kwargs.pop("env_inherit", [])
     tags = kwargs.pop("tags", [])
-    device = kwargs.pop("device", False)
+    testonly = kwargs.get("testonly")
+    if testonly == None:
+        testonly = True
     if device:
         if goldens != None:
             fail("{}: the device flavor takes no goldens".format(name))
@@ -524,6 +534,7 @@ def _flutter_test(name, package, src, srcs, prunable_srcs, goldens, **kwargs):
         name = name + "_metadata",
         src = src,
         tags = ["manual"],
+        testonly = testonly,
     )
     all_srcs = srcs if src in srcs or src in prunable_srcs else [src] + srcs
     _flutter_test_bootstrap(
@@ -536,6 +547,7 @@ def _flutter_test(name, package, src, srcs, prunable_srcs, goldens, **kwargs):
         device = device,
         metadata = ":" + name + "_metadata",
         tags = ["manual"],
+        testonly = testonly,
     )
     dart_test_kernel(
         name = name + "_kernel",
@@ -545,6 +557,7 @@ def _flutter_test(name, package, src, srcs, prunable_srcs, goldens, **kwargs):
         entrypoint = ":" + bootstrap,
         dart_defines = dart_defines,
         tags = ["manual"],
+        testonly = testonly,
     )
     launcher = dict(
         dill = ":" + name + "_kernel",
@@ -566,10 +579,12 @@ def _flutter_test(name, package, src, srcs, prunable_srcs, goldens, **kwargs):
         **dict(launcher, **kwargs)
     )
     if goldens != None:
+        update_kwargs = dict(launcher, **{k: kwargs[k] for k in ["visibility"] if k in kwargs})
+        update_kwargs["testonly"] = testonly
         _golden_update(
             name = name + _UPDATE_SUFFIX,
             tags = ["manual"],
-            **dict(launcher, **{k: kwargs[k] for k in ["visibility", "testonly"] if k in kwargs})
+            **update_kwargs
         )
 
 def flutter_test(
@@ -631,9 +646,11 @@ def flutter_test(
       materialize_mode: `copy` (the default) or `hardlink`.
       env: environment variables for the test, as a dict.
       env_inherit: names of environment variables inherited from the shell.
-      **kwargs: forwarded to the launcher test rule. The update target takes
-        only `visibility` and `testonly`.
+      **kwargs: forwarded to the launcher test rule. `testonly` also applies to
+        the generated metadata, bootstrap, kernel and update target. The update
+        target takes only `visibility` and `testonly`.
     """
+    _reject_internal_arguments("flutter_test", name, kwargs)
     _flutter_test(
         name = name,
         package = package,
@@ -729,8 +746,10 @@ def flutter_test_suite(
       package: the flutter_package target of the package.
       srcs: the test files, relative to the package. Defaults to `test/**/*_test.dart`.
       tests: more labels for the test_suite, such as hand-written flutter_test targets.
-      **kwargs: forwarded to every flutter_test.
+      **kwargs: forwarded to every flutter_test. `testonly` also applies to each
+        generated test's metadata, bootstrap, kernel and update target.
     """
+    _reject_internal_arguments("flutter_test_suite", name, kwargs)
     if "goldens" in kwargs:
         fail("flutter_test_suite {}: goldens are found beside each test; remove the argument".format(name))
     pkg = native.package_name()

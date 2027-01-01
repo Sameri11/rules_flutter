@@ -405,7 +405,7 @@ Bazel sets TZ=UTC for the test. Override it, or any other variable, with
 | <a id="flutter_test-materialize_mode"></a>materialize_mode |  `copy` (the default) or `hardlink`.   |  `"copy"` |
 | <a id="flutter_test-env"></a>env |  environment variables for the test, as a dict.   |  `{}` |
 | <a id="flutter_test-env_inherit"></a>env_inherit |  names of environment variables inherited from the shell.   |  `[]` |
-| <a id="flutter_test-kwargs"></a>`**kwargs` |  forwarded to the launcher test rule. The update target takes only `visibility` and `testonly`.   |  not applicable |
+| <a id="flutter_test-kwargs"></a>`**kwargs` |  forwarded to the launcher test rule. `testonly` also applies to the generated metadata, bootstrap, kernel and update target. The update target takes only `visibility` and `testonly`.   |  not applicable |
 
 
 <a id="flutter_test_suite"></a>
@@ -459,7 +459,7 @@ other settings is left out of `srcs`, declared with flutter_test, and added to
 | <a id="flutter_test_suite-package"></a>package |  the flutter_package target of the package.   |  required |
 | <a id="flutter_test_suite-srcs"></a>srcs |  the test files, relative to the package. Defaults to `test/**/*_test.dart`.   |  `None` |
 | <a id="flutter_test_suite-tests"></a>tests |  more labels for the test_suite, such as hand-written flutter_test targets.   |  `[]` |
-| <a id="flutter_test_suite-kwargs"></a>`**kwargs` |  forwarded to every flutter_test.   |  not applicable |
+| <a id="flutter_test_suite-kwargs"></a>`**kwargs` |  forwarded to every flutter_test. `testonly` also applies to each generated test's metadata, bootstrap, kernel and update target.   |  not applicable |
 
 
 <a id="platform_neutral_files_rule"></a>
