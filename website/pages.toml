@@ -1,0 +1,93 @@
+# Search titles and descriptions, by page. The site name is appended to titles.
+
+["index.md"]
+title = "Flutter rules for Bazel: build Android apps"
+description = "Build Flutter Android apps with Bazel: Dart code, assets, plugins and tests. Start with the quickstart for a new app."
+
+["install.md"]
+title = "Install rules_flutter in a Bazel module"
+description = "Add the core and Android modules to MODULE.bazel, select a Flutter SDK version, and configure Maven mirrors and pinned dependencies."
+
+["developer-tools.md"]
+title = "Run flutter and dart commands through Bazel"
+description = "Use the Flutter SDK that Bazel provisions to run flutter and dart commands, launch an app on a device, and manage the SDK cache."
+
+["android-app.md"]
+title = "Set up a Flutter Android app with Bazel"
+description = "Declare flutter_core and flutter_android_app for an Android app, wire the packaging by hand, and adapt an existing app's configuration."
+
+["plugins.md"]
+title = "Use Flutter plugins in a Bazel Android build"
+description = "Add pub plugins to an Android app, generate their Bazel targets and Maven dependencies, and fix Gradle, Error Prone and Android SDK problems."
+
+["pub-dependencies.md"]
+title = "Pub workspaces, path and Git dependencies in Bazel"
+description = "Declare the sources of local path packages, build apps in a pub workspace, test a path package, and use Git dependencies."
+
+["native-assets.md"]
+title = "Dart build hooks and native assets for Android"
+description = "Package the native libraries that Dart build hooks produce into an Android APK built with Bazel, separately from the Flutter asset bundle."
+
+["android-builds.md"]
+title = "Flutter APK variants and ABIs with Bazel"
+description = "Package a debug test APK as the app, use a stock android_binary with Flutter artifacts, and choose which Android ABIs to build."
+
+["host-tests.md"]
+title = "Run Flutter unit and widget tests with Bazel"
+description = "Declare flutter_test and flutter_test_suite targets to run Dart and widget tests on the host, without a device or Android packaging."
+
+["android-integration-tests.md"]
+title = "Run Flutter integration tests on Android with Bazel"
+description = "Declare flutter_integration_test targets, attach them to an Android app, and run them on a device or emulator."
+
+["compatibility.md"]
+title = "Supported Flutter features and limitations"
+description = "Compare rules_flutter with the stock flutter tool: which build, test and run features work, and the known constraints."
+
+["api/README.md"]
+title = "API reference for the Flutter Bazel rules"
+description = "Find every public rule, macro, provider, module extension, constant and label, by task or alphabetically."
+
+["api/core_defs.md"]
+title = "flutter_core, flutter_test and flutter_run (core defs.bzl)"
+description = "Reference for the core defs.bzl: flutter_core, flutter_package, flutter_test, flutter_test_suite, flutter_integration_test and flutter_run."
+
+["api/core_composition.md"]
+title = "Hand-wired Flutter targets (core composition.bzl)"
+description = "Reference for the core composition.bzl: asset, kernel and pub workspace rules, lock checks, and the providers that hand-wired targets use."
+
+["api/core_extensions.md"]
+title = "Flutter SDK and pub module extensions (core extensions.bzl)"
+description = "Reference for the flutter and pub module extensions, which provision the Flutter SDK and pub packages in MODULE.bazel."
+
+["api/core_modes.md"]
+title = "Flutter build mode names (modes.bzl)"
+description = "Reference for the MODES constant, the platform-neutral names of the Flutter build modes."
+
+["api/core_target_toolchain.md"]
+title = "Flutter target toolchains (target_toolchain.bzl)"
+description = "Reference for flutter_target_toolchain and flutter_aot_toolchain, the rules a platform ruleset uses to provide Flutter toolchains."
+
+["api/android_defs.md"]
+title = "flutter_android_app and Android rules (defs.bzl)"
+description = "Reference for the Android defs.bzl: flutter_android_app, flutter_assets, flutter_native_contribution and the FLUTTER_ANDROID platform."
+
+["api/android_composition.md"]
+title = "Hand-wired Flutter Android targets (composition.bzl)"
+description = "Reference for the Android composition.bzl: manifests, BuildConfig, plugin registrants, native files, APK checks and embedding dependencies."
+
+["api/android_extensions.md"]
+title = "Plugin and NDK module extensions (Android extensions.bzl)"
+description = "Reference for flutter_plugins_ext and android_ndk, the module extensions for Flutter plugins and the Android NDK."
+
+["api/android_abis.md"]
+title = "Android ABI names and platforms (abis.bzl)"
+description = "Reference for ABIS, ABI_PLATFORM_ATTRS and abi_from_platform, which map Android ABI names to Bazel platforms."
+
+["api/android_native_build_env.md"]
+title = "Android SDK for native build hooks (native_build_env.bzl)"
+description = "Reference for native_build_env, the rule that gives Dart native build hooks an Android SDK."
+
+["api/labels.md"]
+title = "Public flags, tools and toolchain labels"
+description = "The public labels you can set on the command line, select on, run or depend on: flags, tools, toolchain types, modes and Android libraries."

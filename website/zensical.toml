@@ -29,6 +29,7 @@ nav = [
 ]
 
 [project.theme]
+custom_dir = "overrides"
 features = ["navigation.tabs", "navigation.sections", "navigation.top", "search.highlight", "content.code.copy", "toc.follow"]
 
 [[project.theme.palette]]
