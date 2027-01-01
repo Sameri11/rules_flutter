@@ -1,0 +1,10 @@
+.md-typeset pre:not(:has(> code)) {
+  background: var(--md-code-bg-color);
+  border-radius: .4rem;
+  padding: .8em 1em;
+  font-size: .62rem;
+  overflow-x: auto;
+}
+.md-typeset table code {
+  white-space: nowrap;
+}

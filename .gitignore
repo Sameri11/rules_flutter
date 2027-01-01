@@ -38,6 +38,8 @@ __pycache__/
 **/.dart_tool/
 
 
+/website/site/
+/website/site-src/
 # Local output of tools/ci/example_hashes.py.
 /_ci_hashes/
 

@@ -101,6 +101,7 @@ jobs:
           python3 tools/ci/standalone_assets_parity.py --selftest
           python3 tools/ci/api_contract_check.py --selftest
           python3 tools/ci/api_docs_check.py --selftest
+          python3 tools/ci/docs_site.py --selftest
           bash tools/ci/test_kernel_invariants.sh --selftest
       - name: Committed lock portability guard
         run: |
