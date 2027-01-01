@@ -137,6 +137,30 @@ filegroup(
 
 # --- defs.bzl: the platform-independent half ---------------------------------
 
+filegroup(
+    name = "testonly_host_test_src",
+    srcs = ["test/package_test.dart"],
+    testonly = True,
+)
+
+filegroup(
+    name = "testonly_host_test_srcs",
+    srcs = ["fixtures/main.dart"],
+    testonly = True,
+)
+
+filegroup(
+    name = "testonly_host_goldens",
+    srcs = ["fixtures/AndroidManifest.xml"],
+    testonly = True,
+)
+
+filegroup(
+    name = "testonly_android_manifest",
+    srcs = ["fixtures/AndroidManifest.xml"],
+    testonly = True,
+)
+
 # The single entry point for every pubspec fact.
 flutter_pubspec(
     name = "fixture_pubspec",
@@ -158,6 +182,14 @@ flutter_test(
     name = "package_test",
     src = "test/package_test.dart",
     package = ":package",
+)
+flutter_test(
+    name = "testonly_input_test",
+    package = ":package",
+    src = ":testonly_host_test_src",
+    srcs = [":testonly_host_test_srcs"],
+    goldens = [":testonly_host_goldens"],
+    testonly = True,
 )
 
 # The macro, with every named parameter supplied -- it is the public entry point
@@ -299,6 +331,17 @@ flutter_android_app(
 )
 
 flutter_android_app(
+    name = "testonly_android_app",
+    core = ":app_core",
+    manifest = ":testonly_android_manifest",
+    manifest_values = {"applicationId": "com.example.consumer_testonly"},
+    plugins = None,
+    resource_files = [],
+    tags = ["manual"],
+    testonly = True,
+)
+
+flutter_android_app(
     name = "apk_no_plugin_natives",
     core = ":app_core",
     manifest = "fixtures/AndroidManifest.xml",
@@ -314,6 +357,9 @@ filegroup(
     testonly = True,
     srcs = [
         ":apk",
+        ":testonly_android_app",
+        ":testonly_android_app_check_test",
+        ":testonly_input_test_update_goldens",
         ":apk_derived",
         ":apk_external_app",
         ":apk_no_plugin_graph",

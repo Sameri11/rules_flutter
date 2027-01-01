@@ -3,6 +3,18 @@ load("@rules_flutter_core//flutter:composition.bzl", "flutter_debug_core")
 
 package(default_visibility = ["//visibility:public"])
 
+filegroup(
+    name = "testonly_integration_src",
+    srcs = ["integration_pass_test.dart"],
+    testonly = True,
+)
+
+filegroup(
+    name = "testonly_identity_manifest",
+    srcs = ["identity_manifest.xml"],
+    testonly = True,
+)
+
 exports_files([
     "flutter_activity_manifest.xml",
     "identity_manifest.xml",

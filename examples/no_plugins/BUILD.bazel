@@ -34,7 +34,7 @@ flutter_assets(
 
 flutter_integration_test(
     name = "integration_pass",
-    src = "//integration_test:integration_pass_test.dart",
+    src = "//integration_test:testonly_integration_src",
     app = ":core",
     platforms = [FLUTTER_ANDROID],
 )
