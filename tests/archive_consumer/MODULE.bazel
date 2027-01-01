@@ -20,18 +20,18 @@ bazel_dep(name = "sameri11_rules_flutter_android", version = "0.1.0", repo_name 
 # directory inside the extracted tree.
 archive_override(
     module_name = "sameri11_rules_flutter_core",
-    sha256 = "f4b64132538065294c5afab1a3194f91c33bbad9f06464dad55ac4db70337b3d",
-    strip_prefix = "Sameri11-rules_flutter-a1c47d7/rules_flutter_core",
-    type = "tar.gz",
-    urls = ["https://api.github.com/repos/Sameri11/rules_flutter/tarball/a1c47d7e7d383b68439ac8fc89281ab538d36a9b"],
+    sha256 = "fdcbbc0b77fe043b577798a2a0c3bc2b53516b5b6dcc950a19dc4913f0fa8f2e",
+    strip_prefix = "rules_flutter-0.0.0-trial/rules_flutter_core",
+    type = "tar",
+    urls = ["https://github.com/Sameri11/rules_flutter/releases/download/v0.0.0-trial/rules_flutter-v0.0.0-trial.tar"],
 )
 
 archive_override(
     module_name = "sameri11_rules_flutter_android",
-    sha256 = "f4b64132538065294c5afab1a3194f91c33bbad9f06464dad55ac4db70337b3d",
-    strip_prefix = "Sameri11-rules_flutter-a1c47d7/rules_flutter_android",
-    type = "tar.gz",
-    urls = ["https://api.github.com/repos/Sameri11/rules_flutter/tarball/a1c47d7e7d383b68439ac8fc89281ab538d36a9b"],
+    sha256 = "fdcbbc0b77fe043b577798a2a0c3bc2b53516b5b6dcc950a19dc4913f0fa8f2e",
+    strip_prefix = "rules_flutter-0.0.0-trial/rules_flutter_android",
+    type = "tar",
+    urls = ["https://github.com/Sameri11/rules_flutter/releases/download/v0.0.0-trial/rules_flutter-v0.0.0-trial.tar"],
 )
 
 # The root owns the Android platform, SDK and Maven wiring: a stripped module
