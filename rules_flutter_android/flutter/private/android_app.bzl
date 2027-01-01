@@ -120,11 +120,11 @@ def flutter_android_app(
         manifest requests at install (`adb install -g`); special app-op
         permissions are not covered. False leaves the post-install state, so
         the app prompts, for testing permission flows.
-      **kwargs: forwarded to android_binary. `testonly` also applies to the app's
-        manifest and APK check target. `tags` and `visibility` also apply to
+      **kwargs: forwarded to android_binary. `tags` and `visibility` also apply to
         `<name>`, `<name>_check_test` and `<name>_deployable`. `testonly` applies to
-        `<name>` and `<name>_deployable`, and `target_compatible_with` to
-        `<name>_deployable`. The signing and alignment attributes `debug_key`,
+        `<name>`, `<name>_manifest`, `<name>_check_test` and `<name>_deployable`,
+        and `target_compatible_with` to `<name>_deployable`. The signing and alignment
+        attributes `debug_key`,
         `debug_signing_keys`, `debug_signing_lineage_file`, `key_rotation_min_sdk` and
         `zipalign_alignment` apply to the final APK `<name>`. `nocompress_extensions`
         defaults to `.so` plus, in debug builds, FLUTTER_DEBUG_UNCOMPRESSED_ASSETS.

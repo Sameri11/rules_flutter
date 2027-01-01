@@ -139,26 +139,26 @@ filegroup(
 
 filegroup(
     name = "testonly_host_test_src",
-    srcs = ["test/package_test.dart"],
     testonly = True,
+    srcs = ["test/package_test.dart"],
 )
 
 filegroup(
     name = "testonly_host_test_srcs",
-    srcs = ["fixtures/main.dart"],
     testonly = True,
+    srcs = ["fixtures/main.dart"],
 )
 
 filegroup(
     name = "testonly_host_goldens",
-    srcs = ["fixtures/AndroidManifest.xml"],
     testonly = True,
+    srcs = ["fixtures/AndroidManifest.xml"],
 )
 
 filegroup(
     name = "testonly_android_manifest",
-    srcs = ["fixtures/AndroidManifest.xml"],
     testonly = True,
+    srcs = ["fixtures/AndroidManifest.xml"],
 )
 
 # The single entry point for every pubspec fact.
@@ -183,13 +183,13 @@ flutter_test(
     src = "test/package_test.dart",
     package = ":package",
 )
+
 flutter_test(
     name = "testonly_input_test",
-    package = ":package",
     src = ":testonly_host_test_src",
     srcs = [":testonly_host_test_srcs"],
     goldens = [":testonly_host_goldens"],
-    testonly = True,
+    package = ":package",
 )
 
 # The macro, with every named parameter supplied -- it is the public entry point
@@ -332,13 +332,13 @@ flutter_android_app(
 
 flutter_android_app(
     name = "testonly_android_app",
+    testonly = True,
     core = ":app_core",
     manifest = ":testonly_android_manifest",
     manifest_values = {"applicationId": "com.example.consumer_testonly"},
     plugins = None,
     resource_files = [],
     tags = ["manual"],
-    testonly = True,
 )
 
 flutter_android_app(
@@ -357,14 +357,14 @@ filegroup(
     testonly = True,
     srcs = [
         ":apk",
-        ":testonly_android_app",
-        ":testonly_android_app_check_test",
-        ":testonly_input_test_update_goldens",
         ":apk_derived",
         ":apk_external_app",
         ":apk_no_plugin_graph",
         ":apk_no_plugin_natives",
         ":package_test",
+        ":testonly_android_app",
+        ":testonly_android_app_check_test",
+        ":testonly_input_test_update_goldens",
     ],
 )
 

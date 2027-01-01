@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the public call forms of the Android app, assets and run macros with strict consumer queries.
+"""Check the public call forms of the Android app, assets, run and test macros with strict consumer queries.
 
 Run from tests/consumer. Each case writes one disposable package, queries it
 with the lock mode from BAZEL_LOCKFILE_MODE and removes the package, also after

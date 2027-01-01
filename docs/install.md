@@ -1,8 +1,8 @@
 # Installing rules_flutter
 
 Consumers use the `rules_flutter_core` and `rules_flutter_android` Bazel modules.
-Until they are published, install both from the same immutable repository
-archive. The checked [`tests/archive_consumer`](../tests/archive_consumer/)
+Install both from the same immutable repository archive. The checked
+[`tests/archive_consumer`](../tests/archive_consumer/)
 example provides the complete module configuration, archive URLs, digests,
 strip prefixes, and a tested application layout.
 
