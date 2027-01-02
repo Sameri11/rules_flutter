@@ -30,6 +30,32 @@ Bzlmod, merge Android manifest permissions, select JDK 17, forward
 those flags as needed; its complete file is linked at
 [`tests/archive_consumer/.bazelrc`](../tests/archive_consumer/.bazelrc).
 
+## Versions and upgrades
+
+The starter's [`MODULE.bazel`](../tests/archive_consumer/MODULE.bazel) pins the
+version we recommend. Releases are published on
+[GitHub](https://github.com/Sameri11/rules_flutter/releases), not in the Bazel
+Central Registry. This documentation follows `main`, so it can describe changes
+that are not released yet; the [changelog](../CHANGELOG.md) lists them under
+`Unreleased`.
+
+Before 1.0, versions are `0.MINOR.PATCH`:
+
+- A new MINOR version may break documented behavior: public names, arguments,
+  defaults and outputs, or support for a Flutter, Bazel, host or Android
+  toolchain version. The changelog says how to migrate.
+- A new PATCH version has only fixes and compatible additions.
+- Features documented as experimental can change in any release. The changelog
+  says so.
+
+To install or upgrade to a release:
+
+1. Read its changelog section.
+2. Copy the version, URL, `sha256`, `type` and `strip_prefix` values from the
+   release notes into both `bazel_dep` and both `archive_override` entries. Both
+   modules must come from the same release.
+3. Build and test your app, then commit the updated `MODULE.bazel.lock`.
+
 On Linux, building CMake Android plugin halves requires a C compiler available
 on `PATH` as `gcc`, or selected through `CC`; `rules_foreign_cc` builds
 `pkgconf` from source.

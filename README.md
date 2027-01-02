@@ -68,3 +68,4 @@ bazel run -c fastbuild --@rules_flutter_core//flutter:mode=debug //:run_android 
 - [Run Dart and Flutter host tests](docs/host-tests.md)
 - [Run Android integration tests](docs/android-integration-tests.md)
 - [Check supported versions and limitations](docs/compatibility.md)
+- [See what changed in each version](CHANGELOG.md)
