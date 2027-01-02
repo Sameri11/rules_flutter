@@ -46,11 +46,13 @@ def check_pin(text):
     if set(found) != set(MODULES):
         raise ValueError("expected exactly the two archive overrides")
 
-    def check_dep(module, version):
+    def dependency_version(module, expected=None):
         repo_name = "rules_flutter_core" if module.endswith("core") else "rules_flutter_android"
-        pattern = r'^bazel_dep\(name = "' + re.escape(module) + r'", version = "' + re.escape(version) + r'", repo_name = "' + repo_name + r'"\)$'
-        if len(re.findall(pattern, text, re.M)) != 1:
+        pattern = r'^bazel_dep\(name = "' + re.escape(module) + r'", version = "([^"]+)", repo_name = "' + repo_name + r'"\)$'
+        matches = re.findall(pattern, text, re.M)
+        if len(matches) != 1 or expected is not None and matches[0] != expected:
             raise ValueError("bazel_dep version or repo_name mismatch for " + module)
+        return matches[0]
 
     values = {}
     for module, body in found.items():
@@ -67,18 +69,22 @@ def check_pin(text):
     pair = list(values.values())
     if pair[0] == ("https://api.github.com/repos/Sameri11/rules_flutter/tarball/" + SHA, OLD_HASH, OLD_PREFIX + "/rules_flutter_core", "tar.gz") and pair[1] == (pair[0][0], OLD_HASH, OLD_PREFIX + "/rules_flutter_android", "tar.gz"):
         for module in MODULES:
-            check_dep(module, "0.1.0")
+            dependency_version(module, "0.1.0")
         return "commit"
     core, android = pair
     for module, item in zip(MODULES, pair):
         url, digest, prefix, kind = item
-        match = re.fullmatch(r"https://github\.com/Sameri11/rules_flutter/releases/download/(v\d+\.\d+\.\d+)/rules_flutter-\1\.tar", url)
+        version = dependency_version(module)
+        if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
+            raise ValueError("invalid release version for " + module)
+        release_version = "v" + version
+        expected_url = "https://github.com/Sameri11/rules_flutter/releases/download/{0}/rules_flutter-{0}.tar".format(release_version)
+        if url != expected_url:
+            raise ValueError("invalid release URL for " + module)
         directory = "rules_flutter_core" if module.endswith("core") else "rules_flutter_android"
-        expected_prefix = "rules_flutter-" + match.group(1)[1:] + "/" + directory if match else ""
-        if not match or not re.fullmatch(r"[0-9a-f]{64}", digest) or kind != "tar" or prefix != expected_prefix:
+        expected_prefix = "rules_flutter-" + version + "/" + directory
+        if not re.fullmatch(r"[0-9a-f]{64}", digest) or kind != "tar" or prefix != expected_prefix:
             raise ValueError("invalid release override for " + module)
-        version = match.group(1)[1:]
-        check_dep(module, version)
     if core[0] != android[0] or core[1] != android[1] or core[2].split("/")[0] != android[2].split("/")[0]:
         raise ValueError("release override values disagree")
     return "release"
@@ -175,6 +181,17 @@ def selftest():
         pass
     else:
         raise AssertionError("accepted one override")
+    changed_bootstrap_dep = fixture.replace(
+        'bazel_dep(name = "sameri11_rules_flutter_core", version = "0.1.0"',
+        'bazel_dep(name = "sameri11_rules_flutter_core", version = "0.2.0"',
+        1,
+    )
+    try:
+        check_pin(changed_bootstrap_dep)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted a changed bootstrap dependency version")
 
     version, digest = "v1.2.3", "a" * 64
     prefix = "rules_flutter-1.2.3"
@@ -184,6 +201,9 @@ def selftest():
         release.replace(version, "v1.2.4", 1),
         release.replace(digest, "b" * 64, 1),
         release.replace(prefix, "wrong-prefix", 1),
+        release.replace(prefix, "rules_flutter-v1.2.3"),
+        release.replace(digest, "A" * 64),
+        release.replace("/releases/download/", "/archive/"),
         release.replace('type = "tar"', 'type = "tar.gz"', 1),
         release.replace('version = "1.2.3"', 'version = "1.2.4"', 1),
         release.replace("archive_override(", "archive_removed(", 1),
@@ -197,6 +217,7 @@ def selftest():
 
     check_changelog("## Unreleased\nNotes\n\n## v1.2.3\nRelease notes\n")
     for broken in (
+        "## Unreleased\nNotes\n\n## 1.2.3\nRelease\n",
         "## v1.2.3\nNotes\n",
         "## Unreleased\n\n## v1.2.3\nNotes\n",
         "## Unreleased\nNotes\n\n## v1.2.3\n\n",

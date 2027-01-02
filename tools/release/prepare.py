@@ -126,10 +126,7 @@ def prepare(version, sha, output):
     print(digest)
 
 
-
 def selftest():
-    files = [("x", 0o644, b"payload")]
-    first = archive(files, "rules_flutter-1.2.3")
     for version in ("v1.2", "v01.2.3", "1.2.3"):
         try:
             valid(version, "a" * 40)
@@ -200,8 +197,6 @@ def main():
             selftest()
         elif args.command == "prepare":
             prepare(args.version, args.sha, args.output)
-        else:
-            parser.error("unknown command")
     except (ValueError, subprocess.CalledProcessError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
