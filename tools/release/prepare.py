@@ -190,7 +190,6 @@ def main():
     build.add_argument("version")
     build.add_argument("sha")
     build.add_argument("output", type=Path)
-
     args = parser.parse_args()
     try:
         if args.command == "selftest":

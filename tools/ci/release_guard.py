@@ -206,6 +206,7 @@ def selftest():
         release.replace("/releases/download/", "/archive/"),
         release.replace('type = "tar"', 'type = "tar.gz"', 1),
         release.replace('version = "1.2.3"', 'version = "1.2.4"', 1),
+        release.replace('version = "1.2.3"', 'version = "01.2.3"').replace("v1.2.3", "v01.2.3").replace("rules_flutter-1.2.3", "rules_flutter-01.2.3"),
         release.replace("archive_override(", "archive_removed(", 1),
     ):
         try:
