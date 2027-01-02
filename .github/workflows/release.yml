@@ -1,0 +1,211 @@
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (vX.Y.Z)
+        required: true
+        type: string
+      sha:
+        description: Full commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.1
+  FLUTTER_SHA256_LINUX_X64: 4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
+  FLUTTER_SHA256_DARWIN_ARM64: 872883d49965e0cc1d8e477d2d87f2f45930d13f94b34889e53783586f04c715
+  BAZELISK_VERSION: v1.29.0
+
+jobs:
+  preconditions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+      - name: Validate candidate and remote state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch origin main
+          git merge-base --is-ancestor "$SHA" origin/main
+          python3 tools/release/prepare.py prepare "$VERSION" "$SHA" "$RUNNER_TEMP/precheck"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" >/dev/null 2>"$RUNNER_TEMP/tag-query.err"; then
+            echo "tag already exists: $VERSION" >&2
+            exit 1
+          elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/tag-query.err"; then
+            cat "$RUNNER_TEMP/tag-query.err" >&2
+            exit 1
+          fi
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          if jq -e --arg tag "$VERSION" '.[] | select(.tag_name == $tag and .draft == false)' <<<"$releases" >/dev/null; then
+            echo "published release already exists: $VERSION" >&2
+            exit 1
+          fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$SHA&event=push&per_page=100")
+          jq -e --arg sha "$SHA" '.workflow_runs | any(.head_sha == $sha and .event == "push" and .status == "completed" and .conclusion == "success")' <<<"$runs"
+
+  build:
+    needs: preconditions
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+      - name: Prepare archive and quickstart
+        run: python3 tools/release/prepare.py prepare '${{ inputs.version }}' '${{ inputs.sha }}' prepared
+      - name: Compare archive digest
+        run: shasum -a 256 prepared/rules_flutter-${{ inputs.version }}.tar
+      - name: Upload prepared candidate
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: prepared-${{ matrix.os }}
+          path: prepared/
+
+  digest:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v6.0.0
+        with:
+          name: prepared-ubuntu-latest
+          path: linux
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v6.0.0
+        with:
+          name: prepared-macos-15
+          path: macos
+      - name: Require identical archive bytes
+        run: cmp linux/rules_flutter-${{ inputs.version }}.tar macos/rules_flutter-${{ inputs.version }}.tar
+  quickstart:
+    needs: [preconditions, digest]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v6.0.0
+        with:
+          name: prepared-ubuntu-latest
+          path: prepared
+      - name: Install Bazelisk
+        env:
+          BAZELISK_VERSION: v1.29.0
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            asset=bazelisk-linux-amd64
+            expected=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
+            sums=sha256sum
+          else
+            asset=bazelisk-darwin-arm64
+            expected=cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409
+            sums=shasum
+          fi
+          curl -fsSL -o "$RUNNER_TEMP/bazel" "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/$asset"
+          echo "$expected  $RUNNER_TEMP/bazel" | $sums -a 256 -c -
+          chmod +x "$RUNNER_TEMP/bazel"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/stock-flutter
+        if: runner.os == 'Linux'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
+      - name: Prepare checked consumer and strict lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -a tests/archive_consumer "$RUNNER_TEMP/consumer"
+          cp -a prepared/quickstart/. "$RUNNER_TEMP/consumer/"
+          export ARCHIVE_DISTDIR="$GITHUB_WORKSPACE/prepared"
+          export BAZEL_LOCKFILE_MODE=update
+          bash tools/ci/archive_consumer_check.sh checked "$RUNNER_TEMP/consumer"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash tools/ci/archive_consumer_check.sh fresh prepared/quickstart
+          fi
+      - name: Upload refreshed Linux lock
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: refreshed-lock-linux
+          path: ${{ runner.temp }}/consumer/MODULE.bazel.lock
+      - name: Upload refreshed macOS lock
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: refreshed-lock-macos
+          path: ${{ runner.temp }}/consumer/MODULE.bazel.lock
+
+  lock-equality:
+    needs: quickstart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v6.0.0
+        with:
+          name: refreshed-lock-linux
+          path: linux
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v6.0.0
+        with:
+          name: refreshed-lock-macos
+          path: macos
+      - name: Compare refreshed locks
+        run: cmp linux/MODULE.bazel.lock macos/MODULE.bazel.lock
+
+  draft:
+    needs: [preconditions, digest, lock-equality]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v6.0.0
+        with:
+          name: prepared-ubuntu-latest
+          path: prepared
+      - name: Recheck tag and create draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${{ inputs.version }}" >/dev/null 2>"$RUNNER_TEMP/tag-query.err"; then
+            echo 'tag appeared before draft creation' >&2
+            exit 1
+          elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/tag-query.err"; then
+            cat "$RUNNER_TEMP/tag-query.err" >&2
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/releases.json"
+          python3 tools/ci/release_guard.py --release-list "$RUNNER_TEMP/releases.json" '${{ inputs.version }}'
+          gh release create '${{ inputs.version }}' prepared/rules_flutter-${{ inputs.version }}.tar \
+            --target '${{ inputs.sha }}' --draft --title '${{ inputs.version }}' --notes-file prepared/release-notes.md
+      - name: Download and compare draft asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/${{ inputs.version }}" --jq .id)
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .is_draft)
+          [[ "$draft" == true ]]
+          mkdir -p "$RUNNER_TEMP/release-download"
+          gh release download '${{ inputs.version }}' --repo "$GITHUB_REPOSITORY" --pattern 'rules_flutter-${{ inputs.version }}.tar' --dir "$RUNNER_TEMP/release-download"
+          cmp "prepared/rules_flutter-${{ inputs.version }}.tar" "$RUNNER_TEMP/release-download/rules_flutter-${{ inputs.version }}.tar"

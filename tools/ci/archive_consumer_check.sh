@@ -2,8 +2,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-fixture="$root/tests/archive_consumer"
 mode="${1:?usage: archive_consumer_check.sh checked|fresh}"
+fixture="${2:-$root/tests/archive_consumer}"
 work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/archive-consumer.XXXXXX")"
 cleanup() { rm -rf "$work"; }
 trap cleanup EXIT
@@ -34,7 +34,11 @@ if [[ "$mode" == checked && ! -e MODULE.bazel.lock ]]; then
   exit 1
 fi
 shasum -a 256 pubspec.lock MODULE.bazel
-bazel() { command bazel --nohome_rc "$@"; }
+bazel() {
+  local distdir=()
+  [[ -z "${ARCHIVE_DISTDIR:-}" ]] || distdir+=(--distdir="$ARCHIVE_DISTDIR")
+  command bazel --nohome_rc "${distdir[@]}" "$@"
+}
 reject() {
   local log="$work/$1.log" expected="$2" rc=0
   shift 2
