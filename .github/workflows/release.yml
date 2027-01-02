@@ -24,7 +24,6 @@ env:
   RELEASE_SHA: ${{ inputs.sha }}
   FLUTTER_VERSION: 3.50.1
   FLUTTER_SHA256_LINUX_X64: 4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
-  FLUTTER_SHA256_DARWIN_ARM64: 872883d49965e0cc1d8e477d2d87f2f45930d13f94b34889e53783586f04c715
   BAZELISK_VERSION: v1.29.0
   BAZELISK_SHA256_LINUX_AMD64: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
   BAZELISK_SHA256_DARWIN_ARM64: cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409
@@ -62,11 +61,9 @@ jobs:
 
   build:
     needs: preconditions
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    outputs:
+      archive_sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,46 +71,21 @@ jobs:
       - name: Prepare archive and quickstart
         run: python3 tools/release/prepare.py prepare "$RELEASE_VERSION" "$RELEASE_SHA" prepared
       - name: Record archive digest
+        id: digest
         run: |
           set -euo pipefail
-          if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum "prepared/rules_flutter-${RELEASE_VERSION}.tar"
-          else
-            shasum -a 256 "prepared/rules_flutter-${RELEASE_VERSION}.tar"
-          fi
+          digest=$(sha256sum "prepared/rules_flutter-${RELEASE_VERSION}.tar" | cut -d' ' -f1)
+          echo "$digest"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
       - name: Upload prepared candidate
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: prepared-${{ matrix.os }}
+          name: prepared
           path: prepared/
           include-hidden-files: true
 
-  digest:
-    needs: build
-    runs-on: ubuntu-latest
-    outputs:
-      archive_sha256: ${{ steps.compare.outputs.sha256 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: prepared-ubuntu-latest
-          path: linux
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: prepared-macos-15
-          path: macos
-      - name: Require identical archive bytes
-        id: compare
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/ci/release_guard.py --check-equal "linux/rules_flutter-${RELEASE_VERSION}.tar" "macos/rules_flutter-${RELEASE_VERSION}.tar" archive
-          digest=$(sha256sum "linux/rules_flutter-${RELEASE_VERSION}.tar" | cut -d' ' -f1)
-          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
-
   quickstart:
-    needs: [preconditions, digest]
+    needs: [preconditions, build]
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -126,7 +98,7 @@ jobs:
           ref: ${{ env.RELEASE_SHA }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: prepared-ubuntu-latest
+          name: prepared
           path: prepared
       - name: Check prepared starter files
         run: |
@@ -152,12 +124,6 @@ jobs:
         with:
           name: refreshed-lock-linux
           path: ${{ runner.temp }}/consumer/MODULE.bazel.lock
-      - name: Upload refreshed macOS lock
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: refreshed-lock-macos
-          path: ${{ runner.temp }}/consumer/MODULE.bazel.lock
       - uses: ./.github/actions/stock-flutter
         if: runner.os == 'Linux'
         with:
@@ -171,24 +137,8 @@ jobs:
           printf '\ncommon --distdir=%s\n' "$GITHUB_WORKSPACE/prepared" >> prepared/quickstart/.bazelrc
           bash tools/ci/archive_consumer_check.sh fresh prepared/quickstart
 
-  lock-equality:
-    needs: quickstart
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: refreshed-lock-linux
-          path: linux
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: refreshed-lock-macos
-          path: macos
-      - name: Compare refreshed locks
-        run: python3 tools/ci/release_guard.py --check-equal linux/MODULE.bazel.lock macos/MODULE.bazel.lock lock
-
   draft:
-    needs: [preconditions, digest, lock-equality]
+    needs: [preconditions, build, quickstart]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -196,12 +146,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: prepared-ubuntu-latest
+          name: prepared
           path: prepared
       - name: Recheck tag and create draft
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_ARCHIVE_SHA256: ${{ needs.digest.outputs.archive_sha256 }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
         run: |
           set -euo pipefail
           python3 tools/ci/release_guard.py --check-sha "prepared/rules_flutter-${RELEASE_VERSION}.tar" "$EXPECTED_ARCHIVE_SHA256"

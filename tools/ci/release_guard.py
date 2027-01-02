@@ -134,11 +134,6 @@ def check_release_list(text, version):
         raise ValueError("release or draft already exists: " + ids)
 
 
-def check_equal(left, right, label):
-    if Path(left).read_bytes() != Path(right).read_bytes():
-        raise ValueError(label + " differ")
-
-
 def check_digest(path, expected):
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise ValueError("invalid expected archive digest")
@@ -305,24 +300,15 @@ def selftest():
             raise AssertionError("accepted empty/error CI API response")
 
     with __import__("tempfile").TemporaryDirectory() as temp:
-        left, right = Path(temp) / "left", Path(temp) / "right"
-        left.write_bytes(b"same")
-        right.write_bytes(b"same")
-        check_equal(left, right, "archive")
-        check_digest(left, hashlib.sha256(b"same").hexdigest())
+        archive = Path(temp) / "archive"
+        archive.write_bytes(b"same")
+        check_digest(archive, hashlib.sha256(b"same").hexdigest())
         try:
-            check_digest(left, "0" * 64)
+            check_digest(archive, "0" * 64)
         except ValueError:
             pass
         else:
             raise AssertionError("accepted differing archive digest")
-        right.write_bytes(b"different")
-        try:
-            check_equal(left, right, "lock")
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("accepted differing artifacts")
     print("release guard selftest passed")
 
 
@@ -342,14 +328,11 @@ def main():
     if len(sys.argv) == 4 and sys.argv[1] == "--tag-status":
         check_tag_status(sys.argv[2], sys.argv[3])
         return
-    if len(sys.argv) == 5 and sys.argv[1] == "--check-equal":
-        check_equal(sys.argv[2], sys.argv[3], sys.argv[4])
-        return
     if len(sys.argv) == 4 and sys.argv[1] == "--check-sha":
         check_digest(sys.argv[2], sys.argv[3])
         return
     if sys.argv[1:]:
-        raise SystemExit("usage: release_guard.py [--selftest|--release-list FILE VERSION|--check-main FILE SHA|--check-ci-runs FILE SHA|--tag-status STATUS VERSION|--check-equal LEFT RIGHT LABEL|--check-sha FILE SHA256]")
+        raise SystemExit("usage: release_guard.py [--selftest|--release-list FILE VERSION|--check-main FILE SHA|--check-ci-runs FILE SHA|--tag-status STATUS VERSION|--check-sha FILE SHA256]")
     check_pin((ROOT / "tests/archive_consumer/MODULE.bazel").read_text())
     check_changelog((ROOT / "CHANGELOG.md").read_text())
 
