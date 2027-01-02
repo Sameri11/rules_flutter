@@ -113,14 +113,13 @@ def selftest():
             pass
         else:
             raise AssertionError("accepted release mismatch " + old)
-    check_release_list('[{"id": 7, "tag_name": "v1.2.3", "draft": true}]', "v1.2.3")
-    for response in ("not json", '{"message":"API failure"}'):
+    for response in ('[{"id": 7, "tag_name": "v1.2.3", "draft": true}]', "not json", '{"message":"API failure"}'):
         try:
             check_release_list(response, "v1.2.3")
         except ValueError:
             pass
         else:
-            raise AssertionError("accepted release API error")
+            raise AssertionError("accepted an existing draft or API error")
     change = "## Unreleased\nNotes\n\n## v1.2.3\nRelease notes\n"
     check_changelog(change)
     for broken in ("## v1.2.3\nNotes\n", "## Unreleased\n\n## v1.2.3\nNotes\n", "## Unreleased\nNotes\n\n## v1.2.3\n\n"):
