@@ -8,6 +8,10 @@ has yet.
 
 Nothing yet.
 
+## v0.0.0
+
+Rehearsal-only section to verify archive preparation and the draft round trip.
+
 ## v0.1.0
 
 Development preview, and the first versioned release. This is a
