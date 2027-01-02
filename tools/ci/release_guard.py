@@ -110,6 +110,7 @@ def selftest():
         ("v0.2.0", "v0.3.0"),
         ("rules_flutter-v0.2.0", "wrong-prefix"),
         ('type = "tar"', 'type = "tar.gz"'),
+        ('version = "0.2.0"', 'version = "0.3.0"'),
     ):
         try:
             check_pin(release.replace(old, bad, 1))

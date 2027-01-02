@@ -133,16 +133,18 @@ def selftest():
             assert archive(files, "rules_flutter-v1.2.3") == first
         finally:
             __import__("os").umask(old)
-    try:
-        valid("v1.2", "a" * 40)
-        raise AssertionError("accepted invalid version")
-    except ValueError:
-        pass
-    try:
-        valid("v1.2.3", "a" * 39)
-        raise AssertionError("accepted invalid sha")
-    except ValueError:
-        pass
+    for version in ("v1.2", "v01.2.3", "1.2.3"):
+        try:
+            valid(version, "a" * 40)
+            raise AssertionError("accepted invalid version " + version)
+        except ValueError:
+            pass
+    for sha in ("a" * 39, "A" * 40, "g" * 40):
+        try:
+            valid("v1.2.3", sha)
+            raise AssertionError("accepted invalid sha")
+        except ValueError:
+            pass
     with tempfile.TemporaryDirectory() as temp:
         subprocess.run(["git", "init", "-q", temp], check=True)
         git("config", "user.name", "Selftest", cwd=temp)
@@ -162,6 +164,13 @@ def selftest():
         two = archive(tree_files(second, ("LICENSE",) + MODULES, cwd=temp), "rules_flutter-v1.2.3")
         assert one == two
     assert changelog_section("## Unreleased\nbody\n\n## v1.2.3\nnotes\n", "v1.2.3") == "## v1.2.3\nnotes"
+    for changelog in ("## Unreleased\nbody\n", "## Unreleased\nbody\n\n## v1.2.3\n\n"):
+        try:
+            changelog_section(changelog, "v1.2.3")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("accepted missing or empty release section")
     print("release preparation selftest passed")
 
 
