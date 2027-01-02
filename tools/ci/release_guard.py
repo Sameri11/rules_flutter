@@ -69,8 +69,12 @@ def check_changelog(text):
     heads = [i for i, line in enumerate(lines) if line.startswith("## ")]
     if not heads or lines[heads[0]] != "## Unreleased":
         raise ValueError("## Unreleased must be first")
+    seen = set()
     for n, start in enumerate(heads):
         title = lines[start]
+        if title in seen:
+            raise ValueError("duplicate changelog heading " + title)
+        seen.add(title)
         if title != "## Unreleased" and not re.fullmatch(r"## v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", title):
             raise ValueError("invalid changelog heading " + title)
         end = heads[n + 1] if n + 1 < len(heads) else len(lines)
@@ -122,7 +126,7 @@ def selftest():
             raise AssertionError("accepted an existing draft or API error")
     change = "## Unreleased\nNotes\n\n## v1.2.3\nRelease notes\n"
     check_changelog(change)
-    for broken in ("## v1.2.3\nNotes\n", "## Unreleased\n\n## v1.2.3\nNotes\n", "## Unreleased\nNotes\n\n## v1.2.3\n\n"):
+    for broken in ("## v1.2.3\nNotes\n", "## Unreleased\n\n## v1.2.3\nNotes\n", "## Unreleased\nNotes\n\n## v1.2.3\n\n", "## Unreleased\nNotes\n\n## v1.2.3\nRelease\n\n## v1.2.3\nDuplicate\n"):
         try:
             check_changelog(broken)
         except ValueError:
