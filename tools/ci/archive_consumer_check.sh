@@ -24,6 +24,13 @@ else
   exit 2
 fi
 
+for path in .bazelversion .bazelrc MODULE.bazel BUILD.bazel android/app/BUILD.bazel test/widget_test.dart; do
+  if [[ ! -f "$app/$path" ]]; then
+    echo "$mode app is missing $path" >&2
+    exit 1
+  fi
+done
+
 cd "$app"
 if [[ "$mode" == fresh && -e MODULE.bazel.lock ]]; then
   echo "fresh app unexpectedly has a MODULE.bazel.lock" >&2

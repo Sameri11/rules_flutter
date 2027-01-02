@@ -10,7 +10,7 @@ module(
 # toolchain.
 bazel_dep(name = "apple_support", version = "1.24.5")
 
-# Both ruleset modules come from the same immutable commit archive. The two
+# Both ruleset modules come from the same immutable archive. The two
 # overrides below are the module's only source of rules; a local checkout is
 # substituted with --override_module on the command line, never in this file.
 bazel_dep(name = "sameri11_rules_flutter_core", version = "0.1.0", repo_name = "rules_flutter_core")

@@ -87,7 +87,7 @@ def rewrite_module(text, version, digest, prefix):
 
 def prepare(version, sha, output):
     valid(version, sha)
-    prefix = "rules_flutter-" + version
+    prefix = "rules_flutter-" + version[1:]
     files = tree_files(sha, ("LICENSE",) + MODULES)
     if {p.split("/")[0] for p, _, _ in files} != {"LICENSE", *MODULES}:
         raise ValueError("commit is missing release paths")
@@ -112,27 +112,24 @@ def prepare(version, sha, output):
     if len(changelog) != 1:
         raise ValueError("commit lacks CHANGELOG.md")
     section = changelog_section(changelog[0][2].decode(), version)
-    deps = "\n".join('bazel_dep(name = "sameri11_rules_flutter_{0}", version = "{1}")'.format(m, version[1:]) for m in ("core", "android"))
-    snippet = deps + "\n\n" + "\n\n".join(
-        ('```starlark\narchive_override(\n    module_name = "sameri11_rules_flutter_{0}",\n    urls = ["https://github.com/Sameri11/rules_flutter/releases/download/{1}/{2}"],\n    sha256 = "{3}",\n    type = "tar",\n    strip_prefix = "{4}/rules_flutter_{0}",\n)\n```'.format(m, version, name, digest, prefix)) for m in ("core", "android"))
+    module_lines = (output / "quickstart/MODULE.bazel").read_text().splitlines()
+    relevant = []
+    for module in OVERRIDES:
+        dep = next((line for line in module_lines if line.startswith('bazel_dep(name = "' + module + '"')), None)
+        start = next((i for i in range(len(module_lines) - 1) if module_lines[i] == "archive_override(" and module_lines[i + 1].strip() == 'module_name = "' + module + '",'), None)
+        if dep is None or start is None:
+            raise ValueError("rewritten module lacks install entries for " + module)
+        end = module_lines.index(")", start) + 1
+        relevant.extend((dep, "\n".join(module_lines[start:end])))
+    snippet = "### Install\n\n```starlark\n" + "\n\n".join(relevant) + "\n```"
     (output / "release-notes.md").write_text(section + "\n\n" + snippet + "\n\nThe README at this tag still shows the previous version.\n")
     print(digest)
 
 
-def verify(path, expected):
-    if not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(Path(path).read_bytes()).hexdigest() != expected:
-        raise ValueError("sha256 mismatch or malformed expected digest")
-
 
 def selftest():
     files = [("x", 0o644, b"payload")]
-    first = archive(files, "rules_flutter-v1.2.3")
-    for mask in (0o022, 0o077):
-        old = __import__("os").umask(mask)
-        try:
-            assert archive(files, "rules_flutter-v1.2.3") == first
-        finally:
-            __import__("os").umask(old)
+    first = archive(files, "rules_flutter-1.2.3")
     for version in ("v1.2", "v01.2.3", "1.2.3"):
         try:
             valid(version, "a" * 40)
@@ -154,14 +151,28 @@ def selftest():
         for module in MODULES:
             (root / module).mkdir()
             (root / module / "MODULE.bazel").write_bytes(module.encode())
-        git("add", ".", cwd=temp)
-        git("commit", "-qm", "first", cwd=temp)
+        old_umask = os.umask(0o022)
+        try:
+            git("add", ".", cwd=temp)
+            subprocess.run(["git", "-C", temp, "commit", "-qm", "first"], check=True, env=dict(os.environ, GIT_AUTHOR_DATE="@1000000000 +0000", GIT_COMMITTER_DATE="@1000000000 +0000"))
+        finally:
+            os.umask(old_umask)
         first = git("rev-parse", "HEAD", cwd=temp).decode().strip()
         os.utime(root / "LICENSE", (1, 1))
-        git("commit", "--allow-empty", "-qm", "same tree", cwd=temp)
-        second = git("rev-parse", "HEAD", cwd=temp).decode().strip()
-        one = archive(tree_files(first, ("LICENSE",) + MODULES, cwd=temp), "rules_flutter-v1.2.3")
-        two = archive(tree_files(second, ("LICENSE",) + MODULES, cwd=temp), "rules_flutter-v1.2.3")
+        old_umask = os.umask(0o022)
+        try:
+            one = archive(tree_files(first, ("LICENSE",) + MODULES, cwd=temp), "rules_flutter-1.2.3")
+        finally:
+            os.umask(old_umask)
+        old_umask = os.umask(0o077)
+        try:
+            subprocess.run(["git", "-C", temp, "commit", "--allow-empty", "-qm", "same tree"], check=True, env=dict(os.environ, GIT_AUTHOR_DATE="@2000000000 +0000", GIT_COMMITTER_DATE="@2000000000 +0000"))
+            second = git("rev-parse", "HEAD", cwd=temp).decode().strip()
+            two = archive(tree_files(second, ("LICENSE",) + MODULES, cwd=temp), "rules_flutter-1.2.3")
+        finally:
+            os.umask(old_umask)
+        assert first != second
+        assert git("rev-parse", first + "^{tree}", cwd=temp) == git("rev-parse", second + "^{tree}", cwd=temp)
         assert one == two
     assert changelog_section("## Unreleased\nbody\n\n## v1.2.3\nnotes\n", "v1.2.3") == "## v1.2.3\nnotes"
     for changelog in ("## Unreleased\nbody\n", "## Unreleased\nbody\n\n## v1.2.3\n\n"):
@@ -182,9 +193,7 @@ def main():
     build.add_argument("version")
     build.add_argument("sha")
     build.add_argument("output", type=Path)
-    check = sub.add_parser("verify")
-    check.add_argument("file", type=Path)
-    check.add_argument("sha256")
+
     args = parser.parse_args()
     try:
         if args.command == "selftest":
@@ -192,7 +201,7 @@ def main():
         elif args.command == "prepare":
             prepare(args.version, args.sha, args.output)
         else:
-            verify(args.file, args.sha256)
+            parser.error("unknown command")
     except (ValueError, subprocess.CalledProcessError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
