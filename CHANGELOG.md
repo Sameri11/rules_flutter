@@ -4,6 +4,10 @@
 
 Nothing yet.
 
+## v0.0.0
+
+Rehearsal-only section.
+
 ## v0.1.0
 
 Development preview, and the first versioned release. This is a

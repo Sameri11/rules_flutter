@@ -1,6 +1,8 @@
 name: Release candidate
 
 on:
+  push:
+    branches: [prototype/release-rehearsal-5]
   workflow_dispatch:
     inputs:
       version:
@@ -16,12 +18,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.version }}
+  group: release-${{ inputs.version || 'rehearsal-v0.0.0' }}
   cancel-in-progress: false
 
 env:
-  RELEASE_VERSION: ${{ inputs.version }}
-  RELEASE_SHA: ${{ inputs.sha }}
+  RELEASE_VERSION: ${{ github.event_name == 'push' && 'v0.0.0' || inputs.version }}
+  RELEASE_SHA: ${{ github.event_name == 'push' && github.sha || inputs.sha }}
   FLUTTER_VERSION: 3.50.1
   FLUTTER_SHA256_LINUX_X64: 4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
   BAZELISK_VERSION: v1.29.0
@@ -43,10 +45,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" == refs/heads/main ]]
           python3 tools/release/prepare.py prepare "$RELEASE_VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/precheck"
-          gh api "repos/$GITHUB_REPOSITORY/compare/$RELEASE_SHA...main" > "$RUNNER_TEMP/main-comparison.json"
-          python3 tools/ci/release_guard.py --check-main "$RUNNER_TEMP/main-comparison.json" "$RELEASE_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            gh api "repos/$GITHUB_REPOSITORY/compare/$main_sha...main" > "$RUNNER_TEMP/main-comparison.json"
+            python3 tools/ci/release_guard.py --check-main "$RUNNER_TEMP/main-comparison.json" "$main_sha"
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$main_sha&event=push&per_page=100" \
+              | jq -s '{workflow_runs: (map(.workflow_runs) | add)}' > "$RUNNER_TEMP/main-ci-runs.json"
+            python3 tools/ci/release_guard.py --check-ci-runs "$RUNNER_TEMP/main-ci-runs.json" "$main_sha"
+            gh api "repos/$GITHUB_REPOSITORY/compare/$RELEASE_SHA...main" > "$RUNNER_TEMP/rehearsal-comparison.json"
+            if python3 tools/ci/release_guard.py --check-main "$RUNNER_TEMP/rehearsal-comparison.json" "$RELEASE_SHA"; then
+              echo "rehearsal SHA unexpectedly passed the main check" >&2
+              exit 1
+            fi
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$RELEASE_SHA&event=push&per_page=100" \
+              | jq -s '{workflow_runs: (map(.workflow_runs) | add)}' > "$RUNNER_TEMP/rehearsal-ci-runs.json"
+            if python3 tools/ci/release_guard.py --check-ci-runs "$RUNNER_TEMP/rehearsal-ci-runs.json" "$RELEASE_SHA"; then
+              echo "rehearsal SHA unexpectedly passed the CI check" >&2
+              exit 1
+            fi
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            gh api "repos/$GITHUB_REPOSITORY/compare/$RELEASE_SHA...main" > "$RUNNER_TEMP/main-comparison.json"
+            python3 tools/ci/release_guard.py --check-main "$RUNNER_TEMP/main-comparison.json" "$RELEASE_SHA"
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$RELEASE_SHA&event=push&per_page=100" \
+              | jq -s '{workflow_runs: (map(.workflow_runs) | add)}' > "$RUNNER_TEMP/ci-runs.json"
+            python3 tools/ci/release_guard.py --check-ci-runs "$RUNNER_TEMP/ci-runs.json" "$RELEASE_SHA"
+          fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_VERSION" >/dev/null 2>"$RUNNER_TEMP/tag-query.err"; then
             tag_status=200
           elif grep -q 'HTTP 404' "$RUNNER_TEMP/tag-query.err"; then
@@ -55,9 +80,6 @@ jobs:
             tag_status=error
           fi
           python3 tools/ci/release_guard.py --tag-status "$tag_status" "$RELEASE_VERSION"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$RELEASE_SHA&event=push&per_page=100" \
-            | jq -s '{workflow_runs: (map(.workflow_runs) | add)}' > "$RUNNER_TEMP/ci-runs.json"
-          python3 tools/ci/release_guard.py --check-ci-runs "$RUNNER_TEMP/ci-runs.json" "$RELEASE_SHA"
 
   build:
     needs: preconditions
