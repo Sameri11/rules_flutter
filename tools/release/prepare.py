@@ -3,10 +3,12 @@
 import argparse
 import hashlib
 import io
+import os
 import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,8 +18,8 @@ QUICKSTART = (".bazelversion", ".bazelrc", "MODULE.bazel", "BUILD.bazel", "andro
 MODES = {"100644": 0o644, "100755": 0o755}
 
 
-def git(*args, data=None):
-    return subprocess.run(["git", "-C", str(ROOT), *args], input=data, check=True, stdout=subprocess.PIPE).stdout
+def git(*args, cwd=ROOT, data=None):
+    return subprocess.run(["git", "-C", str(cwd), *args], input=data, check=True, stdout=subprocess.PIPE).stdout
 
 
 def valid(version, sha):
@@ -27,16 +29,16 @@ def valid(version, sha):
         raise ValueError("sha must be 40 lowercase hex characters")
 
 
-def tree_files(rev, paths):
+def tree_files(rev, paths, cwd=ROOT):
     rows = []
-    for line in git("ls-tree", "-r", "-z", "--full-tree", rev, "--", *paths).split(b"\0"):
+    for line in git("ls-tree", "-r", "-z", "--full-tree", rev, "--", *paths, cwd=cwd).split(b"\x00"):
         if line:
             meta, rawpath = line.split(b"\t", 1)
             mode, _, oid = meta.decode().split()
             if mode not in MODES:
                 raise ValueError("unsupported git mode " + mode)
             rows.append((rawpath.decode(), MODES[mode], oid))
-    stream = io.BytesIO(git("cat-file", "--batch", data=b"".join((oid + "\n").encode() for _, _, oid in rows)))
+    stream = io.BytesIO(git("cat-file", "--batch", cwd=cwd, data=b"".join((oid + "\n").encode() for _, _, oid in rows)))
     result = []
     for path, mode, _ in rows:
         size = int(stream.readline().split()[2])
@@ -141,6 +143,24 @@ def selftest():
         raise AssertionError("accepted invalid sha")
     except ValueError:
         pass
+    with tempfile.TemporaryDirectory() as temp:
+        subprocess.run(["git", "init", "-q", temp], check=True)
+        git("config", "user.name", "Selftest", cwd=temp)
+        git("config", "user.email", "selftest@example.invalid", cwd=temp)
+        root = Path(temp)
+        (root / "LICENSE").write_bytes(b"license")
+        for module in MODULES:
+            (root / module).mkdir()
+            (root / module / "MODULE.bazel").write_bytes(module.encode())
+        git("add", ".", cwd=temp)
+        git("commit", "-qm", "first", cwd=temp)
+        first = git("rev-parse", "HEAD", cwd=temp).decode().strip()
+        os.utime(root / "LICENSE", (1, 1))
+        git("commit", "--allow-empty", "-qm", "same tree", cwd=temp)
+        second = git("rev-parse", "HEAD", cwd=temp).decode().strip()
+        one = archive(tree_files(first, ("LICENSE",) + MODULES, cwd=temp), "rules_flutter-v1.2.3")
+        two = archive(tree_files(second, ("LICENSE",) + MODULES, cwd=temp), "rules_flutter-v1.2.3")
+        assert one == two
     assert changelog_section("## Unreleased\nbody\n\n## v1.2.3\nnotes\n", "v1.2.3") == "## v1.2.3\nnotes"
     print("release preparation selftest passed")
 

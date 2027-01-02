@@ -106,24 +106,10 @@ jobs:
         with:
           name: prepared-ubuntu-latest
           path: prepared
-      - name: Install Bazelisk
-        env:
-          BAZELISK_VERSION: v1.29.0
-        run: |
-          set -euo pipefail
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            asset=bazelisk-linux-amd64
-            expected=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
-            sums=sha256sum
-          else
-            asset=bazelisk-darwin-arm64
-            expected=cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409
-            sums=shasum
-          fi
-          curl -fsSL -o "$RUNNER_TEMP/bazel" "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/$asset"
-          echo "$expected  $RUNNER_TEMP/bazel" | $sums -a 256 -c -
-          chmod +x "$RUNNER_TEMP/bazel"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ matrix.os == 'macos-15' && env.BAZELISK_SHA256_DARWIN_ARM64 || env.BAZELISK_SHA256_LINUX_AMD64 }}
       - uses: ./.github/actions/stock-flutter
         if: runner.os == 'Linux'
         with:
@@ -135,7 +121,8 @@ jobs:
           set -euo pipefail
           cp -a tests/archive_consumer "$RUNNER_TEMP/consumer"
           cp -a prepared/quickstart/. "$RUNNER_TEMP/consumer/"
-          export ARCHIVE_DISTDIR="$GITHUB_WORKSPACE/prepared"
+          printf '\ncommon --distdir=%s\n' "$GITHUB_WORKSPACE/prepared" >> "$RUNNER_TEMP/consumer/.bazelrc"
+          printf '\ncommon --distdir=%s\n' "$GITHUB_WORKSPACE/prepared" >> prepared/quickstart/.bazelrc
           export BAZEL_LOCKFILE_MODE=update
           bash tools/ci/archive_consumer_check.sh checked "$RUNNER_TEMP/consumer"
           if [[ "$RUNNER_OS" == Linux ]]; then
@@ -176,8 +163,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.sha }}
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v6.0.0
         with:
           name: prepared-ubuntu-latest
@@ -203,9 +188,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/${{ inputs.version }}" --jq .id)
-          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .is_draft)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/releases-after.json"
+          id=$(jq -er --arg tag '${{ inputs.version }}' '.[] | select(.tag_name == $tag) | .id' "$RUNNER_TEMP/releases-after.json")
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .draft)
           [[ "$draft" == true ]]
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.assets[] | select(.name == "rules_flutter-${{ inputs.version }}.tar") | .id')
           mkdir -p "$RUNNER_TEMP/release-download"
-          gh release download '${{ inputs.version }}' --repo "$GITHUB_REPOSITORY" --pattern 'rules_flutter-${{ inputs.version }}.tar' --dir "$RUNNER_TEMP/release-download"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/release-download/rules_flutter-${{ inputs.version }}.tar"
           cmp "prepared/rules_flutter-${{ inputs.version }}.tar" "$RUNNER_TEMP/release-download/rules_flutter-${{ inputs.version }}.tar"

@@ -34,11 +34,7 @@ if [[ "$mode" == checked && ! -e MODULE.bazel.lock ]]; then
   exit 1
 fi
 shasum -a 256 pubspec.lock MODULE.bazel
-bazel() {
-  local distdir=()
-  [[ -z "${ARCHIVE_DISTDIR:-}" ]] || distdir+=(--distdir="$ARCHIVE_DISTDIR")
-  command bazel --nohome_rc "${distdir[@]}" "$@"
-}
+bazel() { command bazel --nohome_rc "$@"; }
 reject() {
   local log="$work/$1.log" expected="$2" rc=0
   shift 2
