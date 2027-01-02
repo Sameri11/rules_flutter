@@ -1,0 +1,169 @@
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (vX.Y.Z)
+        required: true
+        type: string
+      sha:
+        description: Full commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+  RELEASE_SHA: ${{ inputs.sha }}
+  FLUTTER_VERSION: 3.50.1
+  FLUTTER_SHA256_LINUX_X64: 4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
+  BAZELISK_VERSION: v1.29.0
+  BAZELISK_SHA256_LINUX_AMD64: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
+  BAZELISK_SHA256_DARWIN_ARM64: cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409
+
+jobs:
+  preconditions:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check candidate, tag and CI state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          python3 tools/release/prepare.py prepare "$RELEASE_VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/precheck"
+          gh api "repos/$GITHUB_REPOSITORY/compare/$RELEASE_SHA...main" > "$RUNNER_TEMP/main-comparison.json"
+          python3 tools/ci/release_guard.py --check-main "$RUNNER_TEMP/main-comparison.json" "$RELEASE_SHA"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_VERSION" >/dev/null 2>"$RUNNER_TEMP/tag-query.err"; then
+            tag_status=200
+          elif grep -q 'HTTP 404' "$RUNNER_TEMP/tag-query.err"; then
+            tag_status=404
+          else
+            tag_status=error
+          fi
+          python3 tools/ci/release_guard.py --tag-status "$tag_status" "$RELEASE_VERSION"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&head_sha=$RELEASE_SHA&event=push&per_page=100" \
+            | jq -s '{workflow_runs: (map(.workflow_runs) | add)}' > "$RUNNER_TEMP/ci-runs.json"
+          python3 tools/ci/release_guard.py --check-ci-runs "$RUNNER_TEMP/ci-runs.json" "$RELEASE_SHA"
+
+  build:
+    needs: preconditions
+    runs-on: ubuntu-latest
+    outputs:
+      archive_sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+      - name: Prepare archive and quickstart
+        run: python3 tools/release/prepare.py prepare "$RELEASE_VERSION" "$RELEASE_SHA" prepared
+      - name: Record archive digest
+        id: digest
+        run: |
+          set -euo pipefail
+          digest=$(sha256sum "prepared/rules_flutter-${RELEASE_VERSION}.tar" | cut -d' ' -f1)
+          echo "$digest"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+      - name: Upload prepared candidate
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: prepared
+          path: prepared/
+          include-hidden-files: true
+
+  quickstart:
+    needs: [preconditions, build]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prepared
+          path: prepared
+      - name: Check prepared starter files
+        run: |
+          set -euo pipefail
+          for file in .bazelversion .bazelrc MODULE.bazel BUILD.bazel android/app/BUILD.bazel test/widget_test.dart; do
+            test -f "prepared/quickstart/$file" || { echo "prepared starter is missing $file" >&2; exit 1; }
+          done
+      - uses: ./.github/actions/flutter-bazel
+        with:
+          bazelisk-version: ${{ env.BAZELISK_VERSION }}
+          bazelisk-sha256: ${{ matrix.os == 'macos-15' && env.BAZELISK_SHA256_DARWIN_ARM64 || env.BAZELISK_SHA256_LINUX_AMD64 }}
+      - name: Refresh and enforce checked consumer lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -a tests/archive_consumer "$RUNNER_TEMP/consumer"
+          cp -a prepared/quickstart/. "$RUNNER_TEMP/consumer/"
+          printf '\ncommon --distdir=%s\n' "$GITHUB_WORKSPACE/prepared" >> "$RUNNER_TEMP/consumer/.bazelrc"
+          BAZEL_LOCKFILE_MODE=update bash tools/ci/archive_consumer_check.sh checked "$RUNNER_TEMP/consumer"
+      - name: Upload refreshed Linux lock
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: refreshed-lock-linux
+          path: ${{ runner.temp }}/consumer/MODULE.bazel.lock
+      - uses: ./.github/actions/stock-flutter
+        if: runner.os == 'Linux'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-sha256: ${{ env.FLUTTER_SHA256_LINUX_X64 }}
+      - name: Verify fresh Android starter
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '\ncommon --distdir=%s\n' "$GITHUB_WORKSPACE/prepared" >> prepared/quickstart/.bazelrc
+          bash tools/ci/archive_consumer_check.sh fresh prepared/quickstart
+
+  draft:
+    needs: [preconditions, build, quickstart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prepared
+          path: prepared
+      - name: Recheck tag and create draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/release_guard.py --check-sha "prepared/rules_flutter-${RELEASE_VERSION}.tar" "$EXPECTED_ARCHIVE_SHA256"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_VERSION" >/dev/null 2>"$RUNNER_TEMP/tag-query.err"; then
+            tag_status=200
+          elif grep -q 'HTTP 404' "$RUNNER_TEMP/tag-query.err"; then
+            tag_status=404
+          else
+            tag_status=error
+          fi
+          python3 tools/ci/release_guard.py --tag-status "$tag_status" "$RELEASE_VERSION"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/releases.json"
+          python3 tools/ci/release_guard.py --release-list "$RUNNER_TEMP/releases.json" "$RELEASE_VERSION"
+          gh release create "$RELEASE_VERSION" "prepared/rules_flutter-${RELEASE_VERSION}.tar" \
+            --target "$RELEASE_SHA" --draft --title "$RELEASE_VERSION" --notes-file prepared/release-notes.md

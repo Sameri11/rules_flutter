@@ -2,8 +2,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-fixture="$root/tests/archive_consumer"
 mode="${1:?usage: archive_consumer_check.sh checked|fresh}"
+fixture="${2:-$root/tests/archive_consumer}"
 work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/archive-consumer.XXXXXX")"
 cleanup() { rm -rf "$work"; }
 trap cleanup EXIT
