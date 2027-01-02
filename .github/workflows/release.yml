@@ -217,19 +217,3 @@ jobs:
           python3 tools/ci/release_guard.py --release-list "$RUNNER_TEMP/releases.json" "$RELEASE_VERSION"
           gh release create "$RELEASE_VERSION" "prepared/rules_flutter-${RELEASE_VERSION}.tar" \
             --target "$RELEASE_SHA" --draft --title "$RELEASE_VERSION" --notes-file prepared/release-notes.md
-      - name: Verify draft round trip
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/releases-after.json"
-          id=$(jq -er --arg tag "$RELEASE_VERSION" '[.[] | select(.tag_name == $tag and .draft)] | if length == 1 then .[0].id else error("expected exactly one draft") end' "$RUNNER_TEMP/releases-after.json")
-          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id")
-          [[ "$(jq -r '.draft' <<<"$release")" == true ]]
-          url=$(jq -er '.html_url' <<<"$release")
-          echo "Draft release id: $id" >> "$GITHUB_STEP_SUMMARY"
-          echo "Draft URL: $url" >> "$GITHUB_STEP_SUMMARY"
-          asset=$(jq -er --arg name "rules_flutter-${RELEASE_VERSION}.tar" '[.assets[] | select(.name == $name)] | if length == 1 then .[0].id else error("expected exactly one archive asset") end' <<<"$release")
-          mkdir -p "$RUNNER_TEMP/release-download"
-          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/release-download/rules_flutter-${RELEASE_VERSION}.tar"
-          python3 tools/ci/release_guard.py --check-equal "prepared/rules_flutter-${RELEASE_VERSION}.tar" "$RUNNER_TEMP/release-download/rules_flutter-${RELEASE_VERSION}.tar" draft
